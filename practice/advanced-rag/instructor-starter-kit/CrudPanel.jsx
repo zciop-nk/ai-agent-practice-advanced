@@ -60,9 +60,9 @@ export default function CrudPanel() {
 
   return (
     <section id="database" className="lab-panel">
-      <header className="panel-heading"><span className="module-icon"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 4 16 4 16 0V5M4 12v7c0 4 16 4 16 0v-7"/></svg></span><div><span className="eyebrow">LAB / 04</span><h2>Supabase INSERT Test</h2><p>개인 데이터베이스 스키마에 실습 데이터를 등록합니다.</p></div></header>
+      <header className="panel-heading"><span className="module-icon"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 4 16 4 16 0V5M4 12v7c0 4 16 4 16 0v-7"/></svg></span><div><h2>Supabase INSERT Test</h2><p>개인 데이터베이스 스키마에 실습 데이터를 등록합니다.</p></div></header>
       <div className="panel-body">
-      <form onSubmit={submit} aria-busy={busy}>
+      <form className="task-form" onSubmit={submit} aria-busy={busy}>
         <label className="field-label" htmlFor="crud-token">CRUD API Token</label>
 
         <input
@@ -100,6 +100,8 @@ export default function CrudPanel() {
 
       </form>
 
+      <div className="result-pane" aria-busy={busy}><h3>등록 결과</h3>
+      {busy && <p className="working" role="status">데이터를 등록하고 있습니다…</p>}
       {!result && !busy && <div className="empty-result"><span className="empty-symbol" aria-hidden="true">↳</span><div><strong>아직 등록 결과가 없습니다</strong><p>인증 토큰과 테스트 데이터를 입력하세요.</p></div></div>}
       {result && (
         <section>
@@ -116,18 +118,19 @@ export default function CrudPanel() {
             {result.status ?? 'Network Error'}
           </p>
 
-          <pre style={{
+          {result.status===201 && result.body && <dl className="record-summary"><dt>등록 ID</dt><dd>{result.body.id}</dd><dt>등록 내용</dt><dd>{result.body.content}</dd></dl>}
+          <details open><summary>원본 API 응답</summary><pre style={{
             whiteSpace: 'pre-wrap',
             background: '#f5f5f5',
             padding: 12
           }}>
             {JSON.stringify(result.body, null, 2)}
-          </pre>
+          </pre></details>
 
         </section>
       )}
 
-      </div>
+      </div></div>
     </section>
   );
 }
