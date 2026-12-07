@@ -1,10 +1,10 @@
-﻿import os
+import os
 import secrets
 import psycopg
 
 from pathlib import Path
 from dotenv import load_dotenv
-from fastapi import APIRouter, HTTPException, Header
+from fastapi import APIRouter, HTTPException, Header, Path as ApiPath, Query, Response
 from pydantic import BaseModel, Field
 from psycopg import sql
 
@@ -169,3 +169,109 @@ def create_item(
             503,
             "Data creation failed"
         )
+
+
+# READ / UPDATE / DELETE: same authenticated connection and schema as CREATE.
+# Never accept a schema, table name or DB account from the HTTP request.
+MAX_ID = 9223372036854775807
+
+
+def _table():
+    return sql.Identifier(os.environ["DB_SCHEMA"], "crud_test")
+
+
+def _record(row):
+    return {"id": row[0], "content": row[1], "created_at": row[2]}
+
+
+@router.get("")
+def list_items(
+    response: Response,
+    authorization: str = Header(default=""),
+    limit: int = Query(default=30, ge=1, le=100),
+    before_id: int | None = Query(default=None, ge=1, le=MAX_ID),
+):
+    check_authorization(authorization)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                if before_id is None:
+                    cur.execute(sql.SQL(
+                        "SELECT id, content, created_at FROM {} ORDER BY id DESC LIMIT %s"
+                    ).format(_table()), (limit + 1,))
+                else:
+                    cur.execute(sql.SQL(
+                        "SELECT id, content, created_at FROM {} WHERE id < %s ORDER BY id DESC LIMIT %s"
+                    ).format(_table()), (before_id, limit + 1))
+                rows = cur.fetchall()
+        items = [_record(row) for row in rows[:limit]]
+        return {"status": "success", "operation": "READ", "items": items,
+                "next_before_id": items[-1]["id"] if len(rows) > limit else None}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Data read failed")
+
+
+@router.get("/{item_id}")
+def read_item(response: Response, item_id: int = ApiPath(ge=1, le=MAX_ID),
+              authorization: str = Header(default="")):
+    check_authorization(authorization)
+    response.headers["Cache-Control"] = "no-store"
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql.SQL(
+                    "SELECT id, content, created_at FROM {} WHERE id = %s"
+                ).format(_table()), (item_id,))
+                row = cur.fetchone()
+                if row is None:
+                    raise HTTPException(404, "Item not found")
+        return {"status": "success", "operation": "READ", **_record(row)}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Data read failed")
+
+
+@router.patch("/{item_id}")
+def update_item(body: CrudBody, item_id: int = ApiPath(ge=1, le=MAX_ID),
+                authorization: str = Header(default="")):
+    check_authorization(authorization)
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql.SQL(
+                    "UPDATE {} SET content = %s WHERE id = %s RETURNING id, content, created_at"
+                ).format(_table()), (body.content, item_id))
+                row = cur.fetchone()
+                if row is None:
+                    raise HTTPException(404, "Item not found")
+            conn.commit()
+        return {"status": "success", "operation": "UPDATE", **_record(row)}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Data update failed")
+
+
+@router.delete("/{item_id}")
+def delete_item(item_id: int = ApiPath(ge=1, le=MAX_ID),
+                authorization: str = Header(default="")):
+    check_authorization(authorization)
+    try:
+        with get_connection() as conn:
+            with conn.cursor() as cur:
+                cur.execute(sql.SQL(
+                    "DELETE FROM {} WHERE id = %s RETURNING id"
+                ).format(_table()), (item_id,))
+                row = cur.fetchone()
+                if row is None:
+                    raise HTTPException(404, "Item not found")
+            conn.commit()
+        return {"status": "success", "operation": "DELETE", "id": row[0]}
+    except HTTPException:
+        raise
+    except Exception:
+        raise HTTPException(503, "Data deletion failed")

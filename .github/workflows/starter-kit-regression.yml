@@ -1,0 +1,45 @@
+name: Starter Kit offline regression
+on:
+  pull_request:
+    paths:
+      - 'practice/advanced-rag/instructor-starter-kit/**'
+      - '.github/workflows/starter-kit-regression.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'practice/advanced-rag/instructor-starter-kit/**'
+      - '.github/workflows/starter-kit-regression.yml'
+permissions:
+  contents: read
+defaults:
+  run:
+    working-directory: practice/advanced-rag/instructor-starter-kit
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      LIVE_ENABLED: '0'
+      CRUD_ENABLED: '0'
+      AGENT_LIVE_ENABLED: '0'
+      MCP_LIVE: '0'
+      LANGSMITH_TRACING: 'false'
+      AGENT_TRACING: '0'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip check
+      - run: python -m pytest -q
+  frontend:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - run: npm ci
+      - run: npm run build
