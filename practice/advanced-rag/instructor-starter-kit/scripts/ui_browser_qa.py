@@ -73,6 +73,9 @@ def exercise(page,width,theme):
     page.keyboard.press("Enter")
     expect(page.locator("#main-content")).to_be_focused()
     overflow(page)
+    assert page.locator(".footer").evaluate("(e)=>getComputedStyle(e).borderTopWidth")=="0px"
+    assert page.locator("#query .panel-heading p").evaluate("(e)=>getComputedStyle(e).marginTop")=="8px"
+    assert page.locator("#query .field-label").first.evaluate("(e)=>getComputedStyle(e).marginBottom")=="8px"
     snap(page,f"{width}-{theme}-query-empty")
     run=page.get_by_role("button",name="질문하기",exact=True)
     expect(run).to_be_disabled()
@@ -97,6 +100,7 @@ def exercise(page,width,theme):
     for scenario in ("mock","error","network"):
         state["query"]=scenario;run.click()
         expect(page.locator("#status")).to_have_attribute("data-http-status",{"mock":"200","error":"403","network":""}[scenario])
+        expect(page.locator("#status")).to_have_attribute("data-tone","warning" if scenario=="mock" else "error")
         overflow(page)
     def nav(name):page.get_by_role("navigation",name="주요 기능").get_by_role("link",name=name,exact=True).click()
     nav("Agent 실행")
@@ -120,12 +124,14 @@ def exercise(page,width,theme):
     state["pdf"]="LOCAL_REQUIRED"
     page.locator("#documents button.primary").click()
     expect(page.locator("#doc-status")).to_have_attribute("data-doc-status","LOCAL_REQUIRED")
+    expect(page.locator("#doc-status")).to_have_attribute("data-tone","warning")
     overflow(page)
     nav("데이터 관리")
     page.locator("#crud-token").fill("fixture-only")
     page.locator("#crud-content").fill("X"*1000)
     page.locator("#database button.primary").click()
     expect(page.locator(".crud-row")).to_have_count(1)
+    assert page.locator(".crud-row").evaluate("(e)=>getComputedStyle(e).borderBottomWidth")=="0px"
     overflow(page)
     snap(page,f"{width}-{theme}-crud")
     page.locator(".crud-row").get_by_role("button",name="수정",exact=True).click()
@@ -135,12 +141,17 @@ def exercise(page,width,theme):
     expect(page.locator(".crud-row")).to_contain_text("updated")
     page.locator(".crud-row").get_by_role("button",name="삭제",exact=True).click()
     expect(page.locator(".delete-confirm").get_by_role("button",name="취소",exact=True)).to_be_focused()
+    expect(page.locator("dialog.delete-confirm")).to_have_attribute("open","")
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("button",name="삭제 확인",exact=True)).to_be_focused()
     page.keyboard.press("Escape")
     expect(page.locator(".delete-confirm")).to_have_count(0)
     expect(page.locator(".crud-row").get_by_role("button",name="삭제",exact=True)).to_be_focused()
     page.locator(".crud-row").get_by_role("button",name="삭제",exact=True).click()
     page.get_by_role("button",name="삭제 확인",exact=True).click()
     expect(page.locator(".crud-row")).to_have_count(0)
+    expect(page.locator(".delete-confirm")).to_have_count(0)
+    expect(page.locator(".crud-list-head button")).to_be_focused()
     assert not errors, errors
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
 try:
