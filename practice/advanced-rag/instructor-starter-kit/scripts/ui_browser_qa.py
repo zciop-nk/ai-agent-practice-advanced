@@ -1,0 +1,156 @@
+"""Browser verification of built UI with intercepted API fixtures, no actual DB or model."""
+import json, threading
+from functools import partial
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from playwright.sync_api import sync_playwright, expect
+
+ROOT=Path(__file__).resolve().parents[1]
+OUT=ROOT/"ui-qa-artifacts"
+OUT.mkdir(exist_ok=True)
+class Handler(SimpleHTTPRequestHandler):
+    def log_message(self,*args): pass
+server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT/"dist")))
+threading.Thread(target=server.serve_forever,daemon=True).start()
+URL=f"http://127.0.0.1:{server.server_port}"
+LONG="산업안전 근거 확인 및 검증 절차 "*60+"X"*600
+SOURCES=[{"id":str(i),"source":"교육자료_"+"X"*150 if i==0 else f"교육자료 {i+1}","page":i+1} for i in range(24)]
+def overflow(page):
+    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "page horizontal overflow"
+    assert page.locator(".task-page:not([hidden])").evaluate("(e)=>e.scrollWidth <= e.clientWidth + 1"), "panel horizontal overflow"
+def snap(page,name):
+    page.screenshot(path=str(OUT/f"{name}.png"),full_page=True,animations="disabled")
+def exercise(page,width,theme):
+    errors=[]
+    page.on("pageerror",lambda err:errors.append(str(err)))
+    state={"query":"long","pdf":"DONE","records":{},"next":1}
+    def api(route):
+        from urllib.parse import urlparse
+        path=urlparse(route.request.url).path
+        method=route.request.method
+        def reply(body,status=200):return route.fulfill(status=status,json=body)
+        if path=="/api/query":
+            if state["query"]=="error":return reply({"detail":"fixture refused"},403)
+            if state["query"]=="network":return route.abort()
+            return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
+        if path=="/api/documents/policy":return reply({"upload":"request-body","mode":"mock"})
+        if path=="/api/documents":
+            status=state["pdf"]
+            return reply({"status":status,"mode":"MOCK","document_id":"test-"+"D"*150,"reason":"FILE_TOO_LARGE" if status=="LOCAL_REQUIRED" else None,"gate":{"page_count":2,"parser":"fixture-parser"},"chunks":4,"store_writes":0},201 if status=="DONE" else 413)
+        if path=="/api/agent/runs/stream":
+            events=[("start",{"thread_id":"fixture-thread"}),("node",{"node":"retrieve","status":"DONE"}),("result",{"status":"DONE","decision":"ANSWER","answer":LONG,"sources":SOURCES,"usage":{"llm_calls":0,"embedding_calls":0},"materials":[],"verification":{"passed":True}})]
+            return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
+        if path=="/api/agent/runs/fixture-thread":return reply({"status":"DONE"})
+        if path.startswith("/api/crud"):
+            if route.request.headers.get("authorization")!="Bearer fixture-only":return reply({"detail":"Unauthorized CRUD request"},403)
+            rows=state["records"]
+            if path=="/api/crud":
+                if method=="GET":return reply({"items":list(rows.values()),"next_before_id":None})
+                item=state["next"];state["next"]+=1
+                row={"id":item,"content":route.request.post_data_json["content"],"created_at":"2026-01-01T00:00:00Z"}
+                rows[item]=row
+                return reply(row,201)
+            item=int(path.rsplit("/",1)[1])
+            if method=="GET":return reply(rows[item])
+            if method=="PATCH":
+                rows[item]["content"]=route.request.post_data_json["content"]
+                return reply(rows[item])
+            if method=="DELETE":
+                rows.pop(item)
+                return reply({"id":item})
+        return reply({"detail":"unexpected fixture"},500)
+    page.route("**/api/**",api)
+    page.goto(URL)
+    expect(page.get_by_role("heading",name="RAG 질의",exact=True)).to_be_visible()
+    if theme=="dark":page.get_by_role("button",name="다크 모드로 변경").click()
+    expect(page.locator("html")).to_have_attribute("data-theme",theme)
+    page.evaluate("""async()=>{await document.fonts.load('400 14px "Pretendard Variable"','산업안전 AI');await document.fonts.ready}""")
+    assert page.evaluate("""()=>Array.from(document.fonts).some(f=>f.family.includes('Pretendard Variable')&&f.status==='loaded')""")
+    page.reload()
+    expect(page.locator("html")).to_have_attribute("data-theme",theme)
+    page.keyboard.press("Tab")
+    expect(page.get_by_role("link",name="본문으로 이동")).to_be_focused()
+    page.keyboard.press("Enter")
+    expect(page.locator("#main-content")).to_be_focused()
+    overflow(page)
+    snap(page,f"{width}-{theme}-query-empty")
+    run=page.get_by_role("button",name="질문하기",exact=True)
+    expect(run).to_be_disabled()
+    checkbox=page.locator("#query input[type=checkbox]")
+    checkbox.focus()
+    page.keyboard.press("Space")
+    expect(page.locator("#rag-token")).to_be_visible()
+    page.keyboard.press("Space")
+    expect(page.locator("#rag-token")).to_have_count(0)
+    page.locator("#rag-question").fill("안전모")
+    run.click()
+    expect(page.locator("#status")).to_have_attribute("data-http-status","200")
+    expect(page.locator("#query .source-list li")).to_have_count(24)
+    summary=page.locator("#query summary").first
+    summary.focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#query details")).to_have_attribute("open","")
+    overflow(page)
+    snap(page,f"{width}-{theme}-query-long")
+    page.keyboard.press("Enter")
+    expect(page.locator("#query details")).not_to_have_attribute("open","")
+    for scenario in ("mock","error","network"):
+        state["query"]=scenario;run.click()
+        expect(page.locator("#status")).to_have_attribute("data-http-status",{"mock":"200","error":"403","network":""}[scenario])
+        overflow(page)
+    def nav(name):page.get_by_role("navigation",name="주요 기능").get_by_role("link",name=name,exact=True).click()
+    nav("Agent 실행")
+    page.locator("#agent-question").fill("복합 질문")
+    page.locator("#agent-run").click()
+    expect(page.locator("#agent-status")).to_have_attribute("data-status","DONE")
+    expect(page.locator("#agent .source-list li")).to_have_count(24)
+    page.locator("#agent").get_by_role("button",name="상태",exact=True).click()
+    expect(page.locator(".action-result")).to_contain_text("요청 성공")
+    overflow(page)
+    snap(page,f"{width}-{theme}-agent")
+    nav("문서 등록")
+    expect(page.locator("#documents button.primary")).to_be_disabled()
+    page.locator("#document-file").set_input_files({"name":"산업안전_"+"X"*180+".pdf","mimeType":"application/pdf","buffer":b"%PDF-fixture"})
+    page.locator("#document-token").fill("fixture-only")
+    overflow(page)
+    page.locator("#documents button.primary").click()
+    expect(page.locator("#doc-status")).to_have_attribute("data-doc-status","DONE")
+    overflow(page)
+    snap(page,f"{width}-{theme}-pdf")
+    state["pdf"]="LOCAL_REQUIRED"
+    page.locator("#documents button.primary").click()
+    expect(page.locator("#doc-status")).to_have_attribute("data-doc-status","LOCAL_REQUIRED")
+    overflow(page)
+    nav("데이터 관리")
+    page.locator("#crud-token").fill("fixture-only")
+    page.locator("#crud-content").fill("X"*1000)
+    page.locator("#database button.primary").click()
+    expect(page.locator(".crud-row")).to_have_count(1)
+    overflow(page)
+    snap(page,f"{width}-{theme}-crud")
+    page.locator(".crud-row").get_by_role("button",name="수정",exact=True).click()
+    expect(page.locator("#crud-content")).to_be_focused()
+    page.locator("#crud-content").fill("updated")
+    page.locator("#database button.primary").click()
+    expect(page.locator(".crud-row")).to_contain_text("updated")
+    page.locator(".crud-row").get_by_role("button",name="삭제",exact=True).click()
+    expect(page.locator(".delete-confirm").get_by_role("button",name="취소",exact=True)).to_be_focused()
+    page.keyboard.press("Escape")
+    expect(page.locator(".delete-confirm")).to_have_count(0)
+    expect(page.locator(".crud-row").get_by_role("button",name="삭제",exact=True)).to_be_focused()
+    page.locator(".crud-row").get_by_role("button",name="삭제",exact=True).click()
+    page.get_by_role("button",name="삭제 확인",exact=True).click()
+    expect(page.locator(".crud-row")).to_have_count(0)
+    assert not errors, errors
+    print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
+try:
+    with sync_playwright() as pw:
+        browser=pw.chromium.launch()
+        for width in (320,390,768,1024,1440,1920):
+            for theme in ("light","dark"):
+                context=browser.new_context(viewport={"width":width,"height":900},reduced_motion="reduce")
+                exercise(context.new_page(),width,theme)
+                context.close()
+        browser.close()
+finally:
+    server.shutdown()

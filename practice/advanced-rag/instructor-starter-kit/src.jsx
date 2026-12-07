@@ -1,5 +1,6 @@
 import CrudPanel from './CrudPanel.jsx';
 import React, { useState, useEffect } from 'react';
+import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './workspace.css';
 import { createRoot } from 'react-dom/client';
 
@@ -26,7 +27,7 @@ function PanelHeading({id,title,children}) {
 }
 function EmptyResult({children}) {return <div className="empty-result"><span aria-hidden="true" className="empty-symbol">↳</span><div><strong>아직 실행 결과가 없습니다</strong><p>{children}</p></div></div>;}
 function ModeControl({live,setLive,busy}) {
- return <div className="mode-field"><label className="field-label">실행 모드</label><label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={e=>setLive(e.target.checked)}/><span>실제 모델 사용 (LIVE)</span></label><p className="field-hint">{live?'승인된 환경에서만 실행할 수 있습니다.':'현재 모드: MOCK · 비용 없는 실습'}</p></div>;
+ return <div className="mode-field"><span className="field-label">실행 모드</span><label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={e=>setLive(e.target.checked)}/><span>실제 모델 사용 (LIVE)</span></label><p className="field-hint">{live?'LIVE는 승인된 환경에서만 실행할 수 있습니다.':'현재 모드: MOCK · 테스트 모드'}</p></div>;
 }
 function Metrics({items}) {
  const valid=items.filter(([,v])=>v!==undefined&&v!==null&&v!=='');
@@ -57,24 +58,24 @@ function Workspace({children}) {
   setActive(id);
  }
  return <div className="workspace">
-  <a className="skip" href="#main-content">본문으로 이동</a>
+  <a className="skip" href="#main-content" onClick={e=>{e.preventDefault();document.getElementById("main-content")?.focus();}}>본문으로 이동</a>
   <header className="site-header">
    <div className="header-inner">
-    <a className="brand" href="#query" onClick={e=>navigate(e,'query')}><img src="/favicon.svg" alt="" width="32" height="32"/><span><strong>산업안전 AI</strong><small>ADVANCED RAG LAB</small></span></a>
-    <nav className="top-nav" aria-label="실습 기능">{modules.map(m=><a key={m.id} className={'nav-link '+(active===m.id?'is-active':'')} aria-current={active===m.id?'page':undefined} href={'#'+m.id} onClick={e=>navigate(e,m.id)}>{m.title}</a>)}</nav>
+    <a className="brand" href="#query" onClick={e=>navigate(e,'query')}><img src="/favicon.svg" alt="" width="32" height="32"/><span><strong>산업안전 AI</strong><small>SAFETY KNOWLEDGE</small></span></a>
+    <nav className="top-nav" aria-label="주요 기능">{modules.map(m=><a key={m.id} className={'nav-link '+(active===m.id?'is-active':'')} aria-current={active===m.id?'page':undefined} href={'#'+m.id} onClick={e=>navigate(e,m.id)}>{m.title}</a>)}</nav>
     <button className="theme-button" type="button" onClick={()=>setTheme(t=>t==='dark'?'light':'dark')} aria-label={theme==='dark'?'라이트 모드로 변경':'다크 모드로 변경'} title={theme==='dark'?'라이트 모드':'다크 모드'}><Icon name={theme==='dark'?'sun':'moon'}/></button>
    </div>
   </header>
-  <main id="main-content" className="content">
+  <main id="main-content" className="content" tabIndex={-1}>
    <header className="intro">
-    <div className="intro-meta"><span className="eyebrow">KANT AX · ADVANCED RAG</span><span className="lab-tag"><span className="signal"/> 교육용 PoC</span></div>
+    <div className="intro-meta"><span className="eyebrow">산업안전 지식 검색</span></div>
     <h1>{current.title}</h1>
-    <p>{({query:'산업안전 질문을 입력하고 검색된 근거와 답변을 확인하세요.',agent:'복합 질문을 실행하고 추론 과정과 근거 검증 결과를 확인하세요.',documents:'PDF를 등록하고 문서 처리 결과를 확인하세요.',database:'개인 데이터베이스의 실습 데이터를 등록하고 관리하세요.'})[active]}</p>
+    <p>{({query:'산업안전 질문을 입력하고 검색된 근거와 답변을 확인하세요.',agent:'복합 질문을 실행하고 추론 과정과 근거 검증 결과를 확인하세요.',documents:'PDF를 등록하고 문서 처리 결과를 확인하세요.',database:'데이터베이스 레코드를 등록하고 관리하세요.'})[active]}</p>
     
    </header>
-   <div className="safety-note"><span aria-hidden="true">!</span><p>교육용 실습입니다. 실제 현장 안전 판단을 대체하지 않습니다. LIVE는 승인된 환경에서만 사용하세요.</p></div>
+   <div className="safety-note"><span aria-hidden="true">!</span><p>AI 응답은 참고용입니다. 현장 적용 전 관련 기준과 전문가 검토가 필요합니다.</p></div>
    <div className="pages">{pages.map((page,i)=><div className="task-page" key={modules[i].id} hidden={active!==modules[i].id}>{page}</div>)}</div>
-   <footer className="footer"><span>산업안전 AI · Advanced RAG Lab</span><span>교육용 프로토타입</span></footer>
+   <footer className="footer"><span>산업안전 AI</span><span>현장 적용 전 관련 기준 및 전문가 검토 필요</span></footer>
   </main>
  </div>;
 }
@@ -164,8 +165,8 @@ function DocumentRegistration() {
 
   async function submit(e) {
     e.preventDefault();
-    if (!file) return;
-    setBusy(true);
+    if (!file || !token.trim() || busy) return;
+    setBusy(true);setResult(null);
     try {
       setResult(await registerPdf(file, token));
     } finally {
@@ -179,13 +180,13 @@ function DocumentRegistration() {
       <PanelHeading id="documents" title="문서 등록">요청당 PDF 1개. 크기·쪽수 한도를 넘거나 OCR이 필요하면 LOCAL_REQUIRED로 안내합니다.</PanelHeading>
       <div className="panel-body">
       <form className="task-form" onSubmit={submit} aria-busy={busy}>
-        <label className="field-label" htmlFor="document-file">PDF 파일 <small>1개 선택</small></label>
+        <span id="document-file-label" className="field-label">PDF 파일 <small>1개 선택</small></span>
         <div className="file-field">
-          <input id="document-file" className="visually-hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]??null);setResult(null);}}/>
+          <input id="document-file" aria-labelledby="document-file-label" className="visually-hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]??null);setResult(null);}}/>
           <label className="upload-target" htmlFor="document-file"><Icon name="file"/><span><strong>{file?file.name:'PDF 파일 선택'}</strong><small>{file?Math.max(1,Math.round(file.size/1024))+' KB · 클릭하여 변경':'한 번에 PDF 파일 1개를 등록할 수 있습니다.'}</small></span><span className="upload-action">{file?'변경':'파일 선택'}</span></label>
         </div>
         <label className="field-label" htmlFor="document-token">PoC 인증 토큰</label>
-        <input id="document-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." value={token} onChange={(e) => setToken(e.target.value)} />
+        <input id="document-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} />
         <div className="actions"><button className="primary" disabled={busy || !file || !token.trim()}>{busy ? '처리 중…' : '문서 등록'}</button></div>
       </form>
       <div className="result-pane" aria-busy={busy}><h3>처리 결과</h3>
@@ -304,12 +305,12 @@ function AgentPanel() {
       <div className="panel-body">
       <form className="task-form" onSubmit={run} aria-busy={busy}>
         <label className="field-label" htmlFor="agent-question">복합 질문 <small>{question.length} / 1000</small></label>
-        <textarea id="agent-question" rows={4} placeholder="여러 조건을 포함한 질문을 입력하세요." required maxLength={1000} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <textarea id="agent-question" rows={4} placeholder="여러 조건을 포함한 질문을 입력하세요." required maxLength={1000} disabled={busy} value={question} onChange={(e) => setQuestion(e.target.value)} />
         <div className="settings-row">
           <ModeControl live={live} setLive={setLive} busy={busy}/>
-          <div className="user-field"><label className="field-label" htmlFor="agent-user">실습 사용자 ID</label><input id="agent-user" placeholder="사용자 ID" value={user} disabled={busy} onChange={e=>setUser(e.target.value)}/><p className="field-hint">실행 기록을 구분하는 식별자</p></div>
+          <div className="user-field"><label className="field-label" htmlFor="agent-user">사용자 ID</label><input id="agent-user" placeholder="사용자 ID" value={user} disabled={busy} onChange={e=>setUser(e.target.value)}/><p className="field-hint">실행 기록을 구분하는 식별자</p></div>
         </div>
-        {live && <div><label className="field-label" htmlFor="agent-token">PoC 인증 토큰</label><input id="agent-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." value={token} onChange={(e) => setToken(e.target.value)} /></div>}
+        {live && <div><label className="field-label" htmlFor="agent-token">PoC 인증 토큰</label><input id="agent-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
         <div className="actions"><button id="agent-run" className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : 'Agent 실행'}</button>
         <button type="button" disabled={!threadId||actionBusy} onClick={() => action('status')}>상태</button>
         <button type="button" disabled={!threadId || !busy || actionBusy} onClick={() => action('cancel')}>취소</button>
@@ -366,7 +367,7 @@ function App() {
 
   async function ask(e) {
     e.preventDefault();
-    setBusy(true);
+    setBusy(true);setResult(null);
     try {
       setResult(await callQuery(question, live, token));
     } finally {
@@ -381,9 +382,9 @@ function App() {
       <div className="panel-body">
       <form className="task-form" onSubmit={ask} aria-busy={busy}>
         <label className="field-label" htmlFor="rag-question">질문 <small>{question.length} / 1000</small></label>
-        <textarea id="rag-question" rows={4} placeholder="예: 작업 현장에서 안전모 착용 기준은 무엇인가요?" required maxLength={1000} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <textarea id="rag-question" rows={4} placeholder="예: 작업 현장에서 안전모 착용 기준은 무엇인가요?" required maxLength={1000} disabled={busy} value={question} onChange={(e) => setQuestion(e.target.value)} />
         <ModeControl live={live} setLive={setLive} busy={busy}/>
-        {live && <div><label className="field-label" htmlFor="rag-token">PoC 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." value={token} onChange={(e) => setToken(e.target.value)} /></div>}
+        {live && <div><label className="field-label" htmlFor="rag-token">PoC 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
         <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : '질문하기'}</button></div>
       </form>
       <div className="result-pane" aria-busy={busy}><h3>답변 및 근거</h3>
