@@ -23,9 +23,9 @@ const paths = {
 function Icon({name}) {return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;}
 function PanelHeading({id,title,children}) {
  const m=modules.find(x=>x.id===id);
- return <header className="panel-heading"><Icon name={m.icon}/><div><h2>{id==='query'?'질문 작성':id==='agent'?'실행 설정':title}</h2><p>{children}</p></div></header>;
+ return <header className="panel-heading"><Icon name={m.icon}/><div><h2>{id==='query'?'질문 작성':id==='agent'?'실행 설정':id==='documents'?'등록할 문서':title}</h2><p>{children}</p></div></header>;
 }
-function EmptyResult({children}) {return <div className="empty-result"><span aria-hidden="true" className="empty-symbol">↳</span><div><strong>아직 실행 결과가 없습니다</strong><p>{children}</p></div></div>;}
+function EmptyResult({children}) {return <div className="empty-result"><span aria-hidden="true" className="empty-symbol"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M4 5h16v14H4zM8 10h8M8 14h5"/></svg></span><div><strong>아직 실행 결과가 없습니다</strong><p>{children}</p></div></div>;}
 function ModeControl({live,setLive,busy}) {
  return <div className="mode-field"><span className="field-label">실행 모드</span><label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={e=>setLive(e.target.checked)}/><span>실제 모델 사용 (LIVE)</span></label><p className="field-hint">{live?'LIVE는 승인된 환경에서만 실행할 수 있습니다.':'현재 모드: MOCK · 테스트 모드'}</p></div>;
 }
@@ -39,7 +39,7 @@ function Evidence({sources,usage}) {
 function ResponseError({result}) {
  if(result.ok)return null;
  const detail=result.body?.detail;
- const message=result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰 또는 실습 환경의 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
+ const message=result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰과 기능 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
  return <p className="error-explanation">{message}</p>;
 }
 
@@ -47,7 +47,7 @@ function Workspace({children}) {
  const [theme,setTheme]=useState(()=>{try{return localStorage.getItem('safety-lab-theme')==='dark'?'dark':'light';}catch{return 'light';}});
  const readPage=()=>{const key=window.location.hash.slice(1);return modules.some(m=>m.id===key)?key:'query';};
  const [active,setActive]=useState(readPage);
- useEffect(()=>{document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#191b20':'#faf9f6');try{localStorage.setItem('safety-lab-theme',theme);}catch{}},[theme]);
+ useEffect(()=>{document.documentElement.dataset.theme=theme;document.querySelector('meta[name="theme-color"]')?.setAttribute('content',theme==='dark'?'#191b20':'#fafafa');try{localStorage.setItem('safety-lab-theme',theme);}catch{}},[theme]);
  useEffect(()=>{const update=()=>setActive(readPage());window.addEventListener('hashchange',update);window.addEventListener('popstate',update);return ()=>{window.removeEventListener('hashchange',update);window.removeEventListener('popstate',update);};},[]);
  const current=modules.find(m=>m.id===active);
  const pages=React.Children.toArray(children);
@@ -73,7 +73,7 @@ function Workspace({children}) {
     <p>{({query:'산업안전 질문을 입력하고 검색된 근거와 답변을 확인하세요.',agent:'복합 질문을 실행하고 추론 과정과 근거 검증 결과를 확인하세요.',documents:'PDF를 등록하고 문서 처리 결과를 확인하세요.',database:'데이터베이스 레코드를 등록하고 관리하세요.'})[active]}</p>
     
    </header>
-   <div className="safety-note"><span aria-hidden="true">!</span><p>AI 응답은 참고용입니다. 현장 적용 전 관련 기준과 전문가 검토가 필요합니다.</p></div>
+   {(active==='query'||active==='agent')&&<div className="safety-note"><span aria-hidden="true">!</span><p>AI 응답은 참고용입니다. 현장 적용 전 관련 기준과 전문가 검토가 필요합니다.</p></div>}
    <div className="pages">{pages.map((page,i)=><div className="task-page" key={modules[i].id} hidden={active!==modules[i].id}>{page}</div>)}</div>
    <footer className="footer"><span>산업안전 AI</span><span>현장 적용 전 관련 기준 및 전문가 검토 필요</span></footer>
   </main>
@@ -177,7 +177,7 @@ function DocumentRegistration() {
   const docStatus = result?.body?.status;
   return (
     <section id="documents" className="lab-panel">
-      <PanelHeading id="documents" title="문서 등록">요청당 PDF 1개. 크기·쪽수 한도를 넘거나 OCR이 필요하면 LOCAL_REQUIRED로 안내합니다.</PanelHeading>
+      <PanelHeading id="documents" title="문서 등록">PDF를 선택해 주세요. 온라인 처리 한도를 넘거나 OCR이 필요한 문서는 로컬 처리로 안내합니다.</PanelHeading>
       <div className="panel-body">
       <form className="task-form" onSubmit={submit} aria-busy={busy}>
         <span id="document-file-label" className="field-label">PDF 파일 <small>1개 선택</small></span>
@@ -185,7 +185,7 @@ function DocumentRegistration() {
           <input id="document-file" aria-labelledby="document-file-label" className="visually-hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]??null);setResult(null);}}/>
           <label className="upload-target" htmlFor="document-file"><Icon name="file"/><span><strong>{file?file.name:'PDF 파일 선택'}</strong><small>{file?Math.max(1,Math.round(file.size/1024))+' KB · 클릭하여 변경':'한 번에 PDF 파일 1개를 등록할 수 있습니다.'}</small></span><span className="upload-action">{file?'변경':'파일 선택'}</span></label>
         </div>
-        <label className="field-label" htmlFor="document-token">PoC 인증 토큰</label>
+        <label className="field-label" htmlFor="document-token">서비스 인증 토큰</label>
         <input id="document-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} />
         <div className="actions"><button className="primary" disabled={busy || !file || !token.trim()}>{busy ? '처리 중…' : '문서 등록'}</button></div>
       </form>
@@ -194,11 +194,11 @@ function DocumentRegistration() {
       {result && (
         <div>
           <p id="doc-status" role="status" data-doc-status={docStatus ?? ''} data-http-status={result.status ?? ''}
-             style={{ fontWeight: 600, color: result.ok && docStatus === 'DONE' ? '#14532d' : '#991b1b' }}>
+             data-tone={docStatus==='LOCAL_REQUIRED'?'warning':docStatus==='DUPLICATE'?'neutral':result.ok&&docStatus==='DONE'?'success':'error'}>
             {result.kind === 'network' ? '네트워크 오류' : `HTTP ${result.status} · ${docStatus ?? '오류'}`}
             {result.body?.reason ? ` · ${result.body.reason}` : ''}
           </p>
-          <ResponseError result={result}/>
+          {!['LOCAL_REQUIRED','DUPLICATE'].includes(docStatus)&&<ResponseError result={result}/>}
           {docStatus==='LOCAL_REQUIRED'&&<p className="field-hint">온라인 등록 대상이 아닙니다. 로컬 처리로 전환하세요.</p>}
           {docStatus==='DUPLICATE'&&<p className="field-hint">이미 등록된 동일 문서입니다.</p>}
           {result.body&&<Metrics items={ [['문서 ID',result.body.document_id],['처리 모드',result.body.mode],['페이지',result.body.gate?.page_count],['파서',result.body.gate?.parser],['청크 수',result.body.chunks],['저장 횟수',result.body.store_writes]] }/>}
@@ -310,7 +310,7 @@ function AgentPanel() {
           <ModeControl live={live} setLive={setLive} busy={busy}/>
           <div className="user-field"><label className="field-label" htmlFor="agent-user">사용자 ID</label><input id="agent-user" placeholder="사용자 ID" value={user} disabled={busy} onChange={e=>setUser(e.target.value)}/><p className="field-hint">실행 기록을 구분하는 식별자</p></div>
         </div>
-        {live && <div><label className="field-label" htmlFor="agent-token">PoC 인증 토큰</label><input id="agent-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
+        {live && <div className="field-group"><label className="field-label" htmlFor="agent-token">서비스 인증 토큰</label><input id="agent-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
         <div className="actions"><button id="agent-run" className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : 'Agent 실행'}</button>
         <button type="button" disabled={!threadId||actionBusy} onClick={() => action('status')}>상태</button>
         <button type="button" disabled={!threadId || !busy || actionBusy} onClick={() => action('cancel')}>취소</button>
@@ -325,12 +325,12 @@ function AgentPanel() {
           {nodes.map((n, i) => <li key={i}>{n.node}{n.status ? ` · ${n.status}` : ''}</li>)}
         </ol>
       )}
-      {error && <p role="alert" style={{ color: '#991b1b' }}>{error}</p>}
-      {actionResult&&<div className="action-result"><p role="status" style={{color:actionResult.ok?'#14532d':'#991b1b'}}>{({status:'상태 확인',cancel:'취소 요청',resume:'재개'})[actionResult.kind]} · {actionResult.ok?'요청 성공':'요청 실패'} · HTTP {actionResult.status??'응답 없음'}</p><Metrics items={ [['실행 상태',actionResult.body?.status],['취소 상태',actionResult.body?.cancel]] }/><details><summary>요청 응답 상세</summary><pre>{JSON.stringify(actionResult.body,null,2)}</pre></details></div>}
+      {error && <p role="alert" className="error-explanation">{error}</p>}
+      {actionResult&&<div className="action-result"><p role="status" data-tone={actionResult.ok?'success':'error'}>{({status:'상태 확인',cancel:'취소 요청',resume:'재개'})[actionResult.kind]} · {actionResult.ok?'요청 성공':'요청 실패'} · HTTP {actionResult.status??'응답 없음'}</p><Metrics items={ [['실행 상태',actionResult.body?.status],['취소 상태',actionResult.body?.cancel]] }/><details><summary>요청 응답 상세</summary><pre>{JSON.stringify(actionResult.body,null,2)}</pre></details></div>}
       {result && (
         <div>
           <p id="agent-status" role="status" data-status={result.status} data-decision={result.decision ?? ''}
-             style={{ fontWeight: 600, color: result.status === 'DONE' ? '#14532d' : '#991b1b' }}>
+             data-tone={['CANCELLED','CANCELED','RUNNING','PENDING'].includes(result.status)?'neutral':result.status==='DONE'?(result.decision==='ANSWER'?'success':'warning'):'error'}>
             {result.status} · {result.decision ?? '-'}{result.reason ? ` · ${result.reason}` : ''}
             {result.qtype ? ` · ${result.qtype} (서브에이전트 ${result.subagents?.length ?? 0})` : ''}
           </p>
@@ -384,7 +384,7 @@ function App() {
         <label className="field-label" htmlFor="rag-question">질문 <small>{question.length} / 1000</small></label>
         <textarea id="rag-question" rows={4} placeholder="예: 작업 현장에서 안전모 착용 기준은 무엇인가요?" required maxLength={1000} disabled={busy} value={question} onChange={(e) => setQuestion(e.target.value)} />
         <ModeControl live={live} setLive={setLive} busy={busy}/>
-        {live && <div><label className="field-label" htmlFor="rag-token">PoC 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
+        {live && <div className="field-group"><label className="field-label" htmlFor="rag-token">서비스 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
         <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : '질문하기'}</button></div>
       </form>
       <div className="result-pane" aria-busy={busy}><h3>답변 및 근거</h3>
@@ -393,7 +393,7 @@ function App() {
       {result && (
         <section>
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
-             style={{ fontWeight: 600, color: result.ok ? '#14532d' : '#991b1b' }}>
+             data-tone={!result.ok?'error':Array.isArray(result.body?.sources)&&result.body.sources.length===0?'warning':'success'}>
             {statusLine(result)}
             {result.traceId ? ` · trace_id=${result.traceId}` : ''}
           </p>
