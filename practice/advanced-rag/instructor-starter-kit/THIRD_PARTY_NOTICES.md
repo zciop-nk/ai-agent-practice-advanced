@@ -49,3 +49,7 @@ DATA, OR PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY
 THEORY OF LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT
 (INCLUDING NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE
 OF THIS SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+
+## Pretendard
+
+Pretendard 1.3.9 — SIL Open Font License 1.1. Upstream: https://github.com/orioncactus/pretendard . Variable dynamic subsets are bundled by Vite. See the npm package license.

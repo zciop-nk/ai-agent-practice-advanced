@@ -1,6 +1,6 @@
 /* Industrial Safety AI — shared design tokens and task components */
 :root {
- font-family:Pretendard,"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
+ font-family:"Pretendard Variable",Pretendard,"Noto Sans KR","Apple SD Gothic Neo","Malgun Gothic",system-ui,sans-serif;
  color-scheme:light; --bg:#fafafa; --surface:#fff; --ink:#22252d; --muted:#656b76;
  --line:#dce0e6; --soft:#f1f3f6; --accent:#4543a5; --accent-ink:#fff; --hover:#363487;
  --focus:#5a58bc; --warn-bg:#fff5e3; --warn:#795017; --good:#236447; --bad:#a12d40;
@@ -44,3 +44,12 @@ button.primary:not(:disabled){background:var(--accent);color:var(--accent-ink);b
 @media(max-width:950px){.header-inner{padding:0 22px;gap:16px}.top-nav{gap:14px}.content{padding:32px 22px 22px}.panel-body{gap:22px}.result-pane{padding-left:22px}.settings-row{grid-template-columns:1fr}}
 @media(max-width:700px){.header-inner{grid-template-columns:minmax(0,1fr) auto;padding:12px 16px 0;gap:0;min-height:0}.top-nav{grid-column:1/-1;grid-row:2;justify-content:space-between;gap:8px;overflow-x:auto;margin-top:8px}.nav-link{font-size:12px;min-height:46px;flex:none}.theme-button{grid-row:1;grid-column:2}.content{padding:26px 16px 20px}.panel-body{display:block}.result-pane{border-left:0;border-top:1px solid var(--line);padding:20px 0 0;margin-top:24px;min-height:0}.intro h1{font-size:32px}.footer{flex-wrap:wrap}.upload-target{padding:12px}.upload-target small{font-size:11px}}
 @media(prefers-reduced-motion:reduce){*,*::before,*::after{scroll-behavior:auto!important;transition:none!important;animation:none!important}}
+
+/* Narrow widths, long text, keyboard states. */
+#main-content:focus{outline:none}
+.panel-body [role=status].working{color:var(--muted)!important}
+.panel-body form>*,.result-pane>*,.metrics>div{min-width:0;max-width:100%}
+.upload-target,.upload-target>span{min-width:0}.upload-action{flex:0 0 auto}
+.source-list li>div{min-width:0;flex:1}.source-list strong,.source-list p{overflow-wrap:anywhere;word-break:break-word}
+button:disabled{opacity:1}
+@media(max-width:400px){.header-inner,.content{padding-inline:12px}.top-nav{gap:5px}.nav-link{font-size:12px;padding-inline:1px}.upload-target{flex-wrap:wrap;gap:9px}.upload-target>span:nth-child(2){flex-basis:calc(100% - 40px)}.upload-action{margin-left:31px}.metrics{grid-template-columns:minmax(0,1fr)}.actions button{white-space:normal;min-width:0}.panel-body summary{padding-right:40px}}
