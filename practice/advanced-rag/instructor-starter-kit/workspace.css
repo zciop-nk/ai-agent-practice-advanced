@@ -55,3 +55,13 @@ button.primary{min-width:124px;border-radius:7px;min-height:44px}.actions button
 @media(max-width:950px){.header-inner{padding:0 24px;gap:18px}.top-nav{gap:16px}.content{padding:40px 24px 24px}.panel-body{gap:24px}.result-pane{padding-left:24px}.settings-row{grid-template-columns:1fr}}
 @media(max-width:700px){.header-inner{display:grid;grid-template-columns:1fr auto;gap:0;padding:12px 18px 0;min-height:0}.brand img{width:32px;height:32px}.brand strong{font-size:16px}.brand small{display:block}.top-nav{grid-column:1/-1;grid-row:2;justify-content:space-between;gap:8px;overflow-x:auto;margin-top:8px}.top-nav .nav-link{font-size:12px;min-height:48px;padding:0 3px;flex:none}.theme-button{grid-row:1;grid-column:2}.content{padding:32px 18px 20px}.intro{padding-right:65px;padding-bottom:22px}.intro h1{font-size:37px}.intro p{font-size:13px}.section-index{font-size:27px;bottom:25px}.section-index small{font-size:11px}.panel-body{display:block;padding:0}.result-pane{border-left:0;border-top:1px solid var(--line);padding:20px 0 0;min-height:0}.empty-result{min-height:170px}.actions button{flex:0 1 auto}.panel-heading{padding:3px 0 18px}.safety-note{font-size:11px}.footer{flex-direction:row;flex-wrap:wrap}}
 @media(prefers-reduced-motion:reduce){.working::before{animation:none}}
+
+/* Authenticated CRUD: no horizontal overflow or destructive default. */
+.crud-list-head{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:14px;flex-wrap:wrap}
+.crud-list-head h3{margin:0}.crud-list-head button{font-size:12px;min-height:36px;padding:6px 11px}
+.crud-rows{display:grid;gap:10px;margin-bottom:14px}.crud-row{border:1px solid var(--line);border-radius:8px;padding:14px;background:var(--surface);min-width:0}
+.crud-row-meta{display:flex;justify-content:space-between;gap:10px;font-size:12px;color:var(--muted);flex-wrap:wrap}.crud-row>p{margin:10px 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.crud-row .actions{justify-content:flex-end;padding:0}.crud-row button{font-size:12px;min-height:34px;padding:5px 12px}
+button.danger-outline{color:var(--bad)}button.danger{background:#a12d40;border-color:#a12d40;color:white}button.danger:hover:not(:disabled){background:#861e30;color:white}
+.delete-confirm{border:1px solid var(--bad);background:var(--surface);border-radius:8px;padding:14px;margin-top:16px;overflow-wrap:anywhere}.delete-confirm h3{margin:0 0 8px}.delete-confirm p{font-size:13px;margin:5px 0}
+.crud-response{min-width:0}.panel-body input:disabled,.panel-body textarea:disabled{opacity:.65;cursor:not-allowed}
