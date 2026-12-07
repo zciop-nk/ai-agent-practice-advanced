@@ -23,7 +23,7 @@ def snap(page,name):
 def exercise(page,width,theme):
     errors=[]
     page.on("pageerror",lambda err:errors.append(str(err)))
-    state={"query":"long","pdf":"DONE","records":{},"next":1}
+    state={"query":"long","agent":"DONE","pdf":"DONE","records":{},"next":1}
     def api(route):
         from urllib.parse import urlparse
         path=urlparse(route.request.url).path
@@ -37,6 +37,9 @@ def exercise(page,width,theme):
         if path=="/api/documents":
             status=state["pdf"]
             return reply({"status":status,"mode":"MOCK","document_id":"test-"+"D"*150,"reason":"FILE_TOO_LARGE" if status=="LOCAL_REQUIRED" else None,"gate":{"page_count":2,"parser":"fixture-parser"},"chunks":4,"store_writes":0},201 if status=="DONE" else 413)
+        if path=="/api/agent/runs/stream" and state["agent"]=="ABSTAINED":
+            events=[("start",{"thread_id":"fixture-thread"}),("result",{"status":"ABSTAINED","decision":"ABSTAIN","reason":"NO_EVIDENCE","qtype":"simple","sources":[],"usage":{"llm_calls":0,"embedding_calls":1},"subagents":[{}]})]
+            return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
         if path=="/api/agent/runs/stream":
             events=[("start",{"thread_id":"fixture-thread"}),("node",{"node":"retrieve","status":"DONE"}),("result",{"status":"DONE","decision":"ANSWER","answer":LONG,"sources":SOURCES,"usage":{"llm_calls":0,"embedding_calls":0},"materials":[],"verification":{"passed":True}})]
             return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
@@ -76,6 +79,8 @@ def exercise(page,width,theme):
     assert page.locator(".footer").evaluate("(e)=>getComputedStyle(e).borderTopWidth")=="0px"
     assert page.locator("#query .panel-heading p").evaluate("(e)=>getComputedStyle(e).marginTop")=="8px"
     assert page.locator("#query .field-label").first.evaluate("(e)=>getComputedStyle(e).marginBottom")=="8px"
+    expect(page.locator("#query .result-pane")).to_have_attribute("data-empty","true")
+    assert page.locator("#query .result-pane").bounding_box()["y"] >= page.locator("#query .task-form").bounding_box()["y"]+page.locator("#query .task-form").bounding_box()["height"]
     snap(page,f"{width}-{theme}-query-empty")
     run=page.get_by_role("button",name="질문하기",exact=True)
     expect(run).to_be_disabled()
@@ -112,6 +117,15 @@ def exercise(page,width,theme):
     expect(page.locator(".action-result")).to_contain_text("요청 성공")
     overflow(page)
     snap(page,f"{width}-{theme}-agent")
+    state["agent"]="ABSTAINED"
+    page.locator("#agent-run").click()
+    expect(page.locator("#agent-status")).to_have_attribute("data-tone","warning")
+    expect(page.locator("#agent-status")).to_contain_text("답변 보류")
+    page.locator("#agent").get_by_role("button",name="상태",exact=True).click()
+    expect(page.locator(".action-result .metrics")).to_have_attribute("data-count","1")
+    assert page.locator(".action-result .metrics>div").evaluate("(e)=>Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth)<2")
+    overflow(page)
+    snap(page,f"{width}-{theme}-agent-abstained")
     nav("문서 등록")
     expect(page.locator("#documents button.primary")).to_be_disabled()
     page.locator("#document-file").set_input_files({"name":"산업안전_"+"X"*180+".pdf","mimeType":"application/pdf","buffer":b"%PDF-fixture"})

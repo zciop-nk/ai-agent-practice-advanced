@@ -80,9 +80,9 @@ export default function CrudPanel() {
     });
   }
   return <section id="database" className="lab-panel">
-    <header className="panel-heading"><span className="module-icon"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 4 16 4 16 0V5M4 12v7c0 4 16 4 16 0v-7"/></svg></span><div><h2>데이터 등록 및 수정</h2><p>인증 후 새 레코드를 추가하거나 기존 내용을 변경하세요.</p></div></header>
-    <div className="panel-body">
+    <div className="panel-body split-workspace">
       <form className="task-form" onSubmit={submit} aria-busy={busy}>
+        <header className="pane-heading"><h2>{edit===null?'데이터 등록':'데이터 수정'}</h2><p>인증 후 레코드를 추가하거나 변경하세요.</p></header>
         <label className="field-label" htmlFor="crud-token">CRUD 인증 토큰</label>
         <input id="crud-token" type="password" autoComplete="off" required disabled={busy} placeholder="인증 토큰을 입력하세요." value={token} onChange={changeToken}/>
         <p className="field-hint">토큰은 브라우저 메모리에만 유지됩니다.</p>
@@ -97,9 +97,9 @@ export default function CrudPanel() {
         </div>}
       </form>
       <div className="result-pane" aria-busy={busy}>
-        <div className="crud-list-head"><h3>데이터 조회</h3><button ref={listButton} type="button" disabled={busy||!ready} onClick={()=>guarded(()=>load())}>{items?'새로고침':'데이터 조회'}</button></div>
+        <header className="pane-heading crud-list-head"><div><h3>데이터 조회</h3><p>{items?('현재 표시 '+items.length+'건'):'등록된 레코드를 확인하세요.'}</p></div><button ref={listButton} type="button" disabled={busy||!ready} onClick={()=>guarded(()=>load())}>{items?'새로고침':'데이터 조회'}</button></header>
         {busy&&<p className="working" role="status">요청을 처리하고 있습니다…</p>}
-        {listError&&<p role="alert">조회 실패 · HTTP {listError.status??'Network Error'} · {typeof listError.body?.detail==='string'?listError.body.detail:'응답을 확인하세요.'}</p>}
+        {listError&&<p role="alert">조회 실패 · HTTP {listError.status??'응답 없음'} · {typeof listError.body?.detail==='string'?listError.body.detail:'응답을 확인하세요.'}</p>}
         {!items&&!busy&&!listError&&<div className="empty-result"><div><strong>아직 조회하지 않았습니다</strong><p>토큰을 입력하고 조회를 누르세요.</p></div></div>}
         {items?.length===0&&<div className="empty-result"><strong>등록된 데이터가 없습니다</strong></div>}
         {items?.length>0&&<div className="crud-rows">{items.map(row=><article className="crud-row" key={row.id}><div className="crud-row-main"><div className="crud-row-meta"><strong>#{row.id}</strong><time dateTime={row.created_at}>{row.created_at?new Date(row.created_at).toLocaleString('ko-KR'):''}</time></div><p>{row.content}</p></div><div className="actions"><button type="button" disabled={busy} onClick={()=>chooseEdit(row.id)}>수정</button><button type="button" className="danger-outline" disabled={busy} onClick={e=>{deleteTrigger.current=e.currentTarget;setRemove(row);}}>삭제</button></div></article>)}</div>}
