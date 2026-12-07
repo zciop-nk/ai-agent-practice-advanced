@@ -133,3 +133,5 @@ dialog.delete-confirm{color:var(--ink);background:var(--surface);border:1px soli
 @media(max-width:950px){.split-workspace>.task-form,.split-workspace>.result-pane{padding:18px}}
 @media(max-width:700px){#query .task-form,#agent .task-form{padding:16px}.split-workspace{display:flex;flex-direction:column;gap:16px}.split-workspace .pane-heading{min-height:0}.split-workspace>.result-pane{margin:0}#query .task-form>.actions,#agent .task-form>.actions{justify-content:flex-start}}
 @media(max-width:400px){.metrics{grid-template-columns:minmax(0,1fr)}.metrics>div:nth-child(n){grid-column:auto;border-right:0;border-bottom:1px solid var(--line)}.metrics>div:last-child{border-bottom:0}}
+
+@media(max-width:400px){.metrics[data-count]>div:nth-child(n){border-bottom:1px solid var(--line)}.metrics[data-count]>div:last-child{border-bottom:0}}

@@ -357,7 +357,7 @@ function AgentPanel() {
       )}
       {error && <p role="alert" className="error-explanation">{error}</p>}
       {actionResult&&<div className="action-result"><p role="status" data-tone={actionResult.ok?'success':'error'}>{({status:'상태 확인',cancel:'취소 요청',resume:'재개'})[actionResult.kind]} · {actionResult.ok?'요청 성공':'요청 실패'} · HTTP {actionResult.status??'응답 없음'}</p><Metrics items={ [['실행 상태',agentStatus(actionResult.body?.status)],['취소 상태',actionResult.body?.cancel]] }/><details><summary>요청 응답 상세</summary><pre>{JSON.stringify(actionResult.body,null,2)}</pre></details></div>}
-</div>
+</div>}
       </div></div>
     </section>
   );
@@ -399,7 +399,7 @@ function App() {
         <section>
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
              data-tone={!result.ok?'error':Array.isArray(result.body?.sources)&&result.body.sources.length===0?'warning':'success'}>
-            {queryHeld(result)?'답변 보류 · 확인된 근거 없음':result.ok?'응답 완료':statusLine(result)}
+            {queryHeld(result)?'답변 보류 · 확인된 근거 없음':result.ok?'응답 완료':result.kind==='network'?'네트워크 오류':'요청 실패'}
             {result.status!=null&&<span className="http-label">HTTP {result.status}</span>}
           </p>
           {(result.body?.materials ?? []).filter((m) => m.material === 'synthetic').length > 0 && (
@@ -413,7 +413,7 @@ function App() {
           <ResponseError result={result}/>
           {typeof result.body?.answer==='string' && <div className="answer-block"><h4>{queryHeld(result)?'보류 안내':'답변'}</h4><p>{queryHeld(result)?'확인된 근거가 충분하지 않아 답변을 제공하지 않습니다. 질문을 구체화하거나 관련 문서를 등록해 보세요.':result.body.answer}</p></div>}
           <Evidence sources={result.body?.sources}/>
-          <section className="technical-summary"><h4>실행 정보</h4><Metrics items={ [['실행 모드',result.body?.mode],['분류',({regulation:'법령',prevention:'예방'})[result.body?.route]||result.body?.route],['임베딩 호출',result.body?.usage?.embedding_calls],['모델 호출',result.body?.usage?.llm_calls]] }/></section>
+          <section className="technical-summary"><h4>실행 정보</h4><Metrics items={ [['실행 모드',result.body?.mode],['분류',({regulation:'법령',prevention:'예방'})[result.body?.route]||result.body?.route],['임베딩 호출',result.body?.usage?.embedding_calls],['모델 호출',result.body?.usage?.llm_calls],['추적 ID',result.traceId]] }/></section>
           {result.body !== null && <details><summary>원본 API 응답</summary><pre id="body">{JSON.stringify(result.body, null, 2)}</pre></details>}
         </section>
       )}
