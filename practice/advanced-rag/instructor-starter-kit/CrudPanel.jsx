@@ -1,4 +1,4 @@
-﻿import React, { useState } from 'react';
+import React, { useState } from 'react';
 
 export default function CrudPanel() {
 
@@ -59,21 +59,14 @@ export default function CrudPanel() {
   }
 
   return (
-    <section style={{
-      marginTop: 32,
-      borderTop: '1px solid #ddd',
-      paddingTop: 16
-    }}>
-
-      <h2>Supabase INSERT Test</h2>
-
-      <p>Insert data into your personal database schema.</p>
-
-      <form onSubmit={submit}>
-
-        <p>CRUD API Token</p>
+    <section id="database" className="lab-panel">
+      <header className="panel-heading"><span className="module-icon"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 4 16 4 16 0V5M4 12v7c0 4 16 4 16 0v-7"/></svg></span><div><span className="eyebrow">LAB / 04</span><h2>Supabase INSERT Test</h2><p>개인 데이터베이스 스키마에 실습 데이터를 등록합니다.</p></div></header>
+      <div className="panel-body">
+      <form onSubmit={submit} aria-busy={busy}>
+        <label className="field-label" htmlFor="crud-token">CRUD API Token</label>
 
         <input
+          id="crud-token"
           type="password"
           autoComplete="off"
           required
@@ -87,9 +80,10 @@ export default function CrudPanel() {
           }}
         />
 
-        <p>Content</p>
+        <label className="field-label" htmlFor="crud-content">Content <small>{content.length} / 1000</small></label>
 
         <textarea
+          id="crud-content"
           required
           maxLength={1000}
           rows={4}
@@ -102,16 +96,11 @@ export default function CrudPanel() {
           }}
         />
 
-        <p>
-          <button
-            disabled={busy || !token.trim() || !content.trim()}
-          >
-            {busy ? 'Processing...' : 'INSERT'}
-          </button>
-        </p>
+        <div className="actions"><button className="primary" disabled={busy || !token.trim() || !content.trim()}>{busy ? 'Processing...' : 'INSERT'}</button></div>
 
       </form>
 
+      {!result && !busy && <div className="empty-result"><span className="empty-symbol" aria-hidden="true">↳</span><div><strong>아직 등록 결과가 없습니다</strong><p>인증 토큰과 테스트 데이터를 입력하세요.</p></div></div>}
       {result && (
         <section>
 
@@ -138,6 +127,7 @@ export default function CrudPanel() {
         </section>
       )}
 
+      </div>
     </section>
   );
 }

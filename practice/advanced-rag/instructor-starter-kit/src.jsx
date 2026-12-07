@@ -1,6 +1,57 @@
-﻿import CrudPanel from './CrudPanel.jsx';
-import React, { useState } from 'react';
+import CrudPanel from './CrudPanel.jsx';
+import React, { useState, useEffect } from 'react';
+import './workspace.css';
 import { createRoot } from 'react-dom/client';
+
+
+const modules = [
+  {id:'query', number:'01', title:'RAG 질의', desc:'근거 기반 답변', icon:'search'},
+  {id:'agent', number:'02', title:'Agent 실행', desc:'추론과 검증', icon:'agent'},
+  {id:'documents', number:'03', title:'문서 등록', desc:'PDF 처리', icon:'file'},
+  {id:'database', number:'04', title:'데이터 등록', desc:'Supabase INSERT', icon:'database'},
+];
+const paths = {
+ search:'M21 21l-5-5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
+ agent:'M12 3v6m0 6v6M3 12h6m6 0h6M9 9h6v6H9zM4 4l3 3m10 10 3 3M4 20l3-3M17 7l3-3',
+ file:'M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8zM14 2v6h6M8 13h8M8 17h8',
+ database:'M20 5c0 2-3.6 4-8 4S4 7 4 5s3.6-3 8-3 8 1 8 3ZM4 5v7c0 2 3.6 4 8 4s8-2 8-4V5M4 12v7c0 2 3.6 3 8 3s8-1 8-3v-7',
+ sun:'M12 2v2m0 16v2M2 12h2m16 0h2M5 5l2 2m10 10 2 2M5 19l2-2M17 7l2-2M17 12a5 5 0 1 1-10 0 5 5 0 0 1 10 0Z',
+ moon:'M20.8 14.1A9 9 0 0 1 9.9 3.2 9 9 0 1 0 20.8 14.1Z',
+ chevron:'m9 18 6-6-6-6',
+};
+function Icon({name}) {return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;}
+function PanelHeading({id,title,children}) {
+ const m=modules.find(x=>x.id===id);
+ return <header className="panel-heading"><span className="module-icon"><Icon name={m.icon}/></span><div><span className="eyebrow">LAB / {m.number}</span><h2>{title}</h2><p>{children}</p></div></header>;
+}
+function EmptyResult({children}) {return <div className="empty-result"><span aria-hidden="true" className="empty-symbol">↳</span><div><strong>아직 실행 결과가 없습니다</strong><p>{children}</p></div></div>;}
+function Workspace({children}) {
+ const [theme,setTheme]=useState(()=>{try{return localStorage.getItem('safety-lab-theme')==='dark'?'dark':'light';}catch{return 'light';}});
+ const [active,setActive]=useState('query');
+ useEffect(()=>{document.documentElement.dataset.theme=theme;try{localStorage.setItem('safety-lab-theme',theme);}catch{}},[theme]);
+ useEffect(()=>{
+  const update=()=>{let current='query';for(const m of modules){const el=document.getElementById(m.id);if(el && el.getBoundingClientRect().top<=140)current=m.id;}setActive(current);};
+  window.addEventListener('scroll',update,{passive:true});update();return ()=>window.removeEventListener('scroll',update);
+ },[]);
+ return <div className="workspace">
+  <a className="skip" href="#main-content">본문으로 이동</a>
+  <aside className="sidebar">
+   <a className="brand" href="#query"><img src="/favicon.svg" alt="" width="38" height="38"/><span><strong>FIELDNOTES<span className="brand-dot">.</span></strong><small>INDUSTRIAL AI LAB</small></span></a>
+   <div className="nav-caption">WORKBENCH / 04</div>
+   <nav aria-label="실습 기능">{modules.map(m=><a key={m.id} className={'nav-link '+(active===m.id?'is-active':'')} aria-current={active===m.id?'location':undefined} href={'#'+m.id} onClick={()=>setActive(m.id)}><Icon name={m.icon}/><span>{m.title}<small>{m.desc}</small></span><Icon name="chevron"/></a>)}</nav>
+   <div className="sidebar-footer"><span className="environment-label"><span className="env-dot"/> 교육용 PoC</span><p>현장 안전 판단을 대체하지 않습니다.</p></div>
+  </aside>
+  <div className="workspace-body">
+   <header className="topbar"><span className="breadcrumb">FIELDNOTES <span>/</span> Workbench</span><button className="theme-button" type="button" onClick={()=>setTheme(t=>t==='dark'?'light':'dark')} aria-label={theme==='dark'?'라이트 모드로 변경':'다크 모드로 변경'}><Icon name={theme==='dark'?'sun':'moon'}/><span>{theme==='dark'?'Light':'Dark'}</span></button></header>
+   <main id="main-content" className="content">
+    <header className="hero"><div><span className="eyebrow hero-kicker"><span className="signal"/> ADVANCED RAG / PRACTICE 01</span><h1>Evidence<br/>before answers<span>.</span></h1><p>산업안전 AI 실습 워크스페이스. 질문에서 근거 검증까지, 결과뿐 아니라 그 과정을 확인합니다.</p></div><div className="hero-index" aria-hidden="true"><svg viewBox="0 0 160 160" fill="none"><circle cx="80" cy="80" r="60"/><circle cx="80" cy="80" r="42"/><path d="M80 6v148M6 80h148M28 28l104 104M28 132 132 28"/><circle cx="80" cy="80" r="7" className="hero-center"/></svg><span>01 — 04 / LAB MODULES</span></div></header>
+    <div className="safety-note"><span aria-hidden="true">!</span><p><strong>실습 전용 환경</strong> · 실제 산업안전 기준이나 전문가 판단을 대체하지 않습니다. LIVE는 승인된 환경에서만 사용하세요.</p></div>
+    {children}
+    <footer className="footer"><span>FIELDNOTES. / KANT AX · ADVANCED RAG</span><span>Educational prototype</span></footer>
+   </main>
+  </div>
+ </div>;
+}
 
 // Turns a fetch outcome into one of: network failure, HTTP response with JSON body, HTTP response without JSON body.
 async function callQuery(question, live, token) {
@@ -98,13 +149,15 @@ function DocumentRegistration() {
 
   const docStatus = result?.body?.status;
   return (
-    <section style={{ marginTop: 32, borderTop: '1px solid #ddd', paddingTop: 16 }}>
-      <h2>PDF 등록 (온라인 소량)</h2>
-      <p>요청당 PDF 1개. 크기·쪽수 한도를 넘거나 OCR이 필요하면 LOCAL_REQUIRED(로컬 처리 대상)로 안내합니다.</p>
+    <section id="documents" className="lab-panel">
+      <PanelHeading id="documents" title="문서 등록">요청당 PDF 1개. 크기·쪽수 한도를 넘거나 OCR이 필요하면 LOCAL_REQUIRED로 안내합니다.</PanelHeading>
+      <div className="panel-body">
       <form onSubmit={submit}>
-        <input type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
-        <input type="password" placeholder="PoC token" value={token} onChange={(e) => setToken(e.target.value)} />
-        <button disabled={busy || !file}>{busy ? '처리 중' : '등록'}</button>
+        <label className="field-label" htmlFor="document-file">PDF 파일 <small>1개 선택</small></label>
+        <div className="file-field"><input id="document-file" type="file" accept="application/pdf,.pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />{file && <p className="field-hint">{file.name} · {Math.max(1,Math.round(file.size/1024))} KB</p>}</div>
+        <label className="field-label" htmlFor="document-token">PoC 인증 토큰</label>
+        <input id="document-token" type="password" autoComplete="off" placeholder="PoC token" value={token} onChange={(e) => setToken(e.target.value)} />
+        <div className="actions"><button className="primary" disabled={busy || !file}>{busy ? '처리 중' : '등록'}</button></div>
       </form>
       {result && (
         <div>
@@ -113,9 +166,11 @@ function DocumentRegistration() {
             {result.kind === 'network' ? '네트워크 오류' : `HTTP ${result.status} · ${docStatus ?? '오류'}`}
             {result.body?.reason ? ` · ${result.body.reason}` : ''}
           </p>
-          {result.body !== null && <pre id="doc-body" style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(result.body, null, 2)}</pre>}
+          {result.body !== null && <details open><summary>등록 결과 · 원본 응답</summary><pre id="doc-body">{JSON.stringify(result.body, null, 2)}</pre></details>}
         </div>
       )}
+      {!result && <EmptyResult>PDF를 선택하고 등록하면 처리 상태가 표시됩니다.</EmptyResult>}
+      </div>
     </section>
   );
 }
@@ -200,22 +255,24 @@ function AgentPanel() {
   const synthetic = (result?.materials ?? []).some((m) => m.material === 'synthetic');
   const unclassified = (result?.materials ?? []).some((m) => m.material === 'unclassified');
   return (
-    <section style={{ marginTop: 32, borderTop: '1px solid #ddd', paddingTop: 16 }}>
-      <h2>Agent 모드 (LangGraph · 근거 검증 · 체크포인트)</h2>
-      <p>복합 질문은 하위 질문으로 나뉘어 검색 서브에이전트가 병렬 실행됩니다. 근거 검증을 통과하지 못하면 답변을 보류합니다.</p>
+    <section id="agent" className="lab-panel">
+      <PanelHeading id="agent" title="Agent 실행">LangGraph · 복합 질문 분해, 병렬 검색, 근거 검증 및 체크포인트</PanelHeading>
+      <div className="panel-body">
       <form onSubmit={run}>
-        <textarea id="agent-question" required maxLength={1000} value={question} onChange={(e) => setQuestion(e.target.value)} style={{ width: '100%' }} />
-        <p>
-          <label><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> LIVE (승인된 환경만)</label>{' '}
-          <input placeholder="사용자" value={user} onChange={(e) => setUser(e.target.value)} />{' '}
-          {live && <input type="password" placeholder="PoC token" value={token} onChange={(e) => setToken(e.target.value)} />}
-        </p>
-        <button id="agent-run" disabled={busy}>{busy ? '실행 중' : 'Agent 실행'}</button>{' '}
-        <button type="button" disabled={!threadId} onClick={() => action('status')}>상태</button>{' '}
-        <button type="button" disabled={!threadId || !busy} onClick={() => action('cancel')}>취소</button>{' '}
-        <button type="button" disabled={!threadId || busy} onClick={() => action('resume')}>재개</button>
+        <label className="field-label" htmlFor="agent-question">복합 질문 <small>{question.length} / 1000</small></label>
+        <textarea id="agent-question" rows={4} placeholder="여러 조건을 포함한 질문을 입력하세요." required maxLength={1000} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <div className="settings-row">
+          <label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={(e) => setLive(e.target.checked)} /><span>LIVE (승인된 환경만)<small>{live?'실제 모델 요청':'MOCK · 실습 모드'}</small></span></label>
+          <div><label className="field-label" htmlFor="agent-user">사용자</label><input id="agent-user" placeholder="사용자" value={user} onChange={(e) => setUser(e.target.value)} /></div>
+        </div>
+        {live && <div><label className="field-label" htmlFor="agent-token">PoC 인증 토큰</label><input id="agent-token" type="password" autoComplete="off" placeholder="PoC token" value={token} onChange={(e) => setToken(e.target.value)} /></div>}
+        <div className="actions"><button id="agent-run" className="primary" disabled={busy}>{busy ? '실행 중' : 'Agent 실행'}</button>
+        <button type="button" disabled={!threadId} onClick={() => action('status')}>상태</button>
+        <button type="button" disabled={!threadId || !busy} onClick={() => action('cancel')}>취소</button>
+        <button type="button" disabled={!threadId || busy} onClick={() => action('resume')}>재개</button></div>
       </form>
-      {threadId && <p style={{ fontSize: 12 }}>thread_id={threadId}</p>}
+      {!result && !busy && !error && !threadId && <EmptyResult>실행하면 단계별 진행 내역과 근거 검증 결과가 표시됩니다.</EmptyResult>}
+      {threadId && <p className="thread-id">thread_id={threadId}</p>}
       {nodes.length > 0 && (
         <ol id="agent-nodes" style={{ fontSize: 13 }}>
           {nodes.map((n, i) => <li key={i}>{n.node}{n.status ? ` · ${n.status}` : ''}</li>)}
@@ -247,6 +304,7 @@ function AgentPanel() {
           </details>
         </div>
       )}
+      </div>
     </section>
   );
 }
@@ -269,19 +327,18 @@ function App() {
   }
 
   return (
-    <main style={{ maxWidth: 720, margin: '40px auto', padding: 24, fontFamily: 'system-ui' }}>
-      <h1>산업안전 AI — 강사용 PoC</h1>
-      <p>교육용 파일럿 · 현장 안전 판단을 대체하지 않습니다.</p>
+    <Workspace>
+      <section id="query" className="lab-panel">
+      <PanelHeading id="query" title="RAG 질의">검색된 근거에 기반한 답변과 API 응답을 확인합니다.</PanelHeading>
+      <div className="panel-body">
       <form onSubmit={ask}>
-        <textarea required maxLength={1000} value={question} onChange={(e) => setQuestion(e.target.value)} style={{ width: '100%' }} />
-        <p>
-          <label>
-            <input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /> LIVE (승인된 환경만)
-          </label>
-        </p>
-        {live && <input type="password" placeholder="PoC token" value={token} onChange={(e) => setToken(e.target.value)} />}
-        <button disabled={busy}>{busy ? '실행 중' : '질문'}</button>
+        <label className="field-label" htmlFor="rag-question">질문 <small>{question.length} / 1000</small></label>
+        <textarea id="rag-question" rows={4} placeholder="예: 작업 현장에서 안전모 착용 기준은 무엇인가요?" required maxLength={1000} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <label className="mode-control"><input type="checkbox" checked={live} onChange={(e) => setLive(e.target.checked)} /><span>LIVE (승인된 환경만)<small>{live?'실제 모델 요청':'MOCK · 실습 모드'}</small></span></label>
+        {live && <div><label className="field-label" htmlFor="rag-token">PoC 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="PoC token" value={token} onChange={(e) => setToken(e.target.value)} /></div>}
+        <div className="actions"><button className="primary" disabled={busy}>{busy ? '실행 중' : '질문'}</button></div>
       </form>
+      {!result && !busy && <EmptyResult>질문을 실행하면 답변 및 근거를 확인할 수 있습니다.</EmptyResult>}
       {result && (
         <section>
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
@@ -297,13 +354,15 @@ function App() {
               ))}
             </p>
           )}
-          {result.body !== null && <pre id="body" style={{ whiteSpace: 'pre-wrap' }}>{JSON.stringify(result.body, null, 2)}</pre>}
+          {typeof result.body?.answer==='string' && <div className="answer-block"><span className="eyebrow">ANSWER</span><p>{result.body.answer}</p>{Array.isArray(result.body.sources) && <span className="field-hint">출처 {result.body.sources.length}개</span>}</div>}
+          {result.body !== null && <details open><summary>근거 · 원본 API 응답</summary><pre id="body">{JSON.stringify(result.body, null, 2)}</pre></details>}
         </section>
       )}
+      </div></section>
       <AgentPanel />
       <DocumentRegistration />
       <CrudPanel />
-    </main>
+    </Workspace>
   );
 }
 
