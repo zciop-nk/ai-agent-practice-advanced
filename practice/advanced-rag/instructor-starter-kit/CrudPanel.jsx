@@ -69,22 +69,24 @@ export default function CrudPanel() {
     });
   }
   return <section id="database" className="lab-panel">
-    <header className="panel-heading"><span className="module-icon"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 4 16 4 16 0V5M4 12v7c0 4 16 4 16 0v-7"/></svg></span><div><h2>Supabase CRUD Test</h2><p>개인 스키마의 실습 데이터만 등록·조회·수정·삭제합니다.</p></div></header>
+    <header className="panel-heading"><span className="module-icon"><svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v7c0 4 16 4 16 0V5M4 12v7c0 4 16 4 16 0v-7"/></svg></span><div><h2>실습 데이터 관리</h2><p>개인 스키마의 실습 데이터만 등록·조회·수정·삭제합니다.</p></div></header>
     <div className="panel-body">
       <form className="task-form" onSubmit={submit} aria-busy={busy}>
-        <label className="field-label" htmlFor="crud-token">CRUD API Token</label>
-        <input id="crud-token" type="password" autoComplete="off" required disabled={busy} placeholder="Enter your CRUD token" value={token} onChange={changeToken}/>
+        <label className="field-label" htmlFor="crud-token">CRUD 인증 토큰</label>
+        <input id="crud-token" type="password" autoComplete="off" required disabled={busy} placeholder="인증 토큰을 입력하세요." value={token} onChange={changeToken}/>
         <p className="field-hint">토큰은 브라우저 메모리에만 유지됩니다.</p>
         <label className="field-label" htmlFor="crud-content">{edit===null?'등록할 내용':'수정할 내용 · ID '+edit}<small>{content.length} / 1000</small></label>
         <textarea ref={input} id="crud-content" required maxLength={1000} rows={4} disabled={busy} placeholder="실습 데이터를 입력하세요." value={content} onChange={e=>setContent(e.target.value)}/>
-        <div className="actions"><button className="primary" disabled={busy||!ready||!content.trim()}>{busy?'Processing...':edit===null?'INSERT':'UPDATE'}</button>{edit!==null&&<button type="button" disabled={busy} onClick={cancelEdit}>수정 취소</button>}</div>
+        <div className="actions"><button className="primary" disabled={busy||!ready||!content.trim()}>{busy?'처리 중…':edit===null?'데이터 등록':'변경사항 저장'}</button>{edit!==null&&<button type="button" disabled={busy} onClick={cancelEdit}>수정 취소</button>}</div>
         {result&&<div className="crud-response">
-          <p role="status" style={{color:result.ok?'#14532d':'#991b1b'}}>{result.operation} {result.ok?'PASS':'FAIL'} - HTTP {result.status??'Network Error'}</p>
-          <details open><summary>원본 API 응답</summary><pre>{JSON.stringify(result.body,null,2)}</pre></details>
+          <p role="status" style={{color:result.ok?'#14532d':'#991b1b'}}>{({INSERT:'등록',UPDATE:'수정',DELETE:'삭제',READ:'조회'})[result.operation]} {result.ok?'완료':'실패'} · HTTP {result.status??'응답 없음'}</p>
+          {result.ok&&result.body?.id!=null&&<dl className="record-summary"><dt>레코드 ID</dt><dd>{result.body.id}</dd>{typeof result.body.content==='string'&&<><dt>내용</dt><dd>{result.body.content}</dd></>}</dl>}
+          {!result.ok&&<p className="error-explanation">{result.status===403?'인증 토큰과 CRUD 활성화 설정을 확인하세요.':result.status===404?'해당 레코드가 존재하지 않습니다.':'요청 결과를 확인한 뒤 다시 시도하세요.'}</p>}
+          <details><summary>원본 API 응답</summary><pre>{JSON.stringify(result.body,null,2)}</pre></details>
         </div>}
       </form>
       <div className="result-pane" aria-busy={busy}>
-        <div className="crud-list-head"><h3>데이터 조회</h3><button type="button" disabled={busy||!ready} onClick={()=>guarded(()=>load())}>조회 / 새로고침</button></div>
+        <div className="crud-list-head"><h3>데이터 조회</h3><button type="button" disabled={busy||!ready} onClick={()=>guarded(()=>load())}>데이터 조회</button></div>
         {busy&&<p className="working" role="status">요청을 처리하고 있습니다…</p>}
         {listError&&<p role="alert">조회 실패 · HTTP {listError.status??'Network Error'} · {typeof listError.body?.detail==='string'?listError.body.detail:'응답을 확인하세요.'}</p>}
         {!items&&!busy&&!listError&&<div className="empty-result"><div><strong>아직 조회하지 않았습니다</strong><p>토큰을 입력하고 조회를 누르세요.</p></div></div>}
