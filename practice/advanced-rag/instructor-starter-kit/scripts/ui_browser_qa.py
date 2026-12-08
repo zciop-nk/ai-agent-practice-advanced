@@ -33,12 +33,16 @@ def exercise(page,width,theme):
             if state["query"]=="error":return reply({"detail":"fixture refused"},403)
             if state["query"]=="network":return route.abort()
             return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
+        if path=="/api/quality/evaluate":
+            b={"case":"test","question":"합성 질문","expected":"ANSWER","actual":"ABSTAIN","passed":False,"context_chars":10,"elapsed_ms":2}
+            h={**b,"actual":"ANSWER","passed":True}
+            return reply({"baseline":{"correct":0,"total":1,"passed":False,"cases":[b]},"hybrid":{"correct":1,"total":1,"passed":True,"cases":[h]},"external_calls":0})
         if path=="/api/quality/documents":
             return reply({"mode":"OFFLINE","documents":[{"id":"fixture-doc","source":"합성 문서","chunks":2}]})
         if path=="/api/quality/query":
             data=route.request.post_data_json
             assert data["strategy"]=="hybrid" and data["document_ids"]==["fixture-doc"]
-            return reply({"mode":"OFFLINE","decision":"PARTIAL","tasks":[{"query":"첫 질문","status":"SUPPORTED_EXCERPT","excerpt":"합성 문서의 원문","source_id":"fixture-1"},{"query":"두번째 질문","status":"NO_MATCH","excerpt":None,"source_id":None}],"sources":[{"id":"fixture-1","source":"합성 문서","page":1}],"verification":{"passed":True,"semantic_verified":False},"stages":[{"stage":"plan","ms":1},{"stage":"retrieve","ms":2},{"stage":"extract","ms":1},{"stage":"verify","ms":1}],"usage":{"embedding_calls":0,"llm_calls":0,"search_calls":2,"context_chars":20,"elapsed_ms":5}})
+            return reply({"mode":"OFFLINE","decision":"PARTIAL","tasks":[{"query":"첫 질문","status":"SUPPORTED_EXCERPT","excerpt":"합성 문서의 원문","source_id":"fixture-1"},{"query":"두번째 질문","status":"NO_MATCH","excerpt":None,"source_id":None}],"sources":[{"id":"fixture-1","source":"합성 문서","page":1,"text":"문맥 앞. 합성 문서의 원문. 문맥 뒤."}],"verification":{"passed":True,"semantic_verified":False},"stages":[{"stage":"plan","ms":1},{"stage":"retrieve","ms":2},{"stage":"extract","ms":1},{"stage":"verify","ms":1}],"usage":{"embedding_calls":0,"llm_calls":0,"search_calls":2,"context_chars":20,"elapsed_ms":5}})
         if path=="/api/documents/policy":return reply({"upload":"request-body","mode":"mock"})
         if path=="/api/documents":
             status=state["pdf"]
@@ -175,6 +179,9 @@ def exercise(page,width,theme):
     expect(page.locator(".quality-task-list")).to_contain_text("근거 미확보")
     expect(page.locator(".quality-progress")).to_contain_text("의미 검증: 미실행")
     overflow(page)
+    page.locator(".source-preview summary").click()
+    expect(page.locator(".source-preview mark")).to_have_text("합성 문서의 원문")
+    overflow(page)
     snap(page,f"{width}-{theme}-quality-partial")
     mode.click()
     page.get_by_role("option",name="MOCK · 연결 확인").click()
@@ -248,6 +255,15 @@ def exercise(page,width,theme):
     expect(page.locator(".crud-row")).to_have_count(0)
     expect(page.locator(".delete-confirm")).to_have_count(0)
     expect(page.locator(".crud-list-head button")).to_be_focused()
+    nav("품질 평가")
+    geometry("quality")
+    page.get_by_role("button",name="평가 실행하기").click()
+    expect(page.locator(".quality-comparison")).to_be_visible()
+    expect(page.locator(".quality-case-list li")).to_have_count(1)
+    page.get_by_role("button",name="불일치",exact=True).click()
+    expect(page.locator(".quality-case-list li")).to_have_count(1)
+    overflow(page)
+    snap(page,f"{width}-{theme}-quality-evaluation")
     assert not errors, errors
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
 try:

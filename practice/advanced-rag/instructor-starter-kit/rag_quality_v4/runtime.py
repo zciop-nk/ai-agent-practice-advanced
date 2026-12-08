@@ -32,6 +32,7 @@ class State(TypedDict,total=False):
     verification:dict
     decision:str
     stages:list
+    diagnostics:list
 
 def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
     from langgraph.graph import StateGraph, START, END
@@ -51,7 +52,7 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
         emb=LocalHashEmbeddings()
         backend=LocalSearchBackend(rows,emb)
         retriever=HybridRetriever(backend=backend,embeddings=emb,strategy=strategy,k=8)
-        selected=[]; candidates=0; chars=0
+        selected=[]; candidates=0; chars=0; diagnostics=[]
         per_task=max_chars//len(s["tasks"])
         for task in s["tasks"]:
             ranked=[doc_to_candidate(d) for d in retriever.invoke(task)]
@@ -65,7 +66,8 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
                         context.append(r); remaining-=len(r["content"])
             chars+=sum(len(r["content"]) for r in context)
             selected.append({"query":task,"context":context})
-        return {"selected":selected,"usage":{"embedding_calls":0,"llm_calls":0,"db_calls":0,"search_calls":len(s["tasks"]),
+            diagnostics.append({"query":task,"ranked":[{"id":r["id"],"source":r.get("source"),"page":r.get("page"),"similarity":r.get("similarity"),"coverage":r.get("coverage"),"score":r.get("score"),"ranks":r.get("ranks"),"selected":r["id"] in {c["id"] for c in chosen}} for r in ranked],"context_ids":[r["id"] for r in context]})
+        return {"selected":selected,"diagnostics":diagnostics,"usage":{"embedding_calls":0,"llm_calls":0,"db_calls":0,"search_calls":len(s["tasks"]),
             "candidate_count":candidates,"context_chars":chars},
             "stages":s["stages"]+[{"stage":"retrieve","ms":round((time.perf_counter()-t)*1000,2),"candidates":candidates}]}
 
@@ -78,7 +80,7 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
                 text=excerpt(task["query"],r)
                 if text:
                     matched={"query":task["query"],"status":"SUPPORTED_EXCERPT","excerpt":text,"source_id":r["id"]}
-                    sources[r["id"]]={k:r.get(k) for k in ("id","source","page","material","version")}
+                    sources[r["id"]]={k:r.get(k) for k in ("id","source","page","material","version")} | {"text":r.get("text") or r["content"]}
                     evidence[r["id"]]=r
                     break
             results.append(matched or {"query":task["query"],"status":"NO_MATCH","excerpt":None,"source_id":None})
@@ -112,6 +114,6 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
     with tracing_context(enabled=False):
         result=graph.compile().invoke({"question":question},config={"recursion_limit":12})
     return {"mode":"OFFLINE","decision":result["decision"],"tasks":result["selected"],"sources":result["sources"],
-            "verification":result["verification"],"stages":result["stages"],
+            "verification":result["verification"],"stages":result["stages"],"diagnostics":result["diagnostics"],
             "usage":{**result["usage"],"elapsed_ms":round((time.perf_counter()-started)*1000,2)},
             "strategy":strategy,"limitations":["local hash embeddings","extractive lexical matching, not semantic verification","no live safety judgment"]}

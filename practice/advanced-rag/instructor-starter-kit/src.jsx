@@ -1,5 +1,6 @@
 import CrudPanel from './CrudPanel.jsx';
 import SelectField from './SelectField.jsx';
+import QualityPanel from './QualityPanel.jsx';
 import React, { useState, useEffect } from 'react';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './workspace.css';
@@ -11,6 +12,7 @@ const modules = [
   {id:'agent', number:'02', title:'Agent 실행', desc:'추론과 검증', icon:'agent'},
   {id:'documents', number:'03', title:'문서 등록', desc:'PDF 처리', icon:'file'},
   {id:'database', number:'04', title:'데이터 관리', desc:'Supabase CRUD', icon:'database'},
+  {id:'quality', number:'05', title:'품질 평가', desc:'검색 전략 비교', icon:'search'},
 ];
 const paths = {
  search:'M21 21l-5-5M19 11a8 8 0 1 1-16 0 8 8 0 0 1 16 0Z',
@@ -42,8 +44,8 @@ function useResultReveal(id,busy,hasResult){
   if(result){result.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
  },[id,busy,hasResult]);
 }
-function ModeControl({live,setLive,busy,offline=false}) {
- return <div className="mode-field"><span className="field-label">실행 모드 <small>{live?'LIVE':offline?'OFFLINE':'MOCK'}</small></span><label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={e=>setLive(e.target.checked)}/><span>실제 모델 사용 (LIVE)</span></label><p className="field-hint">{live?'LIVE는 승인된 환경에서만 실행할 수 있어요.':offline?'합성 문서만 검색하며 외부 모델을 호출하지 않아요.':'MOCK은 연결만 확인하며 실제 검색을 하지 않아요.'}</p></div>;
+function ModeControl({live,setLive,busy,offline=false,agent=false}) {
+ return <div className="mode-field"><span className="field-label">실행 모드 <small>{live?'LIVE':offline?'OFFLINE':'MOCK'}</small></span><label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={e=>setLive(e.target.checked)}/><span>실제 모델 사용 (LIVE)</span></label><p className="field-hint">{live?'LIVE는 승인된 환경에서만 실행할 수 있어요.':offline?'합성 문서만 검색하며 외부 모델을 호출하지 않아요.':agent?'MOCK Agent는 합성 문서를 검색하며 외부 모델을 호출하지 않아요.':'MOCK은 연결만 확인하며 실제 검색을 하지 않아요.'}</p></div>;
 }
 function RawResult({body,status,kind,traceId,id,children}){
  return <details className="technical-summary"><summary>실행 상세 · 원본 API 응답</summary><div className="detail-inner">{children}{(status!=null||kind||traceId)&&<Metrics items={ [['HTTP 상태',status],['응답 유형',kind],['추적 ID (trace_id)',traceId]] }/>}{body!=null&&<pre id={id}>{JSON.stringify(body,null,2)}</pre>}{body==null&&<p className="field-hint">표시할 JSON 응답이 없어요.</p>}</div></details>;
@@ -92,7 +94,7 @@ function Workspace({children}) {
   <main id="main-content" className="content" data-page={active} tabIndex={-1}>
    <header className="intro">
     <h1>{current.title}</h1>
-    <p>{({query:'산업안전 질문을 입력하고 검색된 근거와 답변을 확인하세요.',agent:'복합 질문을 실행하고 추론 과정과 근거 검증 결과를 확인하세요.',documents:'PDF를 등록하고 문서 처리 결과를 확인하세요.',database:'데이터베이스 레코드를 등록하고 관리하세요.'})[active]}</p>
+    <p>{({query:'산업안전 질문을 입력하고 검색된 근거와 답변을 확인하세요.',agent:'복합 질문을 실행하고 추론 과정과 근거 검증 결과를 확인하세요.',documents:'PDF를 등록하고 문서 처리 결과를 확인하세요.',database:'데이터베이스 레코드를 등록하고 관리하세요.',quality:'동일한 질문으로 검색 전략을 비교하고 실패한 문항을 확인하세요.'})[active]}</p>
     
    </header>
    <div className="pages">{pages.map((page,i)=><div className="task-page" key={modules[i].id} hidden={active!==modules[i].id}>{page}</div>)}</div>
@@ -154,6 +156,9 @@ async function registerPdf(file, token) {
   const auth = { Authorization: 'Bearer ' + token };
   try {
     const policy = await asJson(await fetch('/api/documents/policy'));
+    if(!policy.ok||policy.kind!=='json')return {...policy,ok:false};
+    if(policy.body?.mode==='off')return {kind:'json',status:403,ok:false,body:{status:'REGISTRATION_DISABLED',detail:'현재 환경에서는 문서 등록을 사용할 수 없어요.'}};
+    if(!['mock','supabase'].includes(policy.body?.mode)||!['request-body','signed-url'].includes(policy.body?.upload)||(policy.body.mode==='supabase')!==(policy.body.upload==='signed-url'))return {kind:'json',status:503,ok:false,body:{detail:'문서 등록 설정을 확인할 수 없어요.'}};
     if (policy.body?.upload !== 'signed-url') {
       return await asJson(await fetch('/api/documents', {
         method: 'POST',
@@ -218,10 +223,10 @@ function DocumentRegistration() {
           <div className="document-identity"><Icon name="file"/><div><strong>{file?.name}</strong><p>PDF · {file?Math.max(1,Math.round(file.size/1024))+" KB":""}</p></div></div>
           <p id="doc-status" role="status" data-doc-status={docStatus ?? ''} data-http-status={result.status ?? ''}
              data-tone={docStatus==='LOCAL_REQUIRED'?'warning':docStatus==='DUPLICATE'?'neutral':result.ok&&docStatus==='DONE'?'success':'error'}>
-            {result.kind === 'network' ? '네트워크 오류' : (({DONE:'등록 완료',LOCAL_REQUIRED:'로컬 처리 필요',DUPLICATE:'중복 문서'})[docStatus]??docStatus??'등록 실패')}{docStatus&&<span className="http-label">{docStatus}</span>}
+            {result.kind === 'network' ? '네트워크 오류' : (({DONE:'등록 완료',LOCAL_REQUIRED:'로컬 처리 필요',DUPLICATE:'중복 문서',REGISTRATION_DISABLED:'문서 등록 비활성'})[docStatus]??docStatus??'등록 실패')}{docStatus&&<span className="http-label">{docStatus}</span>}
           </p>
           {!['LOCAL_REQUIRED','DUPLICATE'].includes(docStatus)&&<ResponseError result={result}/>}
-          {docStatus==='LOCAL_REQUIRED'&&<p className="field-hint">온라인 등록 대상이 아닙니다. 로컬 처리로 전환하세요.</p>}
+          {docStatus==='LOCAL_REQUIRED'&&<div className="quality-next"><strong>다음 작업</strong><p>온라인 등록 한도 또는 OCR 필요 여부를 확인하고, 원본 파일을 보존한 채 승인된 로컬 처리 경로를 사용하세요.</p></div>}
           {docStatus==='DUPLICATE'&&<p className="field-hint">이미 등록된 동일 문서입니다.</p>}
           {result.body&&<Metrics items={ [['처리 페이지',result.body.gate?.page_count],['청크 수',result.body.chunks],['저장 횟수',result.body.store_writes]] }/>}
           {typeof result.body?.message==='string'&&<p className="field-hint">{result.body.message}</p>}
@@ -253,7 +258,7 @@ async function streamAgent(question, live, headers, onEvent) {
   if (!r.ok || !r.body) return { status: r.status, body: await r.text() };
   const reader = r.body.getReader();
   const dec = new TextDecoder();
-  let buf = '';
+  let buf = '', receivedResult=false;
   for (;;) {
     const { value, done } = await reader.read();
     if (done) break;
@@ -264,10 +269,10 @@ async function streamAgent(question, live, headers, onEvent) {
       buf = buf.slice(i + 2);
       const kind = /^event: (.*)$/m.exec(block)?.[1];
       const data = /^data: (.*)$/m.exec(block)?.[1];
-      if (kind && data) onEvent(kind, JSON.parse(data));
+      if (kind && data) {if(kind==='result')receivedResult=true;onEvent(kind, JSON.parse(data));}
     }
   }
-  return { status: r.status };
+  return { status: r.status, receivedResult };
 }
 
 function AgentPanel() {
@@ -298,6 +303,7 @@ function AgentPanel() {
         else setError(`${kind}: ${JSON.stringify(data)}`);
       });
       if (r.status !== 200) setError(`HTTP ${r.status}`);
+      else if(!r.receivedResult)setError('실행 결과를 수신하지 못했어요. 실행 상태를 확인하거나 다시 시도하세요.');
     } catch (err) {
       setError(String(err.message || err));
     } finally {
@@ -330,7 +336,7 @@ function AgentPanel() {
         <label className="field-label" htmlFor="agent-question">복합 질문 <small>{question.length} / 1000</small></label>
         <textarea id="agent-question" rows={4} placeholder="여러 조건을 포함한 질문을 입력하세요." required maxLength={1000} disabled={busy} value={question} onChange={(e) => setQuestion(e.target.value)} />
         <div className="settings-row" role="group" aria-label="Agent 실행 설정">
-          <ModeControl live={live} setLive={setLive} busy={busy}/>
+          <ModeControl live={live} setLive={setLive} busy={busy} agent/>
           <div className="user-field"><label className="field-label" htmlFor="agent-user">사용자 ID</label><input id="agent-user" placeholder="사용자 ID" value={user} disabled={busy} onChange={e=>setUser(e.target.value)}/><p className="field-hint">실행 기록을 구분하는 식별자</p></div>
         </div>
         {live && <div className="field-group"><label className="field-label" htmlFor="agent-token">서비스 인증 토큰</label><input id="agent-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
@@ -368,7 +374,7 @@ function AgentPanel() {
       {(threadId||nodes.length>0||error||actionResult)&&<div className="agent-history"><h4>실행 과정</h4>{threadId && <p className="thread-id">thread_id={threadId}</p>}
       {nodes.length > 0 && (
         <ol id="agent-nodes" style={{ fontSize: 13 }}>
-          {nodes.map((n, i) => <li key={i}>{n.node}{n.status ? ` · ${n.status}` : ''}</li>)}
+          {nodes.map((n, i) => <li key={i}><span>{({plan:'질문 계획',classify:'질문 분류',retrieve:'근거 검색',rerank:'근거 재정렬',synthesize:'답변 구성',verify:'답변 검증',finalize:'결과 정리'})[n.node]||n.node}</span>{n.status&&<small>{agentStatus(n.status)}</small>}</li>)}
         </ol>
       )}
       {error && <p role="alert" className="error-explanation">{error}</p>}
@@ -379,6 +385,11 @@ function AgentPanel() {
   );
 }
 
+function HighlightedSource({text,excerpt}) {
+ const at=typeof text==='string'&&excerpt?text.indexOf(excerpt):-1;
+ if(at<0)return null;
+ return <details className="source-preview"><summary>원문 문맥 확인</summary><div className="source-preview-body">{text.slice(0,at)}<mark>{excerpt}</mark>{text.slice(at+excerpt.length)}</div></details>
+}
 function QualityResult({body}) {
  const tasks=Array.isArray(body.tasks)?body.tasks:[], sources=Array.isArray(body.sources)?body.sources:[];
  const verification=body.verification||{}, stages=Array.isArray(body.stages)?body.stages:[];
@@ -390,10 +401,11 @@ function QualityResult({body}) {
      <ol className="quality-task-list">{tasks.map((t,i)=>{
        const source=sources.find(s=>s.id===t.source_id);
        return <li key={i}><div className="quality-task-header"><span className="source-number">{String(i+1).padStart(2,'0')}</span><strong>{t.query}</strong><span className="quality-tag" data-match={t.status==='SUPPORTED_EXCERPT'}>{t.status==='SUPPORTED_EXCERPT'?'원문 일치':'근거 미확보'}</span></div>
-        {t.excerpt?<><blockquote>{t.excerpt}</blockquote>{source&&<p className="quality-source">{source.source} · {source.page}페이지</p>}</>:<p className="field-hint">선택한 문서에서 해당 질문에 일치하는 원문을 찾지 못했어요.</p>}
+        {t.excerpt?<><blockquote>{t.excerpt}</blockquote>{source&&<><p className="quality-source">{source.source} · {source.page}페이지{source.version!=null?' · 버전 '+source.version:''}</p><HighlightedSource text={source.text} excerpt={t.excerpt}/></>}</>:<p className="field-hint">선택한 문서에서 해당 질문에 일치하는 원문을 찾지 못했어요.</p>}
        </li>
      })}</ol>
    </section>
+   {Array.isArray(body.diagnostics)&&body.diagnostics.length>0&&<details className="retrieval-diagnostics"><summary>검색 후보 및 선택 과정</summary><div className="detail-inner">{body.diagnostics.map((d,i)=><section key={i}><h4>{d.query}</h4><ol className="quality-rank-list">{d.ranked.map((r,j)=><li key={r.id}><span className="source-number">{j+1}</span><div><strong>{r.source||r.id}</strong><p className="field-hint">{r.page}페이지 · 유사도 {Number.isFinite(r.similarity)?r.similarity.toFixed(3):'—'} · 점수 {Number.isFinite(r.score)?r.score.toFixed(3):'—'}</p></div><span className="quality-tag" data-match={r.selected}>{r.selected?'선택':'제외'}</span></li>)}</ol></section>)}<p className="field-hint">검색 점수는 정답 확률이 아니며, 선택된 근거가 실제 답변을 보장하지 않습니다.</p></div></details>}
    <section className="quality-progress" aria-label="실행 과정"><h4>실행 과정</h4><ol>{stages.map((s,i)=><li key={i}><span>{names[s.stage]||s.stage}</span><small>{s.ms}ms</small></li>)}</ol><p className="field-hint">원문 대조: {verification.passed===true?'일치':verification.passed===false?'불일치로 보류':'검사할 발췌 없음'} · 의미 검증: 미실행</p></section>
  </>;
 }
@@ -442,7 +454,7 @@ function App() {
       <form className="task-form" onSubmit={ask} aria-busy={busy}>
         <PaneHeading title="질문 작성"/>
         <label className="field-label" htmlFor="rag-question">질문 <small>{question.length} / 1000</small></label>
-        <textarea id="rag-question" rows={4} placeholder="예: 작업 현장에서 안전모 착용 기준은 무엇인가요?" required maxLength={1000} disabled={busy} value={question} onChange={(e) => setQuestion(e.target.value)} />
+        <textarea id="rag-question" rows={4} placeholder="예: 작업 현장에서 안전모 착용 기준은 무엇인가요?" required maxLength={1000} disabled={busy} value={question} onChange={(e) => {setQuestion(e.target.value);setResult(null);}} />
         <ModeControl live={live} setLive={changeLive} busy={busy} offline={offline}/>
         {!live&&<div className="field-group quality-controls">
           <SelectField id="rag-quality-mode" label="검색 실행 방식" value={offline?'offline':'mock'} disabled={busy} onChange={v=>changeOffline(v==='offline')} options={[{value:'mock',label:'MOCK · 연결 확인'},{value:'offline',label:'OFFLINE · 합성 문서 검색'}]}/>
@@ -487,6 +499,7 @@ function App() {
       <AgentPanel />
       <DocumentRegistration />
       <CrudPanel />
+      <QualityPanel />
     </Workspace>
   );
 }

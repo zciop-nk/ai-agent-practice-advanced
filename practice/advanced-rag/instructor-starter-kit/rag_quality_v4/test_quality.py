@@ -107,3 +107,25 @@ class ExistingAgentTests(unittest.TestCase):
         self.assertIn("UNSUPPORTED_NUMBER",{x["code"] for x in result("각도는 5도이다.")["violations"]})
         self.assertIn("UNSUPPORTED_UNIT",{x["code"] for x in result("시간은 75분이다.")["violations"]})
         self.assertIn("UNSUPPORTED_UNIT",{x["code"] for x in result("길이는 2센티미터이다.")["violations"]})
+
+
+class ReviewApiTests(unittest.TestCase):
+    def test_review_endpoints(self):
+        from fastapi.testclient import TestClient
+        from api.index import app
+        c=TestClient(app)
+        docs=c.get("/api/quality/documents").json()["documents"]
+        one=c.get("/api/quality/documents/"+docs[0]["id"])
+        self.assertEqual(one.status_code,200)
+        self.assertTrue(all(x["material"]=="synthetic" for x in one.json()["chunks"]))
+        self.assertEqual(c.get("/api/quality/documents/missing").status_code,404)
+        report=c.get("/api/quality/evaluate").json()
+        self.assertEqual(report["external_calls"],0)
+        self.assertTrue(report["hybrid"]["passed"])
+    def test_diagnostics_and_exact_source(self):
+        from .runtime import fixture_rows,query
+        r=query("사다리 각도는 몇 도인가요?",fixture_rows())
+        self.assertTrue(r["diagnostics"][0]["ranked"])
+        source=r["sources"][0]
+        self.assertIn(r["tasks"][0]["excerpt"],source["text"])
+        self.assertFalse(r["verification"]["semantic_verified"])

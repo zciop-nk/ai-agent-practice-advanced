@@ -23,7 +23,7 @@ def evaluate():
             r=query(q,rows,strategy=strategy)
             used=r["usage"]
             out["external_calls"]+=sum(used[k] for k in ("embedding_calls","llm_calls","db_calls"))
-            results.append({"case":cid,"expected":gold,"actual":r["decision"],"passed":gold==r["decision"],
+            results.append({"case":cid,"question":q,"expected":gold,"actual":r["decision"],"passed":gold==r["decision"],
                             "search_calls":used["search_calls"],"context_chars":used["context_chars"],"elapsed_ms":used["elapsed_ms"]})
         out[strategy]={"passed":all(r["passed"] for r in results),"cases":results,"correct":sum(r["passed"] for r in results),"total":len(results)}
     return out

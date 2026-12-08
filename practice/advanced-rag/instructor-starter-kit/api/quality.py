@@ -33,3 +33,18 @@ def run(body:QualityQuery):
             raise HTTPException(422,"Select existing synthetic documents")
         rows=[r for r in rows if (r.get("document_id") or r["source"]) in body.document_ids]
     return query(body.question,rows,strategy=body.strategy)
+
+
+@router.get("/evaluate")
+def evaluate_fixture():
+    """Fixed development cases only; no user-supplied corpus, model or paid calls."""
+    from rag_quality_v4.quality_eval import evaluate
+    return evaluate()
+
+@router.get("/documents/{document_id}")
+def document_detail(document_id: str):
+    rows=fixture_rows()
+    selected=[r for r in rows if (r.get("document_id") or r["source"])==document_id]
+    if not selected:
+        raise HTTPException(404,"Synthetic document not found")
+    return {"mode":"OFFLINE","document":catalog(selected)[0],"chunks":[{k:r.get(k) for k in ("id","source","page","content","material","version")} for r in selected]}
