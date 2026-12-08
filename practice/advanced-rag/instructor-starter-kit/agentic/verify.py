@@ -7,6 +7,7 @@ Violations (code -> meaning):
   CITATION_LIST_MISMATCH the `citations` field differs from the inline citations
   CITATION_NOT_FOUND     cited id does not exist as an ACTIVE/legacy chunk in the store (checked via tool)  (IMP-35)
   UNSUPPORTED_NUMBER     a number in the answer is not in the cited evidence text                     (IMP-37)
+  UNSUPPORTED_UNIT       a supported number appears with a different or unsupported recognized unit
   UNSUPPORTED_LEGAL      a legal reference (law, decree, article, obligation) not in the evidence     (IMP-37)
   REAL_STANDARD_CLAIM    synthetic/unclassified material presented as a real legal/industry standard   (IMP-52)
   MISSING_DISCLOSURE     synthetic or unclassified material used without saying so                      (IMP-52)
@@ -18,7 +19,14 @@ import re
 
 FULL_ID = re.compile(r"^[0-9a-f]{64}:\d+:\d+$")
 CITE = re.compile(r"\[출처:\s*([^\]]+?)\s*\]")
-NUM = re.compile(r"(?<![0-9a-f:])\d+(?:\.\d+)?")
+NUMBER_PATTERN = r"(?<!\d)(?:\d{1,3}(?:,\d{3})+|\d+)(?:\.\d+)?(?!\d)"
+NUM = re.compile(NUMBER_PATTERN)
+MEASURE = re.compile(r"(?P<number>"+NUMBER_PATTERN+r")\s*(?P<unit>센티미터|밀리미터|킬로그램|데시벨|킬로미터|미터|시간|개월|cm(?![A-Za-z])|mm(?![A-Za-z])|kg(?![A-Za-z])|km(?![A-Za-z])|m(?![A-Za-z])|dB(?![A-Za-z])|%|°|톤|명|개|회|도|분|초|일|년)")
+UNIT_EQUIV = {"cm":"센티미터","mm":"밀리미터","kg":"킬로그램","km":"킬로미터","m":"미터","dB":"데시벨","°":"도"}
+def number_key(n):
+    return n.replace(",", "")
+def measured_pairs(text):
+    return {(number_key(m.group("number")),UNIT_EQUIV.get(m.group("unit"),m.group("unit"))) for m in MEASURE.finditer(text)}
 LEGAL = re.compile(r"(산업안전보건법|[가-힣]+법\s*제\s*\d+\s*조|시행령|시행규칙|고시|법령|법률|조항|제\s*\d+\s*조|법적\s*의무|법정)")
 NEGATION = re.compile(r"(아니|아님|아닙|아닌|않|없)")
 REAL_CLAIM = re.compile(r"(실제|현행|법정|법적)\s*(산업\s*안전\s*)?(기준|법령|규정|의무)\s*(이다|입니다|이에요|에\s*따르|에\s*따라|으로\s*정해)")
@@ -51,8 +59,8 @@ def verify(ans, evidence: list[dict], *, existing_ids: set[str] | None = None) -
     if SECRET.search(text):
         add("SECRET_LEAK")
     if ans.decision == "ABSTAIN":
-        if inline or ans.citations:
-            add("DECISION_INCONSISTENT", "ABSTAIN with citations")
+        if text.strip() or inline or ans.citations:
+            add("DECISION_INCONSISTENT", "ABSTAIN with answer text or citations")
     else:
         if not text.strip() or not inline:
             add("DECISION_INCONSISTENT", f"{ans.decision} without cited text")
@@ -72,11 +80,15 @@ def verify(ans, evidence: list[dict], *, existing_ids: set[str] | None = None) -
     numbers = 0
     for seg, ids in _segments(text):
         support = " ".join(ev[c]["text"] for c in ids if c in ev) or cited_text
-        plain = re.sub(r"\s+", "", support)
+        supported_numbers = {number_key(n) for n in NUM.findall(support)}
         for n in NUM.findall(seg):
             numbers += 1
-            if n not in plain:
+            if number_key(n) not in supported_numbers:
                 add("UNSUPPORTED_NUMBER", n)
+        supported_measures = measured_pairs(support)
+        for n, unit in sorted(measured_pairs(seg)):
+            if n in supported_numbers and (n, unit) not in supported_measures:
+                add("UNSUPPORTED_UNIT", f"{n}{unit}")
         for sent in re.split(r"(?<=[.!?。])\s+|\n+", seg):
             for m in LEGAL.finditer(sent):
                 if NEGATION.search(sent):

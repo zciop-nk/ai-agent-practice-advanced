@@ -77,3 +77,33 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(c.post("/api/quality/query",json={"question":"x","live":True}).status_code,422)
         self.assertEqual(c.post("/api/quality/query",json={"question":"x","document_ids":["missing"]}).status_code,422)
         self.assertEqual(c.post("/api/quality/query",json={"question":"   "}).status_code,422)
+
+
+class ExistingAgentTests(unittest.TestCase):
+    def test_existing_mock_extractor_does_not_answer_unrelated(self):
+        import json
+        from agentic.chains import ExtractiveAnswerer
+        data={"question":"밀폐 공간 위험요인은?","sub_questions":[],"context":[{"id":"test","content":"화재 감시자 1명을 지정한다."}]}
+        a=ExtractiveAnswerer().invoke({"payload":json.dumps(data)})["answer"]
+        self.assertEqual(a.decision,"ABSTAIN")
+        self.assertFalse(a.citations)
+    def test_existing_mock_agent_comparison(self):
+        from agentic.graph import AgentService,mock_deps
+        from agentic.store import owner_hash
+        svc=AgentService(mock_deps(":memory:"))
+        r=svc.start("고소 작업과 밀폐 공간 작업의 위험요인을 비교해 줘.",owner_hash("quality-test"))
+        self.assertEqual(r["decision"],"ABSTAIN",r)
+        self.assertEqual(r["qtype"],"composite")
+        self.assertFalse(r.get("answer"))
+    def test_original_verifier_exact_numbers_and_units(self):
+        from agentic.chains import AgentAnswer
+        from agentic.verify import verify
+        cid="a"*64+":1:0"
+        evidence=[{"id":cid,"text":"각도는 75도, 길이는 2미터이다.","material":"synthetic"}]
+        def result(text):
+            a=AgentAnswer(decision="ANSWER",reason="",answer=f"{text} 합성 자료 [출처: {cid}]",citations=[cid],unanswered=[])
+            return verify(a,evidence)
+        self.assertTrue(result("각도는 75도이다. 길이는 2m이다.")["passed"])
+        self.assertIn("UNSUPPORTED_NUMBER",{x["code"] for x in result("각도는 5도이다.")["violations"]})
+        self.assertIn("UNSUPPORTED_UNIT",{x["code"] for x in result("시간은 75분이다.")["violations"]})
+        self.assertIn("UNSUPPORTED_UNIT",{x["code"] for x in result("길이는 2센티미터이다.")["violations"]})
