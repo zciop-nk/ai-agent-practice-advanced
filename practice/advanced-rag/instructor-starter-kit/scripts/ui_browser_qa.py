@@ -39,6 +39,8 @@ def exercise(page,width,theme):
             return reply({"baseline":{"correct":0,"total":1,"passed":False,"cases":[b]},"hybrid":{"correct":1,"total":1,"passed":True,"cases":[h]},"external_calls":0})
         if path=="/api/quality/documents":
             return reply({"mode":"OFFLINE","documents":[{"id":"fixture-doc","source":"합성 문서","chunks":2}]})
+        if path=="/api/quality/documents/fixture-doc":
+            return reply({"document":{"source":"합성 문서","pages":[1]},"chunks":[{"id":"c1","page":1,"content":"합성 문서 원문"}]})
         if path=="/api/quality/query":
             data=route.request.post_data_json
             assert data["strategy"]=="hybrid" and data["document_ids"]==["fixture-doc"]
@@ -214,6 +216,13 @@ def exercise(page,width,theme):
     idle_geometry("documents")
     snap(page,f"{width}-{theme}-documents-empty")
     expect(page.locator("#documents button.primary")).to_be_disabled()
+    page.get_by_role("button",name="문서 목록 보기").click()
+    expect(page.locator(".library-meta")).to_contain_text("합성 문서")
+    page.locator(".library-chunks summary").click()
+    expect(page.locator(".library-chunks .source-preview-body")).to_be_visible()
+    overflow(page)
+    snap(page,f"{width}-{theme}-synthetic-library")
+    page.get_by_role("button",name="목록 닫기").click()
     page.locator("#document-file").set_input_files({"name":"산업안전_"+"X"*180+".pdf","mimeType":"application/pdf","buffer":b"%PDF-fixture"})
     page.locator("#document-token").fill("fixture-only")
     overflow(page)
@@ -237,6 +246,10 @@ def exercise(page,width,theme):
     assert page.locator(".crud-row").evaluate("(e)=>getComputedStyle(e).borderBottomWidth")=="0px"
     overflow(page)
     snap(page,f"{width}-{theme}-crud")
+    page.locator("#crud-filter").fill("no-match")
+    expect(page.locator(".crud-row")).to_have_count(0)
+    page.locator("#crud-filter").fill("")
+    expect(page.locator(".crud-row")).to_have_count(1)
     page.locator(".crud-row").get_by_role("button",name="수정",exact=True).click()
     expect(page.locator("#crud-content")).to_be_focused()
     page.locator("#crud-content").fill("updated")

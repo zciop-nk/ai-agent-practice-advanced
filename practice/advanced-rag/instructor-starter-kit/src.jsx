@@ -1,6 +1,7 @@
 import CrudPanel from './CrudPanel.jsx';
 import SelectField from './SelectField.jsx';
 import QualityPanel from './QualityPanel.jsx';
+import SyntheticLibrary from './SyntheticLibrary.jsx';
 import React, { useState, useEffect } from 'react';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './workspace.css';
@@ -185,6 +186,9 @@ async function registerPdf(file, token) {
 
 function DocumentRegistration() {
   const [file, setFile] = useState(null);
+  const [fileError,setFileError]=useState('');
+  function chooseFile(e){const next=e.target.files?.[0]??null;setResult(null);setFileError('');if(next&&(!/\.pdf$/i.test(next.name)||next.size===0)){setFile(null);e.target.value='';setFileError('내용이 있는 PDF 파일을 선택하세요.');return}setFile(next);}
+  function clearFile(){setFile(null);setResult(null);setFileError('');const el=document.getElementById('document-file');if(el){el.value='';el.focus();}}
   const [token, setToken] = useState('');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -209,8 +213,8 @@ function DocumentRegistration() {
         <PaneHeading title="등록할 문서"/>
         <span id="document-file-label" className="field-label">PDF 파일 <small>1개 선택</small></span>
         <div className="file-field">
-          <input id="document-file" aria-labelledby="document-file-label" className="visually-hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={e=>{setFile(e.target.files?.[0]??null);setResult(null);}}/>
-          <label className="upload-target" htmlFor="document-file"><Icon name="file"/><span><strong>{file?file.name:'PDF 파일 선택'}</strong><small>{file?Math.max(1,Math.round(file.size/1024))+' KB · 클릭하여 변경':'한 번에 PDF 파일 1개를 등록할 수 있습니다.'}</small></span><span className="upload-action">{file?'변경':'파일 선택'}</span></label>
+          <input id="document-file" aria-labelledby="document-file-label" className="visually-hidden" type="file" accept="application/pdf,.pdf" disabled={busy} onChange={chooseFile}/>
+          <label className="upload-target" htmlFor="document-file"><Icon name="file"/><span><strong>{file?file.name:'PDF 파일 선택'}</strong><small>{file?Math.max(1,Math.round(file.size/1024))+' KB · 클릭하여 변경':'한 번에 PDF 파일 1개를 등록할 수 있습니다.'}</small></span><span className="upload-action">{file?'변경':'파일 선택'}</span></label>{file&&<button className="file-clear" type="button" disabled={busy} onClick={clearFile}>선택 해제</button>}{fileError&&<p role="alert">{fileError}</p>}
         </div>
         <label className="field-label" htmlFor="document-token">서비스 인증 토큰</label>
         <input id="document-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} />
@@ -235,6 +239,7 @@ function DocumentRegistration() {
       )}
       {!result && !busy && <EmptyResult title="PDF 등록 후 확인할 수 있어요">처리 상태, 페이지와 청크 수가 표시돼요. 온라인 처리 한도를 넘거나 OCR이 필요하면 LOCAL_REQUIRED 상태로 안내해요.</EmptyResult>}
       </div></div>
+      <SyntheticLibrary/>
     </section>
   );
 }
