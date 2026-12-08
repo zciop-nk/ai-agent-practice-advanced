@@ -71,3 +71,25 @@ def matched_region(excerpt: str, regions):
     key=norm(excerpt)
     matches=[r for r in regions if key and key==norm(r["text"])]
     return matches[0]["bbox_pdf"] if len(matches)==1 else None
+
+
+def review_geometry(page):
+    """Report possible structural review signals, not a reading-order reconstruction."""
+    regions=page.get("regions") or []
+    if page.get("status")!="OK" or not regions:
+        return {"status":"UNAVAILABLE","possible_parallel_lines":0,"possible_separated_columns":False}
+    pairs=0
+    # Count separated line boxes with vertically overlapping centres; do not infer table cells.
+    for i,a in enumerate(regions):
+        x1,y1,x2,y2=a["bbox_pdf"]
+        for b in regions[i+1:]:
+            X1,Y1,X2,Y2=b["bbox_pdf"]
+            shared=min(y2,Y2)-max(y1,Y1)
+            h=min(y2-y1,Y2-Y1)
+            gap=max(X1-x2,x1-X2)
+            if h>0 and shared/h>=0.5 and gap>=20:
+                pairs+=1
+    return {"status":"REVIEW_REQUIRED" if pairs or page.get("backtracks") else "NO_SIGNAL",
+            "possible_parallel_lines":pairs,"possible_separated_columns":pairs>=2,
+            "reading_order_backtracks":page.get("backtracks"),
+            "limitations":"geometry-only; column/table/image associations require review"}

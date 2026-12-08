@@ -34,12 +34,15 @@ class State(TypedDict,total=False):
     stages:list
     diagnostics:list
 
-def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
+def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, retrieval_policy=None):
     from langgraph.graph import StateGraph, START, END
     from langsmith import tracing_context
     from agentic.retrieval import LocalHashEmbeddings, LocalSearchBackend, HybridRetriever, doc_to_candidate, select_final
     if strategy not in {"baseline","hybrid"} or not 1<=max_chars<=12000:
         raise ValueError("invalid strategy or context budget")
+    policy=retrieval_policy or {"k":4,"min_similarity":0.22,"min_coverage":0.5}
+    if set(policy)!={"k","min_similarity","min_coverage"} or not isinstance(policy["k"],int) or not 1<=policy["k"]<=8 or not all(0<=policy[x]<=1 for x in ("min_similarity","min_coverage")):
+        raise ValueError("invalid retrieval policy")
     started=time.perf_counter()
 
     def planning(s):
@@ -57,7 +60,7 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
         for task in s["tasks"]:
             ranked=[doc_to_candidate(d) for d in retriever.invoke(task)]
             candidates+=len(ranked)
-            chosen=ranked[:4] if strategy=="baseline" else select_final([ranked])
+            chosen=ranked[:policy["k"]] if strategy=="baseline" else select_final([ranked],**policy)
             context=expand_parents(chosen,rows,parents,max_chars=per_task) if parents else []
             if not parents:
                 remaining=per_task
@@ -116,4 +119,4 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
     return {"mode":"OFFLINE","decision":result["decision"],"tasks":result["selected"],"sources":result["sources"],
             "verification":result["verification"],"stages":result["stages"],"diagnostics":result["diagnostics"],
             "usage":{**result["usage"],"elapsed_ms":round((time.perf_counter()-started)*1000,2)},
-            "strategy":strategy,"limitations":["local hash embeddings","extractive lexical matching, not semantic verification","no live safety judgment"]}
+            "strategy":strategy,"retrieval_policy":policy,"limitations":["local hash embeddings","extractive lexical matching, not semantic verification","no live safety judgment"]}

@@ -21,3 +21,10 @@ class LayoutTests(unittest.TestCase):
         self.assertEqual(matched_region("Anchorage",[a]),[1,2,3,4])
         self.assertIsNone(matched_region("Anchorage",[a,a]))
         self.assertIsNone(matched_region("Connector",[a]))
+
+    def test_possible_parallel_regions_are_diagnostic_only(self):
+        from .layout import review_geometry
+        r=review_geometry({"status":"OK","backtracks":1,"regions":[{"bbox_pdf":[0,100,50,110]},{"bbox_pdf":[100,100,150,110]},{"bbox_pdf":[0,80,50,90]},{"bbox_pdf":[100,80,150,90]}]})
+        self.assertEqual(r["status"],"REVIEW_REQUIRED")
+        self.assertTrue(r["possible_separated_columns"])
+        self.assertEqual(review_geometry({"status":"INDEX_MISMATCH","regions":[]})["status"],"UNAVAILABLE")

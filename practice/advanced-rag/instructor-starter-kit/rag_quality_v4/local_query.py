@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from .chunking import build_chunks, STRATEGIES
 from .runtime import query
-from .layout import repair_dropcaps, pdf_line_regions, matched_region
+from .layout import repair_dropcaps, pdf_line_regions, matched_region, review_geometry
 
 def main(argv=None):
     from scripts.pdf_engine import validate_pdf
@@ -49,7 +49,7 @@ def main(argv=None):
         except (ImportError,RuntimeError,OSError,ValueError) as exc:
             out["document_processing"]["geometry_status"]="UNAVAILABLE:"+type(exc).__name__
         else:
-            out["document_processing"]["geometry"]=[{**{k:v for k,v in p.items() if k!="regions"},"line_count":len(p["regions"])} for p in geometry]
+            out["document_processing"]["geometry"]=[{**{k:v for k,v in p.items() if k!="regions"},"line_count":len(p["regions"]),"structure_review":review_geometry(p)} for p in geometry]
             sources={r["id"]:r for r in out["sources"]}
             by_page={p["page"]:p for p in geometry}
             for task in out["tasks"]:

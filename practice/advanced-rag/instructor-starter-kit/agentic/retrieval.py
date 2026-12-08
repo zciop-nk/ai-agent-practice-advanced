@@ -315,17 +315,18 @@ def fuse_and_rerank(rows: list[dict], terms: list[str], *, strategy: str = "hybr
     return sorted(items, key=lambda d: (-d["score"], d["id"]))
 
 
-def is_relevant(d: dict) -> bool:
-    return (d.get("similarity") or 0) >= MIN_SIMILARITY or (d.get("coverage") or 0) >= MIN_COVERAGE
+def is_relevant(d: dict, *, min_similarity: float = MIN_SIMILARITY, min_coverage: float = MIN_COVERAGE) -> bool:
+    return (d.get("similarity") or 0) >= min_similarity or (d.get("coverage") or 0) >= min_coverage
 
 
-def select_final(per_task: list[list[dict]], k: int = FINAL_K, per_doc: int = PER_DOC_CAP) -> list[dict]:
+def select_final(per_task: list[list[dict]], k: int = FINAL_K, per_doc: int = PER_DOC_CAP, *,
+                 min_similarity: float = MIN_SIMILARITY, min_coverage: float = MIN_COVERAGE) -> list[dict]:
     """Round-robin over the sub-questions' ranked lists; skip duplicates (id or identical text) and irrelevant
     candidates; at most `per_doc` chunks per document while other documents still have candidates."""
     def norm(t):
         return re.sub(r"\s+", "", t)
     order = [lst[i] for i in range(max((len(x) for x in per_task), default=0)) for lst in per_task if i < len(lst)]
-    order = [d for d in order if is_relevant(d)]
+    order = [d for d in order if is_relevant(d, min_similarity=min_similarity, min_coverage=min_coverage)]
     picked, ids, texts, per = [], set(), set(), Counter()
     for capped in (True, False):
         for d in order:

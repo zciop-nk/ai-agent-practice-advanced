@@ -129,3 +129,18 @@ class ReviewApiTests(unittest.TestCase):
         source=r["sources"][0]
         self.assertIn(r["tasks"][0]["excerpt"],source["text"])
         self.assertFalse(r["verification"]["semantic_verified"])
+
+
+class TuningTests(unittest.TestCase):
+    def test_tuning_uses_explicit_thresholds(self):
+        from agentic.retrieval import select_final
+        row={"id":"a","source":"fixture","text":"some evidence","similarity":0.3,"coverage":0.1}
+        self.assertEqual(len(select_final([[row]])),1)
+        self.assertEqual(select_final([[row]],min_similarity=0.4,min_coverage=0.7),[])
+    def test_sweep_no_promotion_or_external_calls(self):
+        from .tuning import evaluate
+        r=evaluate()
+        self.assertTrue(r["default_unchanged"])
+        self.assertEqual(len(r["results"]),5)
+        self.assertTrue(all(x["external_calls"]==0 for x in r["results"]))
+        self.assertTrue(all(x["total"]==5 for x in r["results"]))
