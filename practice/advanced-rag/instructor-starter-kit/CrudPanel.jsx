@@ -82,26 +82,27 @@ export default function CrudPanel() {
   return <section id="database" className="lab-panel">
     <div className="panel-body split-workspace">
       <form className="task-form" onSubmit={submit} aria-busy={busy}>
-        <header className="pane-heading"><h2>{edit===null?'데이터 등록':'데이터 수정'}</h2><p>인증 후 레코드를 추가하거나 변경하세요.</p></header>
+        <header className="pane-heading"><h2>{edit===null?'데이터 등록':'데이터 수정'}</h2></header>
         <label className="field-label" htmlFor="crud-token">CRUD 인증 토큰</label>
         <input id="crud-token" type="password" autoComplete="off" required disabled={busy} placeholder="인증 토큰을 입력하세요." value={token} onChange={changeToken}/>
         <p className="field-hint">토큰은 브라우저 메모리에만 유지됩니다.</p>
         <label className="field-label" htmlFor="crud-content">{edit===null?'등록할 내용':'수정할 내용 · ID '+edit}<small>{content.length} / 1000</small></label>
         <textarea ref={input} id="crud-content" required maxLength={1000} rows={4} disabled={busy} placeholder="내용을 입력하세요." value={content} onChange={e=>setContent(e.target.value)}/>
         <div className="actions"><button className="primary" disabled={busy||!ready||!content.trim()}>{busy?'처리 중…':edit===null?'데이터 등록':'변경사항 저장'}</button>{edit!==null&&<button type="button" disabled={busy} onClick={cancelEdit}>수정 취소</button>}</div>
-        {result&&<div className="crud-response">
-          <p role="status" data-tone={result.ok?'success':'error'}>{({INSERT:'등록',UPDATE:'수정',DELETE:'삭제',READ:'조회'})[result.operation]} {result.ok?'완료':'실패'} · HTTP {result.status??'응답 없음'}</p>
-          {result.ok&&result.body?.id!=null&&<dl className="record-summary"><dt>레코드 ID</dt><dd>{result.body.id}</dd>{typeof result.body.content==='string'&&<><dt>내용</dt><dd>{result.body.content}</dd></>}</dl>}
-          {!result.ok&&<p className="error-explanation">{result.status===403?'인증 토큰과 CRUD 활성화 설정을 확인하세요.':result.status===404?'해당 레코드가 존재하지 않습니다.':'요청 결과를 확인한 뒤 다시 시도하세요.'}</p>}
-          <details><summary>원본 API 응답</summary><pre>{JSON.stringify(result.body,null,2)}</pre></details>
-        </div>}
+
       </form>
-      <div className="result-pane" aria-busy={busy}>
-        <header className="pane-heading crud-list-head"><div><h3>데이터 조회</h3><p>{items?('현재 표시 '+items.length+'건'):'등록된 레코드를 확인하세요.'}</p></div><button ref={listButton} type="button" disabled={busy||!ready} onClick={()=>guarded(()=>load())}>{items?'새로고침':'데이터 조회'}</button></header>
+      <div className="result-pane" data-empty={!items&&!busy&&!listError&&!result} aria-busy={busy}>
+        <header className="pane-heading crud-list-head"><div><h3>데이터 조회</h3>{items&&<p>현재 표시 {items.length}건</p>}</div><button ref={listButton} type="button" disabled={busy||!ready} onClick={()=>guarded(()=>load())}>{items?'새로고침':'데이터 조회'}</button></header>
         {busy&&<p className="working" role="status">요청을 처리하고 있습니다…</p>}
-        {listError&&<p role="alert">조회 실패 · HTTP {listError.status??'응답 없음'} · {typeof listError.body?.detail==='string'?listError.body.detail:'응답을 확인하세요.'}</p>}
-        {!items&&!busy&&!listError&&<div className="empty-result"><div><strong>아직 조회하지 않았습니다</strong><p>토큰을 입력하고 조회를 누르세요.</p></div></div>}
-        {items?.length===0&&<div className="empty-result"><strong>등록된 데이터가 없습니다</strong></div>}
+        {result&&<div className="crud-response">
+          <p role="status" data-tone={result.ok?'success':'error'}>{({INSERT:'등록',UPDATE:'수정',DELETE:'삭제',READ:'조회'})[result.operation]} {result.ok?'완료':'실패'}<span className="http-label">{result.operation}</span></p>
+          {result.ok&&result.body?.id!=null&&<dl className="record-summary"><dt>레코드 ID</dt><dd>{result.body.id}</dd></dl>}
+          {!result.ok&&<p className="error-explanation">{result.status===403?'인증 토큰과 CRUD 활성화 설정을 확인하세요.':result.status===404?'해당 레코드가 존재하지 않습니다.':'요청 결과를 확인한 뒤 다시 시도하세요.'}</p>}
+          <details><summary>실행 상세 · 원본 API 응답</summary><div className="detail-inner"><p className="field-hint">HTTP {result.status??'응답 없음'} · {result.operation}</p><pre>{JSON.stringify(result.body,null,2)}</pre></div></details>
+        </div>}
+        {listError&&<div className="crud-response"><p role="alert">데이터를 조회하지 못했어요.</p><p className="error-explanation">{listError.status===403||listError.status===401?'CRUD 인증 토큰과 기능 활성화 설정을 확인하세요.':listError.status==null?'서버 연결을 확인하고 다시 조회하세요.':'잠시 후 다시 조회하거나 실행 상세를 확인하세요.'}</p><details><summary>조회 상세 · 원본 API 응답</summary><div className="detail-inner"><p className="field-hint">HTTP {listError.status??'응답 없음'}</p><pre>{JSON.stringify(listError.body,null,2)}</pre></div></details></div>}
+        {!items&&!busy&&!listError&&<div className="empty-result"><div><strong>{ready?'등록된 데이터를 조회해 보세요':'CRUD 인증 토큰을 입력하세요'}</strong><p>{ready?'데이터 조회를 누르면 등록된 레코드를 확인할 수 있어요.':'토큰을 입력하면 데이터 조회와 등록을 할 수 있어요.'}</p></div></div>}
+        {items?.length===0&&<div className="empty-result"><div><strong>등록된 데이터가 없어요</strong><p>등록할 내용을 입력하고 데이터 등록을 눌러 보세요.</p></div></div>}
         {items?.length>0&&<div className="crud-rows">{items.map(row=><article className="crud-row" key={row.id}><div className="crud-row-main"><div className="crud-row-meta"><strong>#{row.id}</strong><time dateTime={row.created_at}>{row.created_at?new Date(row.created_at).toLocaleString('ko-KR'):''}</time></div><p>{row.content}</p></div><div className="actions"><button type="button" disabled={busy} onClick={()=>chooseEdit(row.id)}>수정</button><button type="button" className="danger-outline" disabled={busy} onClick={e=>{deleteTrigger.current=e.currentTarget;setRemove(row);}}>삭제</button></div></article>)}</div>}
         {cursor!==null&&<button type="button" disabled={busy} onClick={()=>guarded(()=>load(cursor))}>이전 데이터 30개</button>}
         {remove&&<dialog ref={deleteDialog} className="delete-confirm" aria-labelledby="delete-heading" aria-describedby="delete-description" onCancel={e=>{e.preventDefault();dismissDelete();}}><div className="delete-header"><span className="delete-icon" aria-hidden="true"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.7" strokeLinecap="round" strokeLinejoin="round"><path d="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7M14 10v7"/></svg></span><div><h3 id="delete-heading">데이터를 삭제할까요?</h3><p id="delete-description">삭제한 데이터는 복구할 수 없습니다.</p></div></div><div className="delete-preview"><span>레코드 #{remove.id}</span><p>{remove.content}</p></div>{remove.error&&<p role="alert" className="error-explanation">{remove.error}</p>}<div className="actions"><button type="button" ref={deleteCancel} disabled={busy} onClick={dismissDelete}>취소</button><button type="button" className="danger" disabled={busy} onClick={confirmDelete}>{busy?'삭제 중…':'삭제 확인'}</button></div></dialog>}
