@@ -1,4 +1,5 @@
 import CrudPanel from './CrudPanel.jsx';
+import SelectField from './SelectField.jsx';
 import React, { useState, useEffect } from 'react';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './workspace.css';
@@ -444,16 +445,10 @@ function App() {
         <textarea id="rag-question" rows={4} placeholder="예: 작업 현장에서 안전모 착용 기준은 무엇인가요?" required maxLength={1000} disabled={busy} value={question} onChange={(e) => setQuestion(e.target.value)} />
         <ModeControl live={live} setLive={changeLive} busy={busy} offline={offline}/>
         {!live&&<div className="field-group quality-controls">
-          <label className="field-label" htmlFor="rag-quality-mode">검색 실행 방식</label>
-          <select id="rag-quality-mode" value={offline?'offline':'mock'} disabled={busy} onChange={e=>changeOffline(e.target.value==='offline')}>
-            <option value="mock">MOCK · 연결 확인</option>
-            <option value="offline">OFFLINE · 합성 문서 검색</option>
-          </select>
+          <SelectField id="rag-quality-mode" label="검색 실행 방식" value={offline?'offline':'mock'} disabled={busy} onChange={v=>changeOffline(v==='offline')} options={[{value:'mock',label:'MOCK · 연결 확인'},{value:'offline',label:'OFFLINE · 합성 문서 검색'}]}/>
           {offline&&<>
-            <label className="field-label" htmlFor="quality-strategy">검색 전략</label>
-            <select id="quality-strategy" value={strategy} disabled={busy} onChange={e=>{setStrategy(e.target.value);setResult(null);}}><option value="hybrid">Hybrid · 벡터 + 키워드</option><option value="baseline">Vector · 로컬 기준선</option></select>
-            <label className="field-label" htmlFor="quality-document">검색 문서</label>
-            <select id="quality-document" value={documentId} disabled={busy||catalogStatus!=='ready'} onChange={e=>{setDocumentId(e.target.value);setResult(null);}}><option value="">전체 합성 문서</option>{catalog.map(d=><option key={d.id} value={d.id}>{d.source} ({d.chunks}개)</option>)}</select>
+            <SelectField id="quality-strategy" label="검색 전략" value={strategy} disabled={busy} onChange={v=>{setStrategy(v);setResult(null)}} options={[{value:'hybrid',label:'Hybrid · 벡터 + 키워드'},{value:'baseline',label:'Vector · 로컬 기준선'}]}/>
+            <SelectField id="quality-document" label="검색 문서" value={documentId} disabled={busy||catalogStatus!=='ready'} onChange={v=>{setDocumentId(v);setResult(null)}} options={[{value:'',label:'전체 합성 문서'},...catalog.map(d=>({value:d.id,label:d.source+' ('+d.chunks+'개)'}))]}/>
             {catalogStatus==='loading'&&<p className="field-hint" role="status">문서 목록 확인 중…</p>}
             {catalogStatus==='error'&&<div className="catalog-error"><p className="field-hint">목록을 불러오지 못했어요. 전체 문서 검색은 가능해요.</p><button type="button" onClick={()=>setCatalogAttempt(n=>n+1)}>목록 다시 불러오기</button></div>}
           </>}

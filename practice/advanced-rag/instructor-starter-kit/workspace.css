@@ -58,8 +58,23 @@ dialog.delete-confirm{width:420px;max-width:calc(100vw - 32px);max-height:calc(1
 .result-pane>.crud-response{margin:0 0 16px}
 
 /* v4: explicit retrieval mode and task-level evidence. */
-.quality-controls select{width:100%;min-width:0;min-height:44px;padding:9px 34px 9px 12px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink)}
-.quality-controls select:focus-visible{outline:2px solid var(--focus);outline-offset:3px}.quality-controls select:disabled{background:var(--disabled);color:var(--disabled-ink)}
-.quality-controls>.field-label:not(:first-child){margin-top:8px}.catalog-error{display:grid;gap:8px}.catalog-error button{min-height:32px;font-size:12px;justify-self:start}
+.catalog-error{display:grid;gap:8px}.catalog-error button{min-height:32px;font-size:12px;justify-self:start}
 .quality-results h4 span{margin-left:8px}.quality-task-list{margin:0;padding:0;list-style:none;display:grid;gap:0}.quality-task-list li{min-width:0;padding:14px 0;border-top:1px solid var(--line)}.quality-task-header{display:flex;align-items:flex-start;flex-wrap:wrap;gap:8px}.quality-task-header strong{flex:1;min-width:100px;font-size:14px}.quality-tag{font-size:11px;font-weight:600;color:var(--warn);background:var(--warn-bg);padding:2px 6px;border-radius:4px;white-space:nowrap}.quality-tag[data-match=true]{color:var(--good);background:var(--success-bg)}.quality-task-list blockquote{margin:12px 0 6px;padding:8px 12px;border-left:2px solid var(--accent);background:var(--soft);white-space:pre-wrap;overflow-wrap:anywhere}.quality-task-list .field-hint{margin-top:8px}.quality-source{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
 .quality-progress{border-top:1px solid var(--line);padding-top:16px}.quality-progress ol{margin:0 0 10px;padding:0;list-style:none;display:flex;flex-wrap:wrap;gap:8px 18px}.quality-progress li{display:flex;gap:6px;font-size:12px}.quality-progress small{color:var(--muted);font-variant-numeric:tabular-nums}
+
+/* Shared select-only combobox: consistent open, hover, selected and keyboard states. */
+.quality-controls{gap:16px}.select-field{display:grid;gap:8px;min-width:0}.select-field .field-label{margin:0}
+button.select-trigger{display:flex;align-items:center;justify-content:space-between;gap:12px;width:100%;min-width:0;min-height:44px;padding:10px 14px 10px 12px;text-align:left;line-height:22px;font-size:14px;font-weight:450;border:1px solid var(--line);border-radius:var(--radius);color:var(--ink);background:var(--surface)}
+button.select-trigger:hover:not(:disabled){background:var(--surface);border-color:var(--muted)}
+button.select-trigger[aria-expanded=true]{border-color:var(--focus);background:var(--surface);box-shadow:0 0 0 1px var(--focus)}
+button.select-trigger:focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-ink);border-color:var(--line)}
+.select-value{min-width:0;flex:1;overflow-wrap:anywhere}.select-chevron{flex:none;color:var(--muted);transition:transform .15s}.select-trigger[aria-expanded=true] .select-chevron{transform:rotate(180deg);color:var(--accent)}
+.select-popup{position:fixed;z-index:100;display:grid;gap:2px;padding:4px;overflow-y:auto;overscroll-behavior:contain;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);box-shadow:0 8px 24px #10182820;font:inherit}
+:root[data-theme=dark] .select-popup{box-shadow:0 8px 24px #0006}
+.select-option{display:flex;align-items:center;justify-content:space-between;gap:12px;min-width:0;min-height:42px;padding:9px 10px;border:1px solid transparent;border-radius:5px;cursor:pointer;line-height:22px;font-size:14px;font-weight:450}
+.select-option>span{min-width:0;flex:1;overflow-wrap:anywhere}.select-check{flex:none;visibility:hidden;color:var(--accent)}
+.select-option[aria-selected=true]{background:var(--accent-soft);color:var(--accent);font-weight:600}.select-option[aria-selected=true] .select-check{visibility:visible}
+.select-option[data-active=true]{background:var(--soft);border-color:var(--line)}.select-option[aria-selected=true][data-active=true]{background:var(--accent-soft);border-color:var(--focus)}
+.select-option[aria-disabled=true]{color:var(--disabled-ink);cursor:not-allowed}
+@media(prefers-reduced-motion:reduce){.select-chevron{transition:none}}
