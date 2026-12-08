@@ -33,7 +33,7 @@ def plan(question: str, max_parts: int = 3) -> list[Task]:
     if subject:
         # Retain the explicit subject on later clauses when no subject is expressed.
         for i in range(1, len(parts)):
-            if "의 " not in parts[i] and not re.search(r"\S+(?:은|는|이|가)\s", parts[i]):
+            if "의 " not in parts[i] and not parts[i-1].endswith(("?", "？")):
                 parts[i] = subject.group(1) + "의 " + parts[i]
     if len(parts) > max_parts:
         parts = parts[:max_parts-1] + [", ".join(parts[max_parts-1:])]

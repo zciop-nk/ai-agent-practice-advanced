@@ -30,6 +30,7 @@ def main(argv=None):
         print("BLOCKED: chunk quality is not PASS");return 1
     # Local only: PDF contents are not committed or sent to any provider.
     out=query(a.question,rows,parents=parents,strategy=a.strategy)
+    out["document_processing"]={"sha256":digest,"parser":s.chosen.parser,"chunking":a.chunking,"size":a.size,"overlap":a.overlap,"chunks":len(rows),"parents":len(parents),"layout_notes":[f"p{x.page}:{n}" for x in s.chosen.result.pages for n in x.notes]}
     print(json.dumps(out,ensure_ascii=False,indent=2))
     return 0
 if __name__=="__main__":

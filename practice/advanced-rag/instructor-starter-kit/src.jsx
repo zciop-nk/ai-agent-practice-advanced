@@ -41,8 +41,8 @@ function useResultReveal(id,busy,hasResult){
   if(result){result.scrollIntoView({block:'start',behavior:window.matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'});}
  },[id,busy,hasResult]);
 }
-function ModeControl({live,setLive,busy}) {
- return <div className="mode-field"><span className="field-label">실행 모드 <small>{live?'LIVE':'MOCK'}</small></span><label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={e=>setLive(e.target.checked)}/><span>실제 모델 사용 (LIVE)</span></label><p className="field-hint">{live?'LIVE는 승인된 환경에서만 실행할 수 있어요.':'MOCK은 실제 모델을 호출하지 않아요.'}</p></div>;
+function ModeControl({live,setLive,busy,offline=false}) {
+ return <div className="mode-field"><span className="field-label">실행 모드 <small>{live?'LIVE':offline?'OFFLINE':'MOCK'}</small></span><label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={e=>setLive(e.target.checked)}/><span>실제 모델 사용 (LIVE)</span></label><p className="field-hint">{live?'LIVE는 승인된 환경에서만 실행할 수 있어요.':offline?'합성 문서만 검색하며 외부 모델을 호출하지 않아요.':'MOCK은 연결만 확인하며 실제 검색을 하지 않아요.'}</p></div>;
 }
 function RawResult({body,status,kind,traceId,id,children}){
  return <details className="technical-summary"><summary>실행 상세 · 원본 API 응답</summary><div className="detail-inner">{children}{(status!=null||kind||traceId)&&<Metrics items={ [['HTTP 상태',status],['응답 유형',kind],['추적 ID (trace_id)',traceId]] }/>}{body!=null&&<pre id={id}>{JSON.stringify(body,null,2)}</pre>}{body==null&&<p className="field-hint">표시할 JSON 응답이 없어요.</p>}</div></details>;
@@ -101,13 +101,13 @@ function Workspace({children}) {
 }
 
 // Turns a fetch outcome into one of: network failure, HTTP response with JSON body, HTTP response without JSON body.
-async function callQuery(question, live, token) {
+async function callQuery(question, live, token, quality=null) {
   let response;
   try {
-    response = await fetch('/api/query', {
+    response = await fetch(quality?'/api/quality/query':'/api/query', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(live ? { Authorization: 'Bearer ' + token } : {}) },
-      body: JSON.stringify({ question, live }),
+      body: JSON.stringify(quality?{question,strategy:quality.strategy,...(quality.documentId?{document_ids:[quality.documentId]}:{})}:{ question, live }),
     });
   } catch {
     return { kind: 'network', status: null, body: null };
@@ -378,6 +378,25 @@ function AgentPanel() {
   );
 }
 
+function QualityResult({body}) {
+ const tasks=Array.isArray(body.tasks)?body.tasks:[], sources=Array.isArray(body.sources)?body.sources:[];
+ const verification=body.verification||{}, stages=Array.isArray(body.stages)?body.stages:[];
+ const names={plan:'질문 분석',retrieve:'문서 검색',extract:'원문 발췌',verify:'원문 대조'};
+ return <>
+   <p role="note">합성 자료에서 찾은 원문입니다. 실제 법령이나 안전 기준이 아니며 의미 검증을 수행하지 않습니다.</p>
+   <section className="quality-results" aria-label="질문별 근거">
+     <h4>질문별 근거 <span className="field-hint">{tasks.filter(t=>t.status==='SUPPORTED_EXCERPT').length}/{tasks.length}개 확보</span></h4>
+     <ol className="quality-task-list">{tasks.map((t,i)=>{
+       const source=sources.find(s=>s.id===t.source_id);
+       return <li key={i}><div className="quality-task-header"><span className="source-number">{String(i+1).padStart(2,'0')}</span><strong>{t.query}</strong><span className="quality-tag" data-match={t.status==='SUPPORTED_EXCERPT'}>{t.status==='SUPPORTED_EXCERPT'?'원문 일치':'근거 미확보'}</span></div>
+        {t.excerpt?<><blockquote>{t.excerpt}</blockquote>{source&&<p className="quality-source">{source.source} · {source.page}페이지</p>}</>:<p className="field-hint">선택한 문서에서 해당 질문에 일치하는 원문을 찾지 못했어요.</p>}
+       </li>
+     })}</ol>
+   </section>
+   <section className="quality-progress" aria-label="실행 과정"><h4>실행 과정</h4><ol>{stages.map((s,i)=><li key={i}><span>{names[s.stage]||s.stage}</span><small>{s.ms}ms</small></li>)}</ol><p className="field-hint">원문 대조: {verification.passed===true?'일치':verification.passed===false?'불일치로 보류':'검사할 발췌 없음'} · 의미 검증: 미실행</p></section>
+ </>;
+}
+
 function App() {
   const [question, setQuestion] = useState('');
   const [live, setLive] = useState(false);
@@ -385,12 +404,31 @@ function App() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
 
+  const [offline,setOffline]=useState(false);
+  const [strategy,setStrategy]=useState('hybrid');
+  const [documentId,setDocumentId]=useState('');
+  const [catalog,setCatalog]=useState([]);
+  const [catalogStatus,setCatalogStatus]=useState('idle');
+  const [catalogAttempt,setCatalogAttempt]=useState(0);
+  useEffect(()=>{
+    if(!offline||live)return;
+    const controller=new AbortController();
+    setCatalogStatus('loading');setCatalog([]);
+    fetch('/api/quality/documents',{signal:controller.signal}).then(r=>{
+      if(!r.ok)throw Error('catalog');
+      return r.json();
+    }).then(r=>{if(!controller.signal.aborted){if(!Array.isArray(r.documents))throw Error('catalog');setCatalog(r.documents);setCatalogStatus('ready');}})
+    .catch(()=>{if(!controller.signal.aborted)setCatalogStatus('error');});
+    return ()=>controller.abort();
+  },[offline,live,catalogAttempt]);
+  function changeLive(v){setLive(v);setOffline(false);setDocumentId('');setResult(null);}
+  function changeOffline(v){setOffline(v);setDocumentId('');setResult(null);}
   useResultReveal('query',busy,!!result);
   async function ask(e) {
     e.preventDefault();
     setBusy(true);setResult(null);
     try {
-      setResult(await callQuery(question, live, token));
+      setResult(await callQuery(question, live, token, offline&&!live?{strategy,documentId}:null));
     } finally {
       setBusy(false);
     }
@@ -404,19 +442,34 @@ function App() {
         <PaneHeading title="질문 작성"/>
         <label className="field-label" htmlFor="rag-question">질문 <small>{question.length} / 1000</small></label>
         <textarea id="rag-question" rows={4} placeholder="예: 작업 현장에서 안전모 착용 기준은 무엇인가요?" required maxLength={1000} disabled={busy} value={question} onChange={(e) => setQuestion(e.target.value)} />
-        <ModeControl live={live} setLive={setLive} busy={busy}/>
+        <ModeControl live={live} setLive={changeLive} busy={busy} offline={offline}/>
+        {!live&&<div className="field-group quality-controls">
+          <label className="field-label" htmlFor="rag-quality-mode">검색 실행 방식</label>
+          <select id="rag-quality-mode" value={offline?'offline':'mock'} disabled={busy} onChange={e=>changeOffline(e.target.value==='offline')}>
+            <option value="mock">MOCK · 연결 확인</option>
+            <option value="offline">OFFLINE · 합성 문서 검색</option>
+          </select>
+          {offline&&<>
+            <label className="field-label" htmlFor="quality-strategy">검색 전략</label>
+            <select id="quality-strategy" value={strategy} disabled={busy} onChange={e=>{setStrategy(e.target.value);setResult(null);}}><option value="hybrid">Hybrid · 벡터 + 키워드</option><option value="baseline">Vector · 로컬 기준선</option></select>
+            <label className="field-label" htmlFor="quality-document">검색 문서</label>
+            <select id="quality-document" value={documentId} disabled={busy||catalogStatus!=='ready'} onChange={e=>{setDocumentId(e.target.value);setResult(null);}}><option value="">전체 합성 문서</option>{catalog.map(d=><option key={d.id} value={d.id}>{d.source} ({d.chunks}개)</option>)}</select>
+            {catalogStatus==='loading'&&<p className="field-hint" role="status">문서 목록 확인 중…</p>}
+            {catalogStatus==='error'&&<div className="catalog-error"><p className="field-hint">목록을 불러오지 못했어요. 전체 문서 검색은 가능해요.</p><button type="button" onClick={()=>setCatalogAttempt(n=>n+1)}>목록 다시 불러오기</button></div>}
+          </>}
+        </div>}
         {live && <div className="field-group"><label className="field-label" htmlFor="rag-token">서비스 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
         <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : '질문하기'}</button></div>
         <SafetyNotice/>
       </form>
       <div className="result-pane" data-empty={!busy&&!result} aria-busy={busy}><PaneHeading title="답변 및 근거" result/>
       {busy && <p className="working" role="status">질문을 처리하고 있습니다…</p>}
-      {!result && !busy && <EmptyResult title="질문을 입력해 보세요" suggestions={['작업 현장에서 안전모 착용 기준은 무엇인가요?','고소 작업 전 확인해야 할 안전수칙은 무엇인가요?']} onChoose={q=>{setQuestion(q);document.getElementById('rag-question')?.focus();}}>RAG 답변과 참고 근거가 이곳에 표시돼요. 추천 질문을 선택해 시작할 수도 있어요.</EmptyResult>}
+      {!result && !busy && <EmptyResult title="질문을 입력해 보세요" suggestions={offline?['사다리 각도는 몇 도인가요?','사다리 각도는 몇 도인가요? 서울 날씨는 무엇인가요?','오늘 서울 날씨는?']:['작업 현장에서 안전모 착용 기준은 무엇인가요?','고소 작업 전 확인해야 할 안전수칙은 무엇인가요?']} onChoose={q=>{setQuestion(q);document.getElementById('rag-question')?.focus();}}>RAG 답변과 참고 근거가 이곳에 표시돼요. 추천 질문을 선택해 시작할 수도 있어요.</EmptyResult>}
       {result && (
         <section className="result-content">
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
-             data-tone={!result.ok||result.kind!=='json'?'error':queryHeld(result)?'warning':'success'}>
-            {!result.ok?(result.kind==='network'?'네트워크 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryHeld(result)?'확인된 근거 없음':'응답 완료'}
+             data-tone={!result.ok||result.kind!=='json'?'error':result.body?.mode==='OFFLINE'?(result.body.decision==='ANSWER'?'success':'warning'):queryHeld(result)?'warning':'success'}>
+            {!result.ok?(result.kind==='network'?'네트워크 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(result.body?.mode==='MOCK'?'연결 확인 완료':'확인된 근거 없음'):'응답 완료'}
             {result.body?.mode&&<span className="http-label">{result.body.mode}</span>}
           </p>
           {(result.body?.materials ?? []).filter((m) => m.material === 'synthetic').length > 0 && (
@@ -428,11 +481,11 @@ function App() {
             </p>
           )}
           <ResponseError result={result}/>
-          {queryHeld(result)&&<p className="plain-explanation">검색된 근거가 없어요. 질문을 구체화하거나 관련 문서를 등록해 보세요.</p>}
+          {queryHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'등록된 문서에서 답변할 근거를 찾지 못했어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
-          {typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><p className="field-hint">서버에서 반환한 원문</p><p id="rag-answer">{result.body.answer}</p></div>}
-          <Evidence sources={result.body?.sources}/>
-          <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['분류 (route)',result.body?.route],['임베딩 호출',result.body?.usage?.embedding_calls],['LLM 호출',result.body?.usage?.llm_calls]] }/></RawResult>
+          {typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><p id="rag-answer">{result.body.answer}</p></div>}
+          {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources}/>}
+          <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],['외부 임베딩 호출',result.body?.usage?.embedding_calls],['모델 호출',result.body?.usage?.llm_calls]] }/></RawResult>
         </section>
       )}
       </div></div></section>

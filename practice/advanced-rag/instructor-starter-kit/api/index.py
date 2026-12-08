@@ -216,7 +216,7 @@ def build_messages(s: State) -> list:
 
 def specialist(s: State):
     if not s["live"] or not s.get("evidence"):
-        return {"answer": "검증된 근거가 없어 답변을 보류합니다. 교육용 파일럿입니다."}
+        return {"answer": "검증된 근거가 없어 답변을 보류합니다."}
     from langchain_openai import ChatOpenAI
     import json
     prior = s.get("usage") or {}

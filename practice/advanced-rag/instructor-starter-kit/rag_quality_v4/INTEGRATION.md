@@ -10,3 +10,11 @@
 API: POST /api/quality/query {question, strategy, document_ids?}. 이 경로는 LIVE 옵션을 수락하지 않으며 결과는 합성 자료의 발췌만 표시한다.
 
 원문에 없는 질문은 보수적으로 보류할 수 있으며 false negative 가능. 원본 라이브러리와 평가셋의 기본값 변경 없음. 운영 활성화·Merge 금지.
+
+## v4.3 변경
+
+- 오프라인 경로는 LangGraph plan → retrieve → extract → verify → finalize/withhold의 명시적 분기와 단계별 시간 정보를 반환한다. LIVE Agent의 체크포인트·재시도·권한을 대체하지 않는다.
+- 원문이 없으면 대조 결과는 null(미실행), 수치 단위가 다른 경우 원문 발췌를 제한한다. 의미적 추론/생성 검증 아님.
+- RAG 질의 화면에서 MOCK(연결 확인), OFFLINE(합성 문서 검색), LIVE(기존 승인 경로)를 구분한다. OFFLINE의 문서 목록·검색 전략·질문별 원문/보류·실행 단계 확인 가능.
+- 기존 MOCK 응답에서 '교육용 파일럿입니다.' 삭제, 합성 자료 고지와 현장 안전 안내 유지. 고정 스크롤바 여백 제거(실제 스크롤 시 브라우저 기본 동작, Windows 시각 재검증 필요).
+- `python -m rag_quality_v4.quality_eval --report NEW.json`: 5개 합성 개발 질문의 판단 결과/시간/문맥량 비교. 실제 LLM 비용, 정답 정확도, 의미 검증 또는 미공개 평가셋 성적이 아님.

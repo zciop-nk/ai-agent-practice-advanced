@@ -33,6 +33,12 @@ def exercise(page,width,theme):
             if state["query"]=="error":return reply({"detail":"fixture refused"},403)
             if state["query"]=="network":return route.abort()
             return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
+        if path=="/api/quality/documents":
+            return reply({"mode":"OFFLINE","documents":[{"id":"fixture-doc","source":"합성 문서","chunks":2}]})
+        if path=="/api/quality/query":
+            data=route.request.post_data_json
+            assert data["strategy"]=="hybrid" and data["document_ids"]==["fixture-doc"]
+            return reply({"mode":"OFFLINE","decision":"PARTIAL","tasks":[{"query":"첫 질문","status":"SUPPORTED_EXCERPT","excerpt":"합성 문서의 원문","source_id":"fixture-1"},{"query":"두번째 질문","status":"NO_MATCH","excerpt":None,"source_id":None}],"sources":[{"id":"fixture-1","source":"합성 문서","page":1}],"verification":{"passed":True,"semantic_verified":False},"stages":[{"stage":"plan","ms":1},{"stage":"retrieve","ms":2},{"stage":"extract","ms":1},{"stage":"verify","ms":1}],"usage":{"embedding_calls":0,"llm_calls":0,"search_calls":2,"context_chars":20,"elapsed_ms":5}})
         if path=="/api/documents/policy":return reply({"upload":"request-body","mode":"mock"})
         if path=="/api/documents":
             status=state["pdf"]
@@ -133,6 +139,18 @@ def exercise(page,width,theme):
         if scenario=="mock":
             expect(page.locator("#rag-answer")).to_have_text("검증된 근거가 없어 답변을 보류합니다.")
         overflow(page)
+    page.locator("#rag-quality-mode").select_option("offline")
+    expect(page.locator("#quality-document")).to_be_enabled()
+    page.locator("#quality-document").select_option("fixture-doc")
+    page.locator("#rag-question").fill("복합 질문")
+    run.click()
+    expect(page.locator("#status")).to_contain_text("일부 근거 확보")
+    expect(page.locator(".quality-task-list li")).to_have_count(2)
+    expect(page.locator(".quality-task-list")).to_contain_text("근거 미확보")
+    expect(page.locator(".quality-progress")).to_contain_text("의미 검증: 미실행")
+    overflow(page)
+    snap(page,f"{width}-{theme}-quality-partial")
+    page.locator("#rag-quality-mode").select_option("mock")
     def nav(name):page.get_by_role("navigation",name="주요 기능").get_by_role("link",name=name,exact=True).click()
     nav("Agent 실행")
     geometry("agent")
