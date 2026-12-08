@@ -23,7 +23,7 @@ def snap(page,name):
 def exercise(page,width,theme):
     errors=[]
     page.on("pageerror",lambda err:errors.append(str(err)))
-    state={"query":"long","pdf":"DONE","records":{},"next":1}
+    state={"query":"long","agent":"DONE","pdf":"DONE","records":{},"next":1}
     def api(route):
         from urllib.parse import urlparse
         path=urlparse(route.request.url).path
@@ -37,6 +37,9 @@ def exercise(page,width,theme):
         if path=="/api/documents":
             status=state["pdf"]
             return reply({"status":status,"mode":"MOCK","document_id":"test-"+"D"*150,"reason":"FILE_TOO_LARGE" if status=="LOCAL_REQUIRED" else None,"gate":{"page_count":2,"parser":"fixture-parser"},"chunks":4,"store_writes":0},201 if status=="DONE" else 413)
+        if path=="/api/agent/runs/stream" and state["agent"]=="ABSTAINED":
+            events=[("start",{"thread_id":"fixture-thread"}),("result",{"status":"ABSTAINED","decision":"ABSTAIN","reason":"NO_EVIDENCE","qtype":"simple","sources":[],"usage":{"llm_calls":0,"embedding_calls":1},"subagents":[{}]})]
+            return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
         if path=="/api/agent/runs/stream":
             events=[("start",{"thread_id":"fixture-thread"}),("node",{"node":"retrieve","status":"DONE"}),("result",{"status":"DONE","decision":"ANSWER","answer":LONG,"sources":SOURCES,"usage":{"llm_calls":0,"embedding_calls":0},"materials":[],"verification":{"passed":True}})]
             return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
@@ -74,8 +77,34 @@ def exercise(page,width,theme):
     expect(page.locator("#main-content")).to_be_focused()
     overflow(page)
     assert page.locator(".footer").evaluate("(e)=>getComputedStyle(e).borderTopWidth")=="0px"
-    assert page.locator("#query .panel-heading p").evaluate("(e)=>getComputedStyle(e).marginTop")=="8px"
+    assert page.locator("#query .pane-heading").first.evaluate("(e)=>getComputedStyle(e).gap")=="4px"
     assert page.locator("#query .field-label").first.evaluate("(e)=>getComputedStyle(e).marginBottom")=="8px"
+    expect(page.locator("#query .result-pane")).to_have_attribute("data-empty","true")
+    common_width=page.locator(".content").bounding_box()["width"]
+    def geometry(panel):
+        assert abs(page.locator(".content").bounding_box()["width"]-common_width)<1
+        left=page.locator(f"#{panel} .task-form").bounding_box()
+        right=page.locator(f"#{panel} .result-pane").bounding_box()
+        if width>900:
+            assert abs(left["y"]-right["y"])<2, (panel,left,right)
+            assert abs(right["x"]-(left["x"]+left["width"]))<2, (panel,left,right)
+            assert abs(left["width"]/(left["width"]+right["width"])-0.4)<0.01
+        else:
+            assert right["y"]>=left["y"]+left["height"]
+    geometry("query")
+    def idle_geometry(panel):
+        surface=page.locator(f"#{panel} .panel-body")
+        assert surface.evaluate("e=>getComputedStyle(e).borderTopWidth") == "1px"
+        empty=page.locator(f"#{panel} .empty-result").first
+        assert empty.evaluate("e=>getComputedStyle(e).minHeight") == "0px"
+        assert page.locator(f"#{panel} .result-pane").evaluate("e=>getComputedStyle(e).minHeight") == "0px"
+        assert empty.evaluate("e=>getComputedStyle(e).justifyContent") == "flex-start"
+    idle_geometry("query")
+    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()") == ("#8ab8ff" if theme=="dark" else "#2468d8")
+    page.locator("#query .suggestions button").first.click()
+    expect(page.locator("#rag-question")).to_have_value("작업 현장에서 안전모 착용 기준은 무엇인가요?")
+    expect(page.locator("#rag-question")).to_be_focused()
+    page.locator("#rag-question").fill("")
     snap(page,f"{width}-{theme}-query-empty")
     run=page.get_by_role("button",name="질문하기",exact=True)
     expect(run).to_be_disabled()
@@ -101,9 +130,14 @@ def exercise(page,width,theme):
         state["query"]=scenario;run.click()
         expect(page.locator("#status")).to_have_attribute("data-http-status",{"mock":"200","error":"403","network":""}[scenario])
         expect(page.locator("#status")).to_have_attribute("data-tone","warning" if scenario=="mock" else "error")
+        if scenario=="mock":
+            expect(page.locator("#rag-answer")).to_have_text("검증된 근거가 없어 답변을 보류합니다.")
         overflow(page)
     def nav(name):page.get_by_role("navigation",name="주요 기능").get_by_role("link",name=name,exact=True).click()
     nav("Agent 실행")
+    geometry("agent")
+    idle_geometry("agent")
+    snap(page,f"{width}-{theme}-agent-empty")
     page.locator("#agent-question").fill("복합 질문")
     page.locator("#agent-run").click()
     expect(page.locator("#agent-status")).to_have_attribute("data-status","DONE")
@@ -112,7 +146,19 @@ def exercise(page,width,theme):
     expect(page.locator(".action-result")).to_contain_text("요청 성공")
     overflow(page)
     snap(page,f"{width}-{theme}-agent")
+    state["agent"]="ABSTAINED"
+    page.locator("#agent-run").click()
+    expect(page.locator("#agent-status")).to_have_attribute("data-tone","warning")
+    expect(page.locator("#agent-status")).to_contain_text("답변 보류")
+    page.locator("#agent").get_by_role("button",name="상태",exact=True).click()
+    expect(page.locator(".action-result .metrics")).to_have_attribute("data-count","1")
+    assert page.locator(".action-result .metrics>div").evaluate("(e)=>Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth)<2")
+    overflow(page)
+    snap(page,f"{width}-{theme}-agent-abstained")
     nav("문서 등록")
+    geometry("documents")
+    idle_geometry("documents")
+    snap(page,f"{width}-{theme}-documents-empty")
     expect(page.locator("#documents button.primary")).to_be_disabled()
     page.locator("#document-file").set_input_files({"name":"산업안전_"+"X"*180+".pdf","mimeType":"application/pdf","buffer":b"%PDF-fixture"})
     page.locator("#document-token").fill("fixture-only")
@@ -127,6 +173,9 @@ def exercise(page,width,theme):
     expect(page.locator("#doc-status")).to_have_attribute("data-tone","warning")
     overflow(page)
     nav("데이터 관리")
+    geometry("database")
+    idle_geometry("database")
+    snap(page,f"{width}-{theme}-database-empty")
     page.locator("#crud-token").fill("fixture-only")
     page.locator("#crud-content").fill("X"*1000)
     page.locator("#database button.primary").click()
