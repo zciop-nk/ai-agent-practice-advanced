@@ -341,3 +341,7 @@ except Exception as _exc:  # noqa: BLE001
 from api.crud import router as crud_router
 
 app.include_router(crud_router)
+
+# v4 offline quality workspace (synthetic-only, independent of LIVE configuration).
+from api.quality import router as quality_router
+app.include_router(quality_router)
