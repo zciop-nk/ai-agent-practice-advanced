@@ -35,6 +35,7 @@ class State(TypedDict,total=False):
 
 def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
     from langgraph.graph import StateGraph, START, END
+    from langsmith import tracing_context
     from agentic.retrieval import LocalHashEmbeddings, LocalSearchBackend, HybridRetriever, doc_to_candidate, select_final
     if strategy not in {"baseline","hybrid"} or not 1<=max_chars<=12000:
         raise ValueError("invalid strategy or context budget")
@@ -107,7 +108,9 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000):
     graph.add_edge(START,"plan"); graph.add_edge("plan","retrieve"); graph.add_edge("retrieve","extract"); graph.add_edge("extract","verify")
     graph.add_conditional_edges("verify",lambda s:"withhold" if s["verification"]["passed"] is False else "finalize",["withhold","finalize"])
     graph.add_edge("finalize",END); graph.add_edge("withhold",END)
-    result=graph.compile().invoke({"question":question},config={"recursion_limit":12})
+    # Never allow inherited LangSmith tracing settings to transmit local PDF or fixture text.
+    with tracing_context(enabled=False):
+        result=graph.compile().invoke({"question":question},config={"recursion_limit":12})
     return {"mode":"OFFLINE","decision":result["decision"],"tasks":result["selected"],"sources":result["sources"],
             "verification":result["verification"],"stages":result["stages"],
             "usage":{**result["usage"],"elapsed_ms":round((time.perf_counter()-started)*1000,2)},

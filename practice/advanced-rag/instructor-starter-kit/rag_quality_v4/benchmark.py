@@ -27,8 +27,10 @@ def evaluate(rows, parents, strategy, context_budget):
     emb = LocalHashEmbeddings()
     backend = LocalSearchBackend(rows, emb)
     retriever = HybridRetriever(backend=backend, embeddings=emb, strategy=strategy, k=8)
+    from langsmith import tracing_context
     def retrieve(q):
-        candidates = [doc_to_candidate(d) for d in retriever.invoke(q)]
+        with tracing_context(enabled=False):
+            candidates = [doc_to_candidate(d) for d in retriever.invoke(q)]
         return candidates[:4] if strategy == 'baseline' else select_final([candidates])
     hit1 = hit4 = all_pages = positive = 0
     fact_total = preserved = found = expanded_found = complete = expanded_complete = 0
