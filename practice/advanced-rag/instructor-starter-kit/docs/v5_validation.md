@@ -66,3 +66,11 @@ Node citation tests are at the Starter Kit root rather than tests/, because the 
 - Offline evaluator uses personal lexical matcher for full-hybrid candidates. No automatic promotion. Remaining feature work moves to a separate PR after this baseline is integrated.
 
 - CI writes the labeled offline retrieval report as an artifact. A candidate is marked ineligible if hit/recall/MRR/nDCG drop or negative return rises compared to vector; development eligibility never authorizes LIVE promotion. Report fixtures are not independent held-out data. Default vector, DB reuse and caching defaults remain unchanged. Actual personal database performance and load testing remain local verification requirements.
+
+## v6 retrieval / grounding candidate
+- Opt-in adaptive evidence budget (2 exact / 4 general / 6 composite), exact-identifier filter and whole-chunk character budget, preserving default ranking and API.
+- Optional administrator-local single-logit cross-encoder adapter, local-files-only, safetensors, bounded batches. No model weight or new dependency shipped; no real model run yet. Model score ranks candidates; not calibrated entailment.
+- Optional strict extractive grounding and controlled ABSTAIN on rejected answer (separate verification_status). Default rule/error behavior remains. Not a semantic verifier and can reject valid paraphrases.
+- Offline tests exercise the policies and a mock pair scorer. Actual model installation, checkpoint licensing, CPU/GPU latency and real-data accuracy remain local.
+
+Additional candidate: RAG_GROUNDING_MODE=local_nli uses an administrator-reviewed local 3-way NLI checkpoint with explicit labels and safetensors, no automatic network or silent token truncation. Require entailment >= .90 and no cited source contradiction > .20 after existing deterministic checks. Scores are uncalibrated initial thresholds, not a proof of safety or truth. Mock-scorer regression only; real checkpoint and Korean evaluation require local installation and validation. Invalid exact tokens fail closed.

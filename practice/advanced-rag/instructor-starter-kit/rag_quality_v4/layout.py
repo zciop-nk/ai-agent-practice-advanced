@@ -93,3 +93,85 @@ def review_geometry(page):
             "possible_parallel_lines":pairs,"possible_separated_columns":pairs>=2,
             "reading_order_backtracks":page.get("backtracks"),
             "limitations":"geometry-only; column/table/image associations require review"}
+
+def matched_excerpt_regions(excerpt, regions, max_lines=8):
+    """Unique contiguous native-line match; return individual line boxes.
+    Never interpolate a partial line or join unrelated column regions.
+    """
+    if not 1<=max_lines<=16:
+        raise ValueError("invalid region window")
+    def norm(text):return re.sub(r"\s+","",text)
+    target=norm(excerpt)
+    if not target:return None
+    matches=[]
+    for i in range(len(regions)):
+        text=""
+        for j in range(i,min(i+max_lines,len(regions))):
+            text+=norm(regions[j]["text"])
+            if not target.startswith(text):
+                break
+            if text==target:
+                matches.append(regions[i:j+1])
+                break
+    if len(matches)!=1:return None
+    selected=matches[0]
+    # Overlapping horizontal line boxes may represent unrelated columns.
+    if len(selected)>1 and review_geometry({"status":"OK","regions":selected,"backtracks":0})["possible_parallel_lines"]:
+        return None
+    return [r["bbox_pdf"] for r in selected]
+
+def propose_grid(page,*,x_tolerance=12,y_tolerance=7):
+    """Conservative rectangular grid *candidate* from native line boxes.
+    No automatic table or column classification. Preserve original line indices.
+    """
+    regions=page.get("regions") or []
+    unavailable={"status":"REVIEW_REQUIRED","rows":[],"reason":"ambiguous_or_unavailable"}
+    if page.get("status")!="OK" or not 4<=len(regions)<=2000:
+        return unavailable
+    import math
+    for r in regions:
+        box=r.get("bbox_pdf")
+        if not isinstance(box,(list,tuple)) or len(box)!=4 or not all(type(x) in (int,float) and math.isfinite(x) for x in box) or box[0]>=box[2] or box[1]>=box[3]:
+            return unavailable
+    rows=[]
+    for idx in sorted(range(len(regions)),key=lambda i:(-regions[i]["bbox_pdf"][3],regions[i]["bbox_pdf"][0])):
+        top=regions[idx]["bbox_pdf"][3]
+        if not rows or abs(rows[-1][0]-top)>y_tolerance:
+            rows.append((top,[idx]))
+        else:rows[-1][1].append(idx)
+    grid=[sorted(indices,key=lambda i:regions[i]["bbox_pdf"][0]) for _,indices in rows]
+    if len(grid)<2 or len(grid[0])<2 or any(len(row)!=len(grid[0]) for row in grid):
+        return unavailable
+    anchors=[regions[i]["bbox_pdf"][0] for i in grid[0]]
+    for row in grid:
+        if any(abs(regions[i]["bbox_pdf"][0]-x)>x_tolerance for i,x in zip(row,anchors)):
+            return unavailable
+        if any(regions[a]["bbox_pdf"][2]+2>regions[b]["bbox_pdf"][0] for a,b in zip(row,row[1:])):
+            return unavailable
+    return {"status":"GRID_CANDIDATE","review_required":True,
+            "rows":[[{"region_index":i,"text":regions[i]["text"],"bbox_pdf":regions[i]["bbox_pdf"]} for i in row] for row in grid],
+            "reason":"aligned_rows_and_columns_not_semantically_classified"}
+
+def classify_layout_candidate(page, *, ruling_lines=None):
+    """명시적 구분선과 행·열 정렬을 확인한다. 모든 결과는 검토 후보이다."""
+    grid=propose_grid(page)
+    if grid["status"]!="GRID_CANDIDATE":
+        return {"kind":"UNRESOLVED","review_required":True}
+    if not ruling_lines:
+        return {"kind":"ALIGNED_GRID_OR_COLUMNS","review_required":True,"grid":grid["rows"]}
+    import math
+    lines=[x for x in ruling_lines if isinstance(x,(tuple,list)) and len(x)==4 and
+           all(type(v) in (int,float) and math.isfinite(v) for v in x)]
+    rows=grid["rows"]
+    left=min(c["bbox_pdf"][0] for row in rows for c in row)
+    right=max(c["bbox_pdf"][2] for row in rows for c in row)
+    bottom=min(c["bbox_pdf"][1] for row in rows for c in row)
+    top=max(c["bbox_pdf"][3] for row in rows for c in row)
+    horizontal=[(a+b)/2 for x,a,y,b in lines if abs(a-b)<=1 and min(x,y)<=left+2 and max(x,y)>=right-2]
+    vertical=[(a+b)/2 for a,x,b,y in lines if abs(a-b)<=1 and min(x,y)<=bottom+2 and max(x,y)>=top-2]
+    def crosses(gaps,positions):
+        return all(any(lo-1<=p<=hi+1 for p in positions) for lo,hi in gaps)
+    row_gaps=[(max(c["bbox_pdf"][3] for c in lower),min(c["bbox_pdf"][1] for c in upper)) for upper,lower in zip(rows,rows[1:])]
+    col_gaps=[(max(row[i]["bbox_pdf"][2] for row in rows),min(row[i+1]["bbox_pdf"][0] for row in rows)) for i in range(len(rows[0])-1)]
+    table=all(lo<=hi for lo,hi in row_gaps+col_gaps) and crosses(row_gaps,horizontal) and crosses(col_gaps,vertical)
+    return {"kind":"RULED_TABLE_CANDIDATE" if table else "ALIGNED_GRID_OR_COLUMNS","review_required":True,"grid":rows}

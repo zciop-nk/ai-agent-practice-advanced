@@ -37,7 +37,8 @@ export default function SelectField({id,label,value,options,onChange,disabled=fa
    const above=r.top-Math.max(margin,header)-gap;
    const flip=below<Math.min(options.length*44+10,240)&&above>below;
    const height=Math.max(48,Math.min(280,flip?above:below));
-   setPosition({left:Math.max(margin,r.left),width:Math.min(r.width,window.innerWidth-2*margin),maxHeight:height,
+   const width=Math.min(r.width,window.innerWidth-2*margin);
+   setPosition({left:Math.max(margin,Math.min(r.left,window.innerWidth-margin-width)),width,maxHeight:height,
     ...(flip?{bottom:window.innerHeight-r.top+gap}:{top:r.bottom+gap})});
   };
   place();

@@ -61,6 +61,8 @@ def _parse(out: dict) -> dict:
         raise ValueError("structured answer could not be parsed")
     meta = getattr(raw, "usage_metadata", None) or {}
     rmeta = getattr(raw, "response_metadata", None) or {}
+    if rmeta.get("finish_reason")=="length" or rmeta.get("status")=="incomplete":
+        raise ValueError("incomplete agent model response")
     return {"answer": parsed if isinstance(parsed, AgentAnswer) else AgentAnswer.model_validate(parsed),
             "usage": {"input_tokens": meta.get("input_tokens"), "output_tokens": meta.get("output_tokens"),
                       "finish_reason": rmeta.get("finish_reason")}}

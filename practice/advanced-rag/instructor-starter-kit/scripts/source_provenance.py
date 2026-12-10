@@ -60,3 +60,16 @@ def validate_source_reference(manifest: dict, chunk: dict) -> bool:
         and type(chunk.get("page_end")) is int
         and 1 <= chunk["page_start"] <= chunk["page_end"]
     )
+
+def verify_local_pdf(manifest,pdf):
+    """Check bytes and size, not existence of an uploaded object."""
+    p=Path(pdf)
+    if not p.is_file() or not isinstance(manifest,dict):
+        return False
+    if p.stat().st_size!=manifest.get("size_bytes"):
+        return False
+    digest=hashlib.sha256()
+    with p.open("rb") as stream:
+        for block in iter(lambda:stream.read(1024*1024),b""):
+            digest.update(block)
+    return digest.hexdigest()==manifest.get("sha256")
