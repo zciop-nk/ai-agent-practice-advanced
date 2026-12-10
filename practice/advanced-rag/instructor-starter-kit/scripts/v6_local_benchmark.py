@@ -28,7 +28,7 @@ def load_cases(path):
         raise ValueError("case list must contain 1..4 items")
     seen=set()
     for case in cases:
-        if not isinstance(case,dict) or set(case)-{"id","question","expected_status"}:
+        if not isinstance(case,dict) or set(case)-{"id","question","expected_status","expected_facts","forbidden_facts","expected_pages"}:
             raise ValueError("invalid case fields")
         ident=case.get("id")
         q=case.get("question")
@@ -38,6 +38,13 @@ def load_cases(path):
             raise ValueError("invalid question length")
         if case.get("expected_status") not in (None,"ANSWER","PARTIAL","ABSTAIN"):
             raise ValueError("invalid expected status")
+        for key in ("expected_facts","forbidden_facts"):
+            items=case.get(key,[])
+            if not isinstance(items,list) or len(items)>10 or any(not isinstance(x,str) or not x.strip() or len(x)>200 for x in items):
+                raise ValueError("invalid fact rubric")
+        pages=case.get("expected_pages",[])
+        if not isinstance(pages,list) or len(pages)>10 or any(not isinstance(x,dict) or set(x)!={"source","page"} or not isinstance(x["source"],str) or not x["source"] or len(x["source"])>300 or type(x["page"]) is not int or x["page"]<1 for x in pages):
+            raise ValueError("invalid page rubric")
         seen.add(ident)
     return cases
 
@@ -52,7 +59,9 @@ def summarize(body,case,live):
     allowed={s.get("id") for s in sources if isinstance(s,dict) and isinstance(s.get("id"),str)}
     valid=(all(isinstance(x,str) and x in allowed for x in cited) and len(cited)==len(set(cited))) if isinstance(cited,list) else None
     expected=case.get("expected_status") if live else None
-    return {"mode":body.get("mode") if body.get("mode") in ("LIVE","MOCK","OFFLINE") else None,
+    from scripts.answer_evaluation import assess
+    rubric=assess(body,case) if live and any(k in case for k in ("expected_facts","forbidden_facts","expected_pages")) else None
+    return {**({"answer_rubric":rubric} if rubric is not None else {}),"mode":body.get("mode") if body.get("mode") in ("LIVE","MOCK","OFFLINE") else None,
             "answer_status":status if status in ("ANSWER","PARTIAL","ABSTAIN") else None,
             "expected_status":expected,"expected_match":status==expected if expected else None,
             "answer_present":isinstance(body.get("answer"),str) and bool(body["answer"].strip()),

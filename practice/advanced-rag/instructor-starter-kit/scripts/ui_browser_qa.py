@@ -33,6 +33,9 @@ def exercise(page,width,theme):
             events=[("progress",{"stage":"accepted"}),("progress",{"stage":"retrieved"}),("result",{"mode":"MOCK","route":"prevention","answer":"스트리밍 연결 확인","sources":[],"usage":{"embedding_calls":0,"llm_calls":0}})]
             return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
         if path=="/api/query":
+            if state["query"]=="context":
+                assert route.request.post_data_json["previous_question"]=="안전모"
+                return reply({"mode":"LIVE","route":"prevention","answer":"맥락 확인","sources":[],"usage":{"embedding_calls":1,"llm_calls":1}})
             if state["query"]=="error":return reply({"detail":"fixture refused"},403)
             if state["query"]=="network":return route.abort()
             if state["query"]=="pdf_source":
@@ -152,7 +155,7 @@ def exercise(page,width,theme):
     snap(page,f"{width}-{theme}-query-empty")
     run=page.get_by_role("button",name="질문하기",exact=True)
     expect(run).to_be_disabled()
-    checkbox=page.locator("#query input[type=checkbox]")
+    checkbox=page.get_by_role("checkbox",name="실제 모델 사용 (LIVE)",exact=True)
     checkbox.focus()
     page.keyboard.press("Space")
     expect(page.locator("#rag-token")).to_be_visible()
@@ -202,6 +205,15 @@ def exercise(page,width,theme):
     expect(page.locator("#rag-source-1 .source-preview-body")).to_have_text("검토용 근거 텍스트")
     overflow(page)
     snap(page,f"{width}-{theme}-structured-citation")
+    context=page.get_by_role("checkbox",name="이전 질문의 대상과 조건 이어받기")
+    expect(context).to_be_visible()
+    context.check()
+    page.locator("#rag-question").fill("그 조건은?")
+    state["query"]="context";run.click()
+    expect(page.locator("#rag-answer")).to_have_text("맥락 확인")
+    page.get_by_role("button",name="이전 질문 지우기").click()
+    expect(context).to_have_count(0)
+    page.locator("#rag-question").fill("안전모")
     state["query"]="pdf_source";run.click()
     source_pdf=page.locator(".source-pdf-access")
     expect(source_pdf).to_be_visible()

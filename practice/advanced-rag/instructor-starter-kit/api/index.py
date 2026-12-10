@@ -51,6 +51,7 @@ class State(TypedDict, total=False):
     answer_status: str
     verification_status: str
     verification_metrics: dict
+    recovery_status: str
 
 # LIVE execution controls (B03-25). Read at call time so a separate evaluation process can set them.
 #   CHAT_MAX_TOKENS   output-token cap per LLM call (default 800, allowed 1..4000)
@@ -498,7 +499,7 @@ def _query_result(body,result,started):
         out["usage"]["elapsed_ms"] = round(
             (perf_counter() - started) * 1000, 2
         )
-    for field in ("cited_source_ids", "answer_status", "verification_status", "verification_metrics"):
+    for field in ("cited_source_ids", "answer_status", "verification_status", "verification_metrics", "recovery_status"):
         if field in result:
             out[field] = result[field]
     if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on

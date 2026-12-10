@@ -21,6 +21,11 @@ citations에는 사용한 전체 ID만 중복 없이 넣는다. 없는 ID는 만
 ABSTAIN은 answer를 빈 문자열로, citations를 빈 배열로 반환한다.
 """
 
+class StructuredOutputError(ValueError):
+    def __init__(self,raw):
+        super().__init__("structured response parsing failed")
+        self.raw=raw
+
 class RagAnswer(BaseModel):
     model_config = ConfigDict(strict=True, extra="forbid")
     decision: Literal["ANSWER", "PARTIAL", "ABSTAIN"]
@@ -54,10 +59,13 @@ def answer_chain(model, build_messages):
         return {"system": messages[0][1] + CONTRACT, "payload": messages[1][1]}
 
     def parse(out):
-        if out.get("parsing_error") is not None or out.get("parsed") is None:
-            raise ValueError("structured response parsing failed")
         raw = out.get("raw")
-        ans = RagAnswer.model_validate(out["parsed"])
+        if out.get("parsing_error") is not None or out.get("parsed") is None:
+            raise StructuredOutputError(raw)
+        try:
+            ans = RagAnswer.model_validate(out["parsed"])
+        except ValueError as exc:
+            raise StructuredOutputError(raw) from exc
         return {"parsed": ans, "raw": raw}
 
     structured = model.with_structured_output(
@@ -83,10 +91,23 @@ def invoke(model, state, build_messages):
         if mode=="extractive":
             return [(built[0][0],built[0][1]+" 원문 문구를 그대로 발췌하고 문장마다 인용한다. 바꾸어 쓰지 않는다."),*built[1:]]
         return built
-    result = answer_chain(model, messages).invoke(state)
+    recovery=None
+    try:
+        result = answer_chain(model, messages).invoke(state)
+    except StructuredOutputError as exc:
+        if failure!="abstain" and os.getenv("RAG_EXTRACTIVE_RECOVERY")!="1":raise
+        if exc.raw is None:raise
+        result={"parsed":RagAnswer(decision="ABSTAIN",answer="",citations=[]),"raw":exc.raw}
+        recovery="PARSE_REJECTED"
     verification_metrics={}
     try:
         answer = validate_sources(result["parsed"], {str(e["id"]) for e in state["evidence"]})
+        if answer.decision=="ABSTAIN" and os.getenv("RAG_EXTRACTIVE_RECOVERY")=="1":
+            from scripts.extractive_recovery import recover
+            candidate=recover(state)
+            if candidate:
+                answer=validate_sources(RagAnswer.model_validate(candidate),{str(e["id"]) for e in state["evidence"]})
+                recovery="EXTRACTIVE_CANDIDATE"
         if answer.decision != "ABSTAIN":
             check_quantities(answer.answer, state["evidence"])
             if mode=="extractive":
@@ -105,4 +126,5 @@ def invoke(model, state, build_messages):
             "cited_source_ids": answer.citations, "answer_status": answer.decision,
             "verification_status":"NOT_APPLICABLE" if answer.decision=="ABSTAIN" else "PASSED",
             "verification_metrics":verification_metrics,
+            **({"recovery_status":recovery} if recovery else {}),
             "raw": result["raw"]}

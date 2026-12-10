@@ -216,7 +216,13 @@ def planner(ctx: RunCtx, s: State):
     ctx.harness.admit("agent")
     q = s["question"]
     if s.get("replan_for"):
-        new = [{"id": f"{tid}-r", "query": q, "replan_of": tid, "terms": keyword_terms(q)} for tid in s["replan_for"]]
+        by_id={t["id"]:t for t in s["plan"]}
+        def recovery_query(tid):
+            if os.getenv("AGENT_TARGETED_RECOVERY")!="1":return q
+            from agentic.recovery import expand_missing_task
+            return expand_missing_task(by_id[tid]["query"],q)
+        new = [{"id": f"{tid}-r", "query": recovery_query(tid), "replan_of": tid,
+                "terms": keyword_terms(recovery_query(tid))} for tid in s["replan_for"]]
         return {"plan": s["plan"] + new, "pending": [t["id"] for t in new], "replans": s.get("replans", 0) + 1, "replan_for": []}
     parts = planned_parts(ctx, q) if (ctx.multi and s.get("qtype") == "composite") else []
     tasks = [{"id": f"t{i + 1}", "query": p, "terms": keyword_terms(p)} for i, p in enumerate(parts or [q])]
@@ -280,6 +286,10 @@ def evidence_agent(ctx: RunCtx, s: State):
     missing = [t["id"] for t, r in effective if r is None or r["status"] != "OK"]
     already = {t.get("replan_of") for t in s["plan"]}
     retry = [tid for tid in missing if tid not in already]
+    if os.getenv("AGENT_TARGETED_RECOVERY")=="1":
+        from agentic.recovery import can_replan
+        by_task={t["id"]:r for t,r in effective}
+        retry=[tid for tid in retry if can_replan(by_task.get(tid))]
     if retry and s.get("replans", 0) < ctx.harness.limits.max_replans and len(originals) > 1:
         return {"replan_for": retry}
     evidence = select_final([r["candidates"] for _, r in effective if r and r["status"] in ("OK", "EMPTY")])
