@@ -412,6 +412,7 @@ def exercise(page,width,theme):
     expect(perf).to_contain_text("2,921")
     expect(perf).to_contain_text("미측정")
     expect(perf).to_contain_text("보고서 선택")
+    page.keyboard.press("Tab")
     perf.get_by_label("로컬 LIVE 비교 보고서").focus()
     expect(perf.get_by_label("로컬 LIVE 비교 보고서")).to_be_focused()
     assert perf.locator(".performance-picker-trigger").evaluate("(e)=>getComputedStyle(e).outlineWidth")=="2px"

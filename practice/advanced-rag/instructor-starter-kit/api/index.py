@@ -457,6 +457,9 @@ def specialist(s: State):
         if s["live"] and os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower() == "lcel":
             result.update(answer_status="ABSTAIN", cited_source_ids=[])
         return result
+    from scripts.direct_excerpt import lookup
+    direct=lookup(s)
+    if direct is not None:return direct
     from langchain_openai import ChatOpenAI
     import json
     prior = s.get("usage") or {}
@@ -492,6 +495,9 @@ async def async_specialist(s: State):
         if s["live"] and os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower() == "lcel":
             result.update(answer_status="ABSTAIN", cited_source_ids=[])
         return result
+    from scripts.direct_excerpt import lookup
+    direct=lookup(s)
+    if direct is not None:return direct
     from langchain_openai import ChatOpenAI
     import json
     prior = s.get("usage") or {}

@@ -552,6 +552,7 @@ function App() {
           <ResponseError result={result}/>
           {queryHeld(result)&&!budgetHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
+          {result.body?.recovery_status==='DIRECT_EXCERPT'&&<p role="note">요청한 원문을 그대로 보여드려요. 모델이 해석한 답변이 아니며 자료의 성격과 현장 적용 여부를 확인하세요.</p>}
           {result.body?.verification_status==='REJECTED'&&<p className="plain-explanation" role="note">생성된 답변이 근거 검증을 통과하지 못해 표시하지 않았어요.</p>}
           {queryIncomplete(result)&&<p className="error-explanation">모델의 답변이 완료되지 않았어요. 미완성 내용을 표시하지 않습니다. 실행 상세를 확인하세요.</p>}
           {!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} citedIds={result.body.cited_source_ids} anchorPrefix="rag"/></div>}
@@ -571,7 +572,7 @@ function App() {
 ['로컬 재정렬',result.body?.usage?.retrieval?.reranker],
 ['선정 문맥 글자 수',result.body?.usage?.retrieval?.context_chars],
 ['근거 검증 상태',({PASSED:'설정된 검사 통과',REJECTED:'검사 불합격',NOT_APPLICABLE:'검사 대상 없음'})[result.body?.verification_status]||result.body?.verification_status],
-['복구 상태',({PARSE_REJECTED:'구조화 출력 보류',EXTRACTIVE_CANDIDATE:'원문 발췌로 일부 복구'})[result.body?.recovery_status]],
+['복구 상태',({PARSE_REJECTED:'구조화 출력 보류',EXTRACTIVE_CANDIDATE:'원문 발췌로 일부 복구',DIRECT_EXCERPT:'명시적 원문 조회 · 모델 미호출'})[result.body?.recovery_status]],
 ['인접 문맥 추가',result.body?.usage?.retrieval?.adjacent_context_added],
 ['참조 연결 상태',({COMPLETE:'연결 근거 확보',NO_LINKED_EVIDENCE:'연결 근거 없음',CONTEXT_LIMIT:'문맥 한도 초과',AMBIGUOUS_REFERENCE:'참조 불명확',NO_REFERENCE:'참조 없음',INVALID_IDENTIFIER:'식별자 오류'})[result.body?.usage?.retrieval?.hop_status]],
 ['기존 연결 근거 재사용',result.body?.usage?.retrieval?.reused_linked_evidence],

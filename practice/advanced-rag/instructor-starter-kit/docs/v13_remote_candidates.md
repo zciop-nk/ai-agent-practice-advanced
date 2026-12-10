@@ -4,3 +4,5 @@
 - Cross-Encoder length-sorted batches restore original score order. Optional skip when all candidates fit final K, with no recall-set improvement claim; default OFF. Actual latency and ordering effects require comparison.
 - PDF caption candidates require one-to-one assignment; ambiguous duplicate caption not promoted.
 - Private DB/API/production deployment not touched.
+
+Additional remote changes: disposable pgvector 1536-d search with 128 fixture rows, same-result cold/reused and hybrid timings. Review-only candidate threshold split and synthetic UI. Explicit original-text lookup bypasses chat only for a unique, complete, verified single-sentence exact-identifier chunk; opt-in, extractive mode only, PARTIAL with visible raw-quote scope. No generic zero-LLM factual answer claim.
