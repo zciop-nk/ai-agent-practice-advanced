@@ -58,6 +58,15 @@ function Metrics({items}) {
 }
 function queryHeld(result){return result?.ok&&(result.body?.answer_status==="ABSTAIN"||result.body?.decision==="ABSTAIN"||(Array.isArray(result.body?.sources)&&result.body.sources.length===0));}
 function queryIncomplete(result){return result?.ok&&result.body?.mode==="LIVE"&&(result.body?.usage?.truncated===true||result.body?.usage?.empty_answer===true||typeof result.body?.answer!=="string"||!result.body.answer.trim());}
+function QueryProgress(){
+ const [elapsed,setElapsed]=useState(0);
+ useEffect(()=>{
+  const start=performance.now();
+  const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-start)/1000)),1000);
+  return ()=>clearInterval(timer);
+ },[]);
+ return <div className="query-progress"><p className="working" role="status">질문을 처리하고 있습니다…</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
+}
 function queryPartial(result){return result?.ok&&result.body?.answer_status==="PARTIAL";}
 function agentTone(r){return r.status==="ABSTAINED"||r.decision==="ABSTAIN"?"warning":["CANCELLED","CANCELED","RUNNING","PENDING"].includes(r.status)?"neutral":r.status==="DONE"?(r.decision==="ANSWER"?"success":"warning"):"error";}
 function agentStatus(s){return ({DONE:"실행 완료",ABSTAINED:"답변 보류",RUNNING:"실행 중",PENDING:"대기 중",CANCELLED:"취소됨",CANCELED:"취소됨",FAILED:"실행 실패",ERROR:"실행 오류"})[s]||s;}
@@ -480,7 +489,7 @@ function App() {
         <SafetyNotice/>
       </form>
       <div className="result-pane" data-empty={!busy&&!result} aria-busy={busy}><PaneHeading title="답변 및 근거" result/>
-      {busy && <p className="working" role="status">질문을 처리하고 있습니다…</p>}
+      {busy && <QueryProgress/>}
       {!result && !busy && <EmptyResult title="질문을 입력해 보세요" suggestions={offline?['사다리 각도는 몇 도인가요?','사다리 각도는 몇 도인가요? 서울 날씨는 무엇인가요?','오늘 서울 날씨는?']:['작업 현장에서 안전모 착용 기준은 무엇인가요?','고소 작업 전 확인해야 할 안전수칙은 무엇인가요?']} onChoose={q=>{setQuestion(q);document.getElementById('rag-question')?.focus();}}>RAG 답변과 참고 근거가 이곳에 표시돼요. 추천 질문을 선택해 시작할 수도 있어요.</EmptyResult>}
       {result && (
         <section className="result-content">
@@ -509,6 +518,8 @@ function App() {
 ['DB 검색 (ms)',result.body?.usage?.timings_ms?.db_search],
 ['DB 연결 종료 (ms)',result.body?.usage?.timings_ms?.db_connection_release],
 ['DB 연결 재사용',result.body?.usage?.retrieval?.connection_reused],
+['개인 DB 검색 정책',result.body?.usage?.retrieval?.ranking],
+['선정 근거 수',result.body?.usage?.retrieval?.selected],
 ['근거 선정 (ms)',result.body?.usage?.timings_ms?.evidence_selection],
 ['모델 및 검증 (ms)',result.body?.usage?.timings_ms?.llm],
 ['입력 토큰',result.body?.usage?.input_tokens],

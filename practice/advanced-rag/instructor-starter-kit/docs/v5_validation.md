@@ -17,3 +17,8 @@
 Run existing offline regression, frontend build, and Node tests; use unique pytest basetemp on Windows.
 For a controlled LIVE comparison set RAG_ANSWER_CHAIN=lcel, CHAT_MAX_TOKENS=2000, RAG_PROFILE=1 in the backend process, then compare RAG_PERSONAL_REUSE_CONNECTION=0 vs 1 with the same authorized two questions. No paid automatic retries. Check usage.timings_ms, source IDs, answer_status and actual evidence.
 No guarantee of accuracy, real-world safety, or speed improvement until measured. Future retrieval, document, agent, and UI work is open.
+
+## Batch 2
+- Optional personal vector candidate rerank using existing BM25/RRF/coverage functions. Candidate-only, not full-corpus hybrid; filtering is separate, opt-in, and needs real validation. Vector remains default.
+- Query elapsed-time UI, no fabricated processing-stage display.
+- New ranking tests are synthetic and do not assert real-world retrieval quality.
