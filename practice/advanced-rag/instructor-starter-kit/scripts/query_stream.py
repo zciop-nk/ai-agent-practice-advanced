@@ -6,6 +6,7 @@ calls already running are not forcibly interrupted. No partial answers or raw
 graph state are transmitted. No retry.
 """
 import json
+from scripts.query_context import query_state
 from time import perf_counter
 import uuid
 import logging
@@ -19,7 +20,7 @@ def stream_events(body,graph,format_result):
     iterator=None
     try:
         yield event("progress",{"stage":"accepted"})
-        iterator=graph.stream({"question":body.question,"live":body.live},
+        iterator=graph.stream(query_state(body),
                               config={"recursion_limit":8},stream_mode="values")
         final=None
         previous=None

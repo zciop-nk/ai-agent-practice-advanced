@@ -120,13 +120,13 @@ function Workspace({children}) {
 }
 
 // Turns a fetch outcome into one of: network failure, HTTP response with JSON body, HTTP response without JSON body.
-async function callQuery(question, live, token, quality=null, signal) {
+async function callQuery(question, live, token, quality=null, signal, previous=null) {
   let response;
   try {
     response = await fetch(quality?'/api/quality/query':'/api/query', {
       signal, method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(live ? { Authorization: 'Bearer ' + token } : {}) },
-      body: JSON.stringify(quality?{question,strategy:quality.strategy,...(quality.documentId?{document_ids:[quality.documentId]}:{})}:{ question, live }),
+      body: JSON.stringify(quality?{question,strategy:quality.strategy,...(quality.documentId?{document_ids:[quality.documentId]}:{})}:{ question, live,...(previous?{previous_question:previous}:{}) }),
     });
   } catch {
     return { kind: 'network', status: null, body: null };
@@ -442,6 +442,8 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [cancelled,setCancelled]=useState(false);
   const [progressEnabled,setProgressEnabled]=useState(false);
+  const [previousQuestion,setPreviousQuestion]=useState('');
+  const [usePrevious,setUsePrevious]=useState(false);
   const [stage,setStage]=useState(null);
   const queryRequest=useRef(null);
   useEffect(()=>()=>queryRequest.current?.abort(),[]);
@@ -463,8 +465,8 @@ function App() {
     .catch(()=>{if(!controller.signal.aborted)setCatalogStatus('error');});
     return ()=>controller.abort();
   },[offline,live,catalogAttempt]);
-  function changeLive(v){setLive(v);setOffline(false);setDocumentId('');setResult(null);}
-  function changeOffline(v){setOffline(v);setDocumentId('');setResult(null);}
+  function changeLive(v){setLive(v);setOffline(false);setDocumentId('');setResult(null);setPreviousQuestion('');setUsePrevious(false);}
+  function changeOffline(v){setOffline(v);setDocumentId('');setResult(null);setPreviousQuestion('');setUsePrevious(false);}
   useResultReveal('query',busy,!!result);
   async function ask(e) {
     e.preventDefault();
@@ -472,8 +474,14 @@ function App() {
     const controller=new AbortController();queryRequest.current=controller;
     setBusy(true);setResult(null);setCancelled(false);setStage(null);
     try {
-      const next=progressEnabled&&!offline?await streamQuery(question,live,token,controller.signal,s=>{if(!controller.signal.aborted)setStage(s)}):await callQuery(question, live, token, offline&&!live?{strategy,documentId}:null,controller.signal);
-      if(!controller.signal.aborted)setResult(next);
+      const previous=live&&usePrevious&&previousQuestion?previousQuestion:null;
+      const next=progressEnabled&&!offline?await streamQuery(question,live,token,controller.signal,s=>{if(!controller.signal.aborted)setStage(s)},previous):await callQuery(question, live, token, offline&&!live?{strategy,documentId}:null,controller.signal,previous);
+      if(!controller.signal.aborted){
+        setResult(next);
+        if(live&&next.ok&&next.kind==='json'&&!queryIncomplete(next)&&question.length<=400&&!previous){
+          setPreviousQuestion(question);setUsePrevious(false);
+        }
+      }
     } finally {
       if(!controller.signal.aborted)setBusy(false);
     }
@@ -500,8 +508,9 @@ function App() {
             {catalogStatus==='error'&&<div className="catalog-error"><p className="field-hint">목록을 불러오지 못했어요. 전체 문서 검색은 가능해요.</p><button type="button" onClick={()=>setCatalogAttempt(n=>n+1)}>목록 다시 불러오기</button></div>}
           </>}
         </div>}
-        {live && <div className="field-group"><label className="field-label" htmlFor="rag-token">서비스 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
-        <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : '질문하기'}</button>{busy&&<button type="button" onClick={cancelQuery}>결과 기다리기 중단</button>}</div>
+        {live && <div className="field-group"><label className="field-label" htmlFor="rag-token">서비스 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => {setToken(e.target.value);setPreviousQuestion('');setUsePrevious(false);setResult(null);}} /></div>}
+        {live&&previousQuestion&&<div className="field-group context-option"><label><input type="checkbox" checked={usePrevious} disabled={busy} onChange={e=>setUsePrevious(e.target.checked)}/> 이전 질문의 대상과 조건 이어받기</label>{usePrevious&&<><p className="field-hint">이전 질문: {previousQuestion}</p><p className="field-hint">이전 답변은 근거로 사용하지 않아요. 현재 질문에만 답합니다.</p>{previousQuestion.length+question.length+1>1000&&<p role="alert">이전 질문과 현재 질문을 합쳐 1000자 이내로 작성해 주세요.</p>}</>}<button type="button" disabled={busy} onClick={()=>{setPreviousQuestion('');setUsePrevious(false)}}>이전 질문 지우기</button></div>}
+        <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())||(live&&usePrevious&&previousQuestion.length+question.length+1>1000)}>{busy ? '실행 중…' : '질문하기'}</button>{busy&&<button type="button" onClick={cancelQuery}>결과 기다리기 중단</button>}</div>
         {!offline&&<div className="progress-option"><button type="button" aria-pressed={progressEnabled} disabled={busy} onClick={()=>{setProgressEnabled(v=>!v);setResult(null)}}>{progressEnabled?'진행 단계 표시 켜짐':'진행 단계 표시 꺼짐'}</button><p className="field-hint">선택 기능 · LIVE에서는 서버 설정이 필요해요. 실패 시 자동 재요청하지 않아요.</p></div>}
         <SafetyNotice/>
       </form>

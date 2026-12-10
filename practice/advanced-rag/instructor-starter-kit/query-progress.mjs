@@ -38,10 +38,10 @@ export function progressParser(onStage,expectedMode){
   }
  };
 }
-export async function streamQuery(question,live,token,signal,onStage){
+export async function streamQuery(question,live,token,signal,onStage,previous=null){
  let reader;
  try{
-  const res=await fetch("/api/query/stream",{method:"POST",signal,headers:{"Content-Type":"application/json",...(live?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({question,live})});
+  const res=await fetch("/api/query/stream",{method:"POST",signal,headers:{"Content-Type":"application/json",...(live?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({question,live,...(previous?{previous_question:previous}:{})})});
   if(!res.ok)return {kind:"json",status:res.status,ok:false,body:{detail:"스트리밍 요청을 실행하지 못했어요."}};
   if(!res.body||!res.headers.get("content-type")?.includes("text/event-stream"))return {kind:"protocol",status:res.status,ok:false,body:null};
   reader=res.body.getReader();
