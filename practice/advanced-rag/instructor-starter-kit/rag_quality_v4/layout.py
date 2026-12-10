@@ -175,3 +175,56 @@ def classify_layout_candidate(page, *, ruling_lines=None):
     col_gaps=[(max(row[i]["bbox_pdf"][2] for row in rows),min(row[i+1]["bbox_pdf"][0] for row in rows)) for i in range(len(rows[0])-1)]
     table=all(lo<=hi for lo,hi in row_gaps+col_gaps) and crosses(row_gaps,horizontal) and crosses(col_gaps,vertical)
     return {"kind":"RULED_TABLE_CANDIDATE" if table else "ALIGNED_GRID_OR_COLUMNS","review_required":True,"grid":rows}
+
+def native_ruling_lines(path):
+    """직접 그려진 축 정렬 stroke 후보만 읽는다. 회전/변환/폼은 보수적으로 제외한다."""
+    from pypdf import PdfReader
+    from pypdf.generic import ContentStream
+    import math
+    result={}
+    reader=PdfReader(path)
+    for i,page in enumerate(reader.pages,1):
+        if page.rotation%360 or float(page.get("/UserUnit",1))!=1:
+            result[i]=[]
+            continue
+        contents=page.get_contents()
+        if contents is None:
+            result[i]=[]
+            continue
+        ops=ContentStream(contents,reader).operations
+        if len(ops)>100000:
+            result[i]=[]
+            continue
+        # Transformed/clipped content cannot be mapped safely by this conservative parser.
+        if any(op in (b"cm",b"W",b"W*") and (op!=b"cm" or list(args)!=[1,0,0,1,0,0]) for args,op in ops):
+            result[i]=[]
+            continue
+        lines=[]; path_lines=[]; current=None; start=None
+        def point(x,y):
+            a,b=float(x),float(y)
+            if not math.isfinite(a) or not math.isfinite(b):raise ValueError("invalid coordinate")
+            return a,b
+        def add(a,b):
+            if a is not None and b is not None and ((abs(a[0]-b[0])<=1 and abs(a[1]-b[1])>=5) or (abs(a[1]-b[1])<=1 and abs(a[0]-b[0])>=5)):
+                path_lines.append([*a,*b])
+        for args,op in ops:
+            if op==b"m":
+                current=start=point(*args)
+            elif op==b"l":
+                target=point(*args);add(current,target);current=target
+            elif op==b"re":
+                x,y,w,h=map(float,args)
+                corners=[point(x,y),point(x+w,y),point(x+w,y+h),point(x,y+h)]
+                for a,b in zip(corners,corners[1:]+corners[:1]):add(a,b)
+                current=start=corners[0]
+            elif op==b"h":
+                add(current,start);current=start
+            elif op in (b"c",b"v",b"y"):
+                current=point(*args[-2:])
+            elif op in (b"S",b"s",b"B",b"B*",b"b",b"b*",b"f",b"F",b"f*",b"n"):
+                if op in (b"s",b"b",b"b*"):add(current,start)
+                if op in (b"S",b"s",b"B",b"B*",b"b",b"b*"):lines.extend(path_lines)
+                path_lines=[];current=start=None
+                if len(lines)>2000:break
+        result[i]=lines if len(lines)<=2000 else []
+    return result

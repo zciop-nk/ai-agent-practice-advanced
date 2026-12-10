@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TypedDict
 from .planning import plan
 from .support import excerpt, verify_extracts
-from .chunking import expand_parents
+from .chunking import expand_context
 
 def fixture_rows():
     path=Path(__file__).resolve().parents[1]/"agentic"/"fixtures"/"dev_corpus.json"
@@ -61,7 +61,7 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, re
             ranked=[doc_to_candidate(d) for d in retriever.invoke(task)]
             candidates+=len(ranked)
             chosen=ranked[:policy["k"]] if strategy=="baseline" else select_final([ranked],**policy)
-            context=expand_parents(chosen,rows,parents,max_chars=per_task) if parents else []
+            context=expand_context(chosen,rows,parents,max_chars=per_task) if parents else []
             if not parents:
                 remaining=per_task
                 for r in chosen:

@@ -6,7 +6,7 @@ import json
 from pathlib import Path
 from .chunking import build_chunks, STRATEGIES
 from .runtime import query
-from .layout import repair_dropcaps, pdf_line_regions, matched_region, review_geometry
+from .layout import repair_dropcaps, pdf_line_regions, matched_region, review_geometry, matched_excerpt_regions, native_ruling_lines, classify_layout_candidate
 
 def main(argv=None):
     from scripts.pdf_engine import validate_pdf
@@ -21,7 +21,10 @@ def main(argv=None):
     p.add_argument("--strategy",choices=["baseline","hybrid"],default="hybrid")
     p.add_argument("--repair-layout",action="store_true",help="apply only unique geometry-confirmed split-cap repairs")
     p.add_argument("--layout-regions",action="store_true",help="local PDFium line coordinate diagnostics")
+    p.add_argument("--highlight-output",type=Path,help="새 로컬 PDF에 검증된 원문 위치만 강조")
     a=p.parse_args(argv)
+    if a.highlight_output and (not a.layout_regions or a.highlight_output.exists() or a.highlight_output.suffix.lower()!=".pdf"):
+        p.error("--layout-regions 및 새 PDF 출력 경로가 필요합니다")
     if not 0<=a.overlap<a.size<=4000:
         p.error("require 0 <= overlap < size <= 4000")
     digest=hashlib.sha256(validate_pdf(a.pdf)).hexdigest()
@@ -49,7 +52,14 @@ def main(argv=None):
         except (ImportError,RuntimeError,OSError,ValueError) as exc:
             out["document_processing"]["geometry_status"]="UNAVAILABLE:"+type(exc).__name__
         else:
-            out["document_processing"]["geometry"]=[{**{k:v for k,v in p.items() if k!="regions"},"line_count":len(p["regions"]),"structure_review":review_geometry(p)} for p in geometry]
+            try:
+                rulings=native_ruling_lines(a.pdf)
+            except Exception:
+                rulings={}
+            out["document_processing"]["geometry"]=[{**{k:v for k,v in p.items() if k!="regions"},"line_count":len(p["regions"]),"structure_review":review_geometry(p),
+                "ruling_count":len(rulings.get(p["page"],[])),
+                "layout_candidate":classify_layout_candidate(p,ruling_lines=rulings.get(p["page"],[]))["kind"]} for p in geometry]
+            annotations=[]
             sources={r["id"]:r for r in out["sources"]}
             by_page={p["page"]:p for p in geometry}
             for task in out["tasks"]:
@@ -57,6 +67,12 @@ def main(argv=None):
                 if source and task.get("excerpt"):
                     pg=by_page.get(source["page"],{})
                     task["source_bbox_pdf"]=matched_region(task["excerpt"],pg.get("regions",[]))
+                    boxes=matched_excerpt_regions(task["excerpt"],pg.get("regions",[]))
+                    task["source_boxes_pdf"]=boxes
+                    if boxes:annotations.append({"page":source["page"],"boxes":boxes})
+            if a.highlight_output:
+                from scripts.local_pdf_highlight import write_highlights
+                out["document_processing"]["highlight_count"]=write_highlights(a.pdf,a.highlight_output,digest,annotations)
     print(json.dumps(out,ensure_ascii=False,indent=2))
     return 0
 if __name__=="__main__":
