@@ -149,11 +149,23 @@ def run(pdf: Path, *, approved: bool, dry_run: bool = False, strategy: str = "au
         dim = embedding_dim if embedding_dim is not None else EMBEDDING_DIM
     else:
         model, dim = embedder_factory(), embedding_dim
-    if db_factory is default_db:
-        db = default_db(client=http_client(db_counter, http_transport))
+    from scripts import personal_postgres as pg
+    if db_factory is default_db and pg.backend() == "postgres":
+        try:
+            pg.preflight()
+        except Exception as exc:
+            rep.status, rep.stage, rep.error = FAIL, "db_preflight", classify_error(exc)
+            rep.message = "Personal DB preflight failed; no embedding or write performed"
+            return 4, rep
+        store = pg.store
         rep.db_http_requests = 0
     else:
-        db = db_factory()
+        if db_factory is default_db:
+            db = default_db(client=http_client(db_counter, http_transport))
+            rep.db_http_requests = 0
+        else:
+            db = db_factory()
+        store = lambda batch: db.table("poc_chunks").upsert(batch).execute()
 
     def counts():
         if rep.embedding_http_requests is not None:
@@ -162,7 +174,7 @@ def run(pdf: Path, *, approved: bool, dry_run: bool = False, strategy: str = "au
             rep.db_http_requests = db_counter.requests
 
     code = embed_and_store(rows, model.embed_documents,                     # 9-10
-                           lambda batch: db.table("poc_chunks").upsert(batch).execute(),
+                           store,
                            dim=dim, progress=rep, batch=BATCH, on_error=counts)
     if code:
         return code, rep

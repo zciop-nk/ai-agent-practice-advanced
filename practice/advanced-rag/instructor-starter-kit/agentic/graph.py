@@ -224,6 +224,9 @@ def _cap(name: str):
 
 def live_deps(transport=None) -> Deps:
     """LIVE: Supabase store + search (no DB connection string), OpenAI embeddings and chat model, cumulative caps."""
+    from scripts.personal_postgres import backend
+    if backend() == "postgres":
+        raise ValueError("LIVE Agent storage not migrated to personal PostgreSQL")
     from langchain_openai import ChatOpenAI, OpenAIEmbeddings
     from agentic.retrieval import SupabaseSearchBackend
     from agentic.store import SupabaseAgentStore
