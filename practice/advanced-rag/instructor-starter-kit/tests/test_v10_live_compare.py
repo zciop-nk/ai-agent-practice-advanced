@@ -23,7 +23,9 @@ def report(*rows):
 def negative():
     return make(case="negative",expected_status="ABSTAIN",answer_status="ABSTAIN",
                 citation_count=0,verification_status="NOT_APPLICABLE",llm_calls=0,
-                input_tokens=None,output_tokens=None,reasoning_tokens=None)
+                input_tokens=None,output_tokens=None,reasoning_tokens=None,
+                answer_rubric={"rubric_pass":True,"required_fact_count":0,
+                               "forbidden_fact_count":1,"expected_cited_pages":0})
 
 def pair(x, y, attested=True):
     return compare(report(x,negative()),report(y,negative()),same_conditions=attested)
@@ -71,3 +73,13 @@ def test_planner_usage_is_included_and_missing_is_unknown():
     assert tokens(make(llm_calls=2,planner_input_tokens=15,planner_output_tokens=5))==170
     assert tokens(make(llm_calls=2)) is None
     assert tokens(make(planner_input_tokens=15)) is None
+
+def test_empty_rubric_does_not_count_as_independent_label():
+    empty={"rubric_pass":True,"required_fact_count":0,
+           "forbidden_fact_count":0,"expected_cited_pages":0}
+    out=pair(row(),make(answer_rubric=empty))
+    assert "CANDIDATE_QUALITY_FAILURE" in out["hold_reasons"]
+    neg=negative()
+    neg["answer_rubric"]=empty
+    out=compare(report(row(),neg),report(row(),neg),same_conditions=True)
+    assert out["comparison_status"]=="HOLD"

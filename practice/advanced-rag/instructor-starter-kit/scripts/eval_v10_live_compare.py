@@ -41,10 +41,17 @@ def valid(row):
         or row.get("citations_valid") is not True
         or (row.get("answer_rubric") or {}).get("rubric_pass") is not True):
         return False
+    rubric = row["answer_rubric"]
+    required, forbidden, pages = (rubric.get(k) for k in
+        ("required_fact_count", "forbidden_fact_count", "expected_cited_pages"))
+    if not all(type(x) is int and x >= 0 for x in (required, forbidden, pages)):
+        return False
     if row["answer_status"] in ("ANSWER", "PARTIAL"):
-        return (row.get("verification_status") == "PASSED"
-                and numeric(row.get("citation_count")) and row["citation_count"] > 0)
-    return row["answer_status"] == "ABSTAIN" and row.get("citation_count") == 0
+        return (required > 0 and pages > 0
+                and row.get("verification_status") == "PASSED"
+                and type(row.get("citation_count")) is int and row["citation_count"] > 0)
+    return (row["answer_status"] == "ABSTAIN" and row.get("citation_count") == 0
+            and required == pages == 0 and forbidden > 0)
 
 def indexed(report):
     if report.get("live") is not True or not isinstance(report.get("results"), list):
