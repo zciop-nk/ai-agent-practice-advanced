@@ -1,5 +1,5 @@
 """Browser verification of built UI with intercepted API fixtures, no actual DB or model."""
-import json, threading, hashlib, re
+import json, threading, hashlib, re, os
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -8,6 +8,13 @@ from playwright.sync_api import sync_playwright, expect
 ROOT=Path(__file__).resolve().parents[1]
 OUT=ROOT/"ui-qa-artifacts"
 OUT.mkdir(exist_ok=True)
+A11Y=[]
+def a11y(page,width,theme,name):
+    if os.getenv("UI_AXE_AUDIT")!="1" or width not in (390,1920):return
+    if not page.evaluate("typeof window.axe === 'object'"):
+        page.add_script_tag(path=str(ROOT/"node_modules/axe-core/axe.min.js"))
+    result=page.evaluate("async()=>await axe.run(document,{runOnly:{type:'tag',values:['wcag2a','wcag2aa','wcag21a','wcag21aa']}})")
+    A11Y.append({"width":width,"theme":theme,"screen":name,"violations":[{"id":v["id"],"impact":v["impact"],"nodes":len(v["nodes"]),"targets":[n["target"] for n in v["nodes"][:10]]} for v in result["violations"]],"passes":len(result["passes"]),"incomplete":len(result["incomplete"])})
 class Handler(SimpleHTTPRequestHandler):
     def log_message(self,*args): pass
 server=ThreadingHTTPServer(("127.0.0.1",0),partial(Handler,directory=str(ROOT/"dist")))
@@ -24,6 +31,8 @@ def snap(page,name):
     y=page.evaluate("window.scrollY")
     page.evaluate("window.scrollTo(0,0)")
     page.screenshot(path=str(OUT/f"{name}.png"),full_page=True,animations="disabled")
+    if re.search(r"-(?:query-long|agent|documents|crud|answer-evaluation|structured-citation|agent-abstained|performance-comparison)$",name):
+        width,theme,*_=name.split("-");a11y(page,int(width),theme,name)
     page.evaluate("(y)=>window.scrollTo(0,y)",y)
 def exercise(page,width,theme):
     errors=[]
@@ -458,4 +467,7 @@ try:
                 context.close()
         browser.close()
 finally:
+    if A11Y:
+        (OUT/"a11y-report.json").write_text(json.dumps({"scope":"automated WCAG rules; not manual accessibility certification","screens":A11Y},ensure_ascii=False,indent=2),encoding="utf-8")
+        print("AXE_AUDIT",json.dumps({"screens":len(A11Y),"violations":sum(len(x["violations"]) for x in A11Y),"rules":sorted({v["id"] for x in A11Y for v in x["violations"]})}))
     server.shutdown()

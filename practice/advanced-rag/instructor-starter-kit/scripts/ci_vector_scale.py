@@ -1,0 +1,78 @@
+"""Disposable CI scale comparison, 1k/10k 256-dimensional synthetic vectors.
+Not an operational migration or actual embedding benchmark."""
+import json,os,random
+from pathlib import Path
+from statistics import mean,median
+from concurrent.futures import ThreadPoolExecutor
+from time import perf_counter
+import psycopg
+
+ARGS=dict(host="127.0.0.1",port=5432,dbname="parent_ci",user="postgres",password="ci-only-password",connect_timeout=5)
+SQL="SELECT id FROM ax2_scale_ci.vectors ORDER BY embedding OPERATOR(extensions.<=>) %s::extensions.vector LIMIT 10"
+def vector(v):return "["+",".join(f"{x:.7f}" for x in v)+"]"
+def query(conn,v,exact):
+    with conn.cursor() as c:
+        c.execute("SET LOCAL statement_timeout='20s'")
+        c.execute("SET LOCAL enable_indexscan="+("off" if exact else "on"))
+        c.execute("SET LOCAL enable_bitmapscan="+("off" if exact else "on"))
+        c.execute("SET LOCAL enable_seqscan="+("on" if exact else "off"))
+        c.execute("SET LOCAL hnsw.ef_search=80")
+        t=perf_counter();c.execute(SQL,(v,));ids=[x[0] for x in c.fetchall()]
+        return ids,(perf_counter()-t)*1000
+def plan_nodes(node):
+    return [node["Node Type"]]+[v for child in node.get("Plans",[]) for v in plan_nodes(child)]
+def explain(conn,v,exact):
+    with conn.cursor() as c:
+        c.execute("SET LOCAL enable_indexscan="+("off" if exact else "on"))
+        c.execute("SET LOCAL enable_bitmapscan="+("off" if exact else "on"))
+        c.execute("SET LOCAL enable_seqscan="+("on" if exact else "off"))
+        c.execute("EXPLAIN (FORMAT JSON) "+SQL,(v,))
+        return plan_nodes(c.fetchone()[0][0]["Plan"])
+def main():
+    if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("PARENT_CI_DB")!="1":raise RuntimeError("disposable CI only")
+    rng=random.Random(14015);vectors=[vector([rng.uniform(-1,1) for _ in range(256)]) for _ in range(10000)]
+    qs=[vector([rng.uniform(-1,1) for _ in range(256)]) for _ in range(12)]
+    reports=[]
+    with psycopg.connect(**ARGS) as conn:
+        with conn.cursor() as c:
+            c.execute("CREATE SCHEMA ax2_scale_ci")
+            c.execute("CREATE TABLE ax2_scale_ci.vectors(id integer PRIMARY KEY,embedding extensions.vector(256))")
+        conn.commit()
+        inserted=0
+        for n in (1000,10000):
+            with conn.cursor() as c:
+                c.execute("DROP INDEX IF EXISTS ax2_scale_ci.scale_hnsw")
+                with c.copy("COPY ax2_scale_ci.vectors(id,embedding) FROM STDIN") as cp:
+                    for i in range(inserted,n):cp.write_row((i,vectors[i]))
+                c.execute("ANALYZE ax2_scale_ci.vectors")
+                t=perf_counter()
+                c.execute("CREATE INDEX scale_hnsw ON ax2_scale_ci.vectors USING hnsw (embedding extensions.vector_cosine_ops)")
+                build_ms=(perf_counter()-t)*1000
+            conn.commit();inserted=n
+            results=[]
+            for i,v in enumerate(qs):
+                times={};ids={}
+                for exact in ((True,False) if i%2 else (False,True)):
+                    with conn.transaction():ids[exact],times[exact]=query(conn,v,exact)
+                assert len(ids[True])==10 and len(set(ids[False]))==10
+                results.append({"exact_ms":times[True],"hnsw_ms":times[False],"recall":len(set(ids[True])&set(ids[False]))/10})
+            with conn.transaction():exact_plan=explain(conn,qs[0],True)
+            with conn.transaction():hnsw_plan=explain(conn,qs[0],False)
+            assert "Seq Scan" in exact_plan and "Index Scan" in hnsw_plan
+            def concurrent(v):
+                t=perf_counter()
+                with psycopg.connect(**ARGS) as worker:
+                    with worker.transaction():ids,_=query(worker,v,False)
+                return len(ids), (perf_counter()-t)*1000
+            t=perf_counter()
+            with ThreadPoolExecutor(max_workers=4) as pool:parallel=list(pool.map(concurrent,qs))
+            assert all(count==10 for count,_ in parallel)
+            reports.append({"documents":n,"dimensions":256,"queries":len(qs),"exact_ms_median":median(x["exact_ms"] for x in results),
+                "hnsw_ms_median":median(x["hnsw_ms"] for x in results),"hnsw_recall_at10":mean(x["recall"] for x in results),
+                "index_build_ms":build_ms,"exact_plan":exact_plan,"hnsw_plan":hnsw_plan,
+                "parallel_workers":4,"parallel_requests":len(parallel),"parallel_wall_ms":(perf_counter()-t)*1000,
+                "parallel_fresh_connection_ms_median":median(ms for _,ms in parallel)})
+    report={"scope":"isolated synthetic scale/ANN comparison; 256 dims, not operational 1536-d embeddings or Supabase","results":reports,"promotion_allowed":False}
+    Path("ci-vector-scale.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+    print(json.dumps(report,indent=2))
+if __name__=="__main__":main()

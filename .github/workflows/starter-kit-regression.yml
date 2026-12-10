@@ -126,7 +126,10 @@ jobs:
       - run: npm run build
       - run: python -m pip install playwright==1.52.0
       - run: python -m playwright install --with-deps chromium
+      - run: npm install --no-save --package-lock=false --ignore-scripts axe-core@4.10.3
       - run: python scripts/ui_browser_qa.py
+        env:
+          UI_AXE_AUDIT: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
@@ -135,7 +138,7 @@ jobs:
 
   parent-db:
     runs-on: ubuntu-latest
-    timeout-minutes: 8
+    timeout-minutes: 15
     services:
       postgres:
         image: pgvector/pgvector:1.0.0-pg16
@@ -160,6 +163,11 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m scripts.ci_parent_db
       - run: python -m scripts.ci_vector_db
+      - run: python -m scripts.ci_vector_scale
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-vector-scale
+          path: practice/advanced-rag/instructor-starter-kit/ci-vector-scale.json
       - uses: actions/upload-artifact@v4
         with:
           name: ci-vector-performance

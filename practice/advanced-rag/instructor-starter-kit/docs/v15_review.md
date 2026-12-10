@@ -6,3 +6,5 @@ P1 context safety: partial overlap old IDs may pollute new explicit target; pres
 No shared DB, paid provider, deployment changes. Draft remains unmerged.
 
 - Explicit cache/truncation flags now emitted for no-evidence and budget abstentions and cold generation even when caching disabled; otherwise strict comparator would hold every cold result. No-paid call flags preserved. NLI independent reject-only cascade and QA+NLI experimental Q/A hypothesis comparison added (no production promotion; hypothesis format uncalibrated).
+
+- CI-only 1,000/10,000 synthetic 256-dimensional pgvector scale, exact scan vs HNSW recall/latency, verified plans and 4 concurrent workers. Existing 1536-dimensional test remains. No production index migration. Browser axe-core pinned CI-only WCAG 2/2.1 A/AA diagnostics on sampled desktop/mobile states; report violations instead of asserting an unverified zero count.
