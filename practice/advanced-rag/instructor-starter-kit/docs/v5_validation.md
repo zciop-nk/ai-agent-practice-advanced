@@ -26,3 +26,8 @@ No guarantee of accuracy, real-world safety, or speed improvement until measured
 ## Batch 3
 - Explicit structured citation IDs constrain the renderer; code and links preserve literal content rather than converting into nested anchors.
 - Persistent Node tests run before the existing build command, including CI. No new dependency.
+
+## Batch 4
+- Opt-in authorized personal LIVE excerpt (bounded to 1600 characters, no arbitrary file read); API query responses are no-store. Citation click expands matching source text.
+- Browser fixture tests now cover Markdown formatting, citation focus and source preview, PARTIAL/ABSTAIN, and truncated responses at existing light/dark viewport sizes. No provider calls.
+- This is a retrieved text preview, not an original PDF viewer or geometric source highlight.

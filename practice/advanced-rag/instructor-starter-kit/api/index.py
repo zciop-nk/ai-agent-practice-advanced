@@ -19,6 +19,8 @@ async def utf8_json(request: Request, call_next):
     response = await call_next(request)
     if response.headers.get("content-type") == "application/json":
         response.headers["content-type"] = "application/json; charset=utf-8"
+    if request.url.path == "/api/query":
+        response.headers["Cache-Control"] = "no-store"
     return response
 INVISIBLE = "​‌‍⁠﻿"
 class Query(BaseModel):
@@ -360,6 +362,15 @@ def query(body: Query, authorization: str = Header(default="")):
                            **({"material":r.get("material")} if "material" in r else {})}
                           for r in evidence],
                "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
+        if body.live and os.getenv("RAG_INCLUDE_SOURCE_TEXT") == "1":
+            from scripts.personal_postgres import backend
+            if backend() == "postgres":
+                # Authorized request-scoped retrieval only, not arbitrary file access.
+                for source, row in zip(out["sources"], evidence):
+                    content = row.get("content")
+                    if isinstance(content, str) and content:
+                        source["source_excerpt"] = content[:1600]
+                        source["source_excerpt_truncated"] = len(content) > 1600
         if body.live and os.getenv("RAG_PROFILE") == "1":
             out["usage"]["elapsed_ms"] = round(
                 (perf_counter() - started) * 1000, 2

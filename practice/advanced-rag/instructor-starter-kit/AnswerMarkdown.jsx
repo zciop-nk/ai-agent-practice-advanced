@@ -34,7 +34,9 @@ export default function AnswerMarkdown({
                   const target = document.getElementById(href.slice(1));
                   if (!target) return;
                   event.preventDefault();
-                  target.scrollIntoView({block:"center"});
+                  const preview=target.querySelector("details.source-preview");
+                  if(preview) preview.open=true;
+                  target.scrollIntoView({block:"nearest",behavior:"instant"});
                   target.focus({preventScroll:true});
                 }}
               >

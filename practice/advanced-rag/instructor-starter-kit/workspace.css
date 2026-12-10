@@ -372,3 +372,10 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .answer-markdown table { width: max-content; max-width: 100%; }
 .answer-markdown pre { max-width: 100%; }
 @media (forced-colors: active) { .source-list li:focus { outline: 2px solid Highlight; } }
+
+/* Evidence preview: scoped to the retrieved, authorized excerpt. */
+.source-list .source-preview { border:1px solid var(--line); border-radius:8px; background:var(--surface); overflow:hidden; }
+.source-list .source-preview summary { font-size:12px; font-weight:600; padding:8px 10px; color:var(--accent); cursor:pointer; }
+.source-list .source-preview-body { border-top:1px solid var(--line); color:var(--ink); }
+.source-list .source-preview-note { padding:0 10px 8px; }
+.query-progress .field-hint { font-variant-numeric:tabular-nums; margin-top:6px; }
