@@ -83,3 +83,12 @@ def test_empty_rubric_does_not_count_as_independent_label():
     neg["answer_rubric"]=empty
     out=compare(report(row(),neg),report(row(),neg),same_conditions=True)
     assert out["comparison_status"]=="HOLD"
+
+def test_total_800_target_is_per_request_and_quality_conditioned():
+    out=pair(row(),make(input_tokens=500,output_tokens=300))
+    assert out["total_token_target"]["status"]=="PASS"
+    out=pair(row(),make(input_tokens=500,output_tokens=301))
+    assert out["total_token_target"]["status"]=="FAIL"
+    out=pair(row(),make(input_tokens=10,output_tokens=10,verification_status=None))
+    assert out["total_token_target"]["status"]=="HOLD"
+    assert out["total_token_target"]["quality_and_budget_pass"]==1

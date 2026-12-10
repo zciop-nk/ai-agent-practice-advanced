@@ -126,9 +126,19 @@ def compare(base, candidate, *, same_conditions=False):
         return result
     positive = group_summary(groups["positive"])
     abstain = group_summary(groups["abstain"])
+    # 800 total chat tokens is a separate quality-conditioned target, not max_tokens.
+    # Count every request; failed or unmeasured requests cannot pass the target.
+    under_budget = sum(valid(b[k]) and tokens(b[k]) is not None and tokens(b[k]) <= 800
+                       for k in keys)
+    total_budget = {"limit_chat_tokens":800,"requests":len(keys),
+                    "quality_and_budget_pass":under_budget,
+                    "status":"HOLD" if reasons else ("PASS" if under_budget==len(keys) else "FAIL"),
+                    "embedding_tokens_excluded":True}
+
     # Historical single-run figures are not eligible for causal claims.
     return {"historical_reference": HISTORICAL, "comparison_status": "HOLD" if reasons else "COMPARABLE",
             "hold_reasons": sorted(reasons), "positive": positive, "abstain": abstain,
+            "total_token_target":total_budget,
             "historical_comparison_status": "NOT_COMPARABLE", "promotion_allowed": False,
             "scope": "independent rubric proxy; no semantic accuracy guarantee; chat+reported planner tokens; no embedding tokens"}
 
