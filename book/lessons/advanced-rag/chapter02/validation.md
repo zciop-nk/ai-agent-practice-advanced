@@ -44,3 +44,11 @@ STEP 03: 질문 변경 및 누락 변수 오류 기록. STEP 05: 실제 타입, 
 - [ ] 최종 제출 상태 기록
 
 합성 평가의 PASS를 범용 RAG 정확도나 실제 DB/모델 서비스 성공으로 해석하지 않는다. API 키, 토큰, DB 연결 문자열, 실제 원문, Trace 원문은 커밋하지 않는다.
+
+## 2026-12-10 main 병합 후 기준선 및 B5 후속
+
+- #15 병합 SHA `a6c9559`, Python 3.12.10, pip check 정상.
+- 사용자 로컬 로그: pytest 528 passed (36.23초), 개인 DB 권한/스키마 확인 PASS, 청크 3개. 프론트엔드 9/9 PASS, Vite 빌드 2.01초.
+- B4 웹 수신 및 기존 Preview 확인: 사용자 완료 보고, 세부 Run ID/Preview SHA·응답 캡처는 추가 확인 필요.
+- B5 후속: 일반 `/api/query`의 LCEL 선택 시 route → retrieve → specialist(LCEL chain.invoke) 순차 실행. 기존 legacy 및 별도 SSE/Agent 경로는 유지. 기존 응답 필드와 인증/요청 한도/타임아웃/재시도/출처 검증 로직 재사용.
+- 합성 B5 안전성 테스트 추가: 정상, 후보 외 인용 거부, 빈 근거, 계정/스키마 불일치, 인증/한도, 모델 실패, MOCK 두 분기. 실행 결과 및 LIVE는 아직 미확인.
