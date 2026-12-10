@@ -31,3 +31,6 @@ No guarantee of accuracy, real-world safety, or speed improvement until measured
 - Opt-in authorized personal LIVE excerpt (bounded to 1600 characters, no arbitrary file read); API query responses are no-store. Citation click expands matching source text.
 - Browser fixture tests now cover Markdown formatting, citation focus and source preview, PARTIAL/ABSTAIN, and truncated responses at existing light/dark viewport sizes. No provider calls.
 - This is a retrieved text preview, not an original PDF viewer or geometric source highlight.
+
+## Packaging compatibility
+Node citation tests are at the Starter Kit root rather than tests/, because the existing .vercelignore excludes tests/. The build-time test therefore remains available to both CI and Vercel. The tracked .env.example exception is preserved.

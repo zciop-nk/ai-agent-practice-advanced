@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import {prepareCitations, citationPlugin} from "../answer-citations.mjs";
+import {prepareCitations, citationPlugin} from "./answer-citations.mjs";
 const id = "a".repeat(64)+":1:0";
 const sources = [{id},{id:"b".repeat(64)+":2:0"}];
 test("exact citations and unknown or abbreviated IDs",()=>{
