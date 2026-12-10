@@ -41,6 +41,7 @@ class State(TypedDict, total=False):
     usage: dict
     cited_source_ids: list[str]
     answer_status: str
+    verification_status: str
 
 # LIVE execution controls (B03-25). Read at call time so a separate evaluation process can set them.
 #   CHAT_MAX_TOKENS   output-token cap per LLM call (default 800, allowed 1..4000)
@@ -222,11 +223,31 @@ def retrieve(s: State):
     return {"evidence": rows, "usage": {"embedding_calls": 1, "llm_calls": 0, "http_requests": dict(sent)}}
 
 def retrieve_personal(s: State):
+    first=_retrieve_personal_once(s)
+    if os.getenv("RAG_PERSONAL_MULTIHOP")!="1":
+        return first
+    from scripts.multihop import bridge,aggregate
+    from scripts.retrieval_policy import context_budget
+    link=bridge(s["question"],first["evidence"])
+    if not link:
+        return first
+    second=_retrieve_personal_once({**s,"question":link["query"]},followup=True)
+    result=aggregate(first,second,link)
+    if os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1":
+        result["evidence"]=context_budget(result["evidence"])
+        details=result["usage"]["retrieval"]
+        details["selected"]=len(result["evidence"])
+        if "context_chars" in details:
+            details["context_chars"]=sum(len(r["content"]) for r in result["evidence"])
+    return result
+
+def _retrieve_personal_once(s: State, *, followup=False):
     from scripts import personal_postgres as pg
     from scripts.evidence import CANDIDATES
     from scripts.personal_ranking import select_personal, MODES, FULL_MODES
     from scripts.personal_lexical import personal_terms
-    from rag_quality_v4.planning import plan
+    from scripts.retrieval_policy import evidence_budget, context_budget
+    from scripts.query_rewrite import build_queries
     from langchain_openai import OpenAIEmbeddings
     from contextlib import nullcontext
     from time import perf_counter
@@ -236,6 +257,18 @@ def retrieve_personal(s: State):
     ranking = os.getenv("RAG_PERSONAL_RANKING", "vector").strip().lower()
     if ranking not in MODES:
         raise ValueError("Invalid RAG_PERSONAL_RANKING")
+    reranker_mode=os.getenv("RAG_PERSONAL_RERANKER","off").strip().lower()
+    if reranker_mode not in ("off","local_cross_encoder"):
+        raise ValueError("Invalid RAG_PERSONAL_RERANKER")
+    reranker=None
+    if reranker_mode=="local_cross_encoder":
+        from scripts.local_pair_model import load_cross_encoder
+        reranker=load_cross_encoder(os.environ["RAG_LOCAL_CROSS_ENCODER_DIR"])
+    adaptive=os.getenv("RAG_PERSONAL_ADAPTIVE_K")=="1"
+    exact_filter=followup or os.getenv("RAG_PERSONAL_EXACT_FILTER")=="1"
+    bounded_context=os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1"
+    rewrite_enabled=not followup and os.getenv("RAG_PERSONAL_QUERY_REWRITE")=="1"
+    strict_filter=os.getenv("RAG_PERSONAL_STRICT_RELEVANCE")=="1"
     timings = {}
     sent = {}
     cache_enabled = os.getenv("RAG_PERSONAL_EMBED_CACHE") == "1"
@@ -251,8 +284,8 @@ def retrieve_personal(s: State):
             pg.preflight()
         timings["db_preflight"] = round((perf_counter()-started)*1000,2)
         started = perf_counter()
-        parts = plan(s["question"], max_parts=2)
-        queries = [s["question"]] + ([p.query for p in parts] if len(parts)>1 else [])
+        queries,composite=build_queries(s["question"],rewrite_enabled)
+        variants=not composite and len(queries)>1
         term_lists=[personal_terms(q) for q in queries] if ranking in FULL_MODES else []
         def fetch_vectors(texts):
             with counted_client(sent, "embedding", LIVE_TIMEOUT_EMBED_S) as client:
@@ -280,14 +313,21 @@ def retrieve_personal(s: State):
         started = perf_counter()
     timings["db_connection_release"] = round((perf_counter()-started)*1000,2)
     started = perf_counter()
-    evidence = select_personal(rows, queries, ranking)
+    final_k=evidence_budget(queries if composite else queries[:1],adaptive)
+    evidence = select_personal(rows, queries, ranking, k=final_k,
+                               reranker=reranker,exact_filter=exact_filter,strict_filter=strict_filter,variants=variants)
+    if bounded_context:
+        evidence=context_budget(evidence)
     timings["evidence_selection"] = round((perf_counter()-started)*1000,2)
     return {"evidence": evidence, "usage": {"embedding_calls": embedding_calls, "llm_calls": 0,
         **({"timings_ms": timings} if profile else {}),
         "http_requests": dict(sent), "retrieval": {"backend":"postgres","rpc":"poc_match_chunks",
-        "query_parts":len(queries)-1,"candidates":len(rows),"db_search_queries":len(vectors),
+        "query_parts":len(queries)-1 if composite else 0,"candidates":len(rows),"db_search_queries":len(vectors),
         **({"connection_reused":reuse,"ranking":ranking,"selected":len(evidence),
             "keyword_search_queries":lexical_queries,
+            "adaptive_k":adaptive,"final_k":final_k,"reranker":reranker_mode,
+            "exact_filter":exact_filter,"query_variants":len(queries)-1 if variants else 0,
+            "strict_relevance":strict_filter,"context_chars":sum(len(e["content"]) for e in evidence),
             "fast_preflight":os.getenv("RAG_PERSONAL_FAST_PREFLIGHT")=="1",
             "embedding_cache_enabled":cache_enabled,"embedding_cache_hits":cache_hits} if profile else {})}}}
 
@@ -380,45 +420,54 @@ graph = g.compile()
 def health():
     return {"status":"ok","mode":"instructor-poc"}
 
-@app.post("/api/query")
-def query(body: Query, authorization: str = Header(default="")):
+def _authorize_query(body,authorization):
     if body.live:
         token = os.getenv("POC_TOKEN", "")
         if os.getenv("LIVE_ENABLED") != "1" or not token or not secrets.compare_digest(authorization, "Bearer " + token):
             raise HTTPException(403, "Live disabled or unauthorized")
         if not take_live_slot():  # checked after authorization, before any provider call
             raise HTTPException(429, "LIVE request limit for this process reached (LIVE_MAX_REQUESTS)")
+
+
+def _query_result(body,result,started):
+    from time import perf_counter
+    evidence = result.get("evidence", [])
+    out = {"mode":"LIVE" if body.live else "MOCK","route":result["route"],"answer":result["answer"],
+           "sources":[{"id":r["id"],"source":r["source"],"page":r["page"],"similarity":r.get("similarity"),
+                       **({"document_id":r.get("document_id"),"version":r.get("version")} if "document_id" in r else {}),
+                       **({"material":r.get("material")} if "material" in r else {})}
+                      for r in evidence],
+           "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
+    if body.live and os.getenv("RAG_INCLUDE_SOURCE_TEXT") == "1":
+        from scripts.personal_postgres import backend
+        if backend() == "postgres":
+            # Authorized request-scoped retrieval only, not arbitrary file access.
+            for source, row in zip(out["sources"], evidence):
+                content = row.get("content")
+                if isinstance(content, str) and content:
+                    source["source_excerpt"] = content[:1600]
+                    source["source_excerpt_truncated"] = len(content) > 1600
+    if body.live and os.getenv("RAG_PROFILE") == "1":
+        out["usage"]["elapsed_ms"] = round(
+            (perf_counter() - started) * 1000, 2
+        )
+    for field in ("cited_source_ids", "answer_status", "verification_status"):
+        if field in result:
+            out[field] = result[field]
+    if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on
+        from scripts.evidence import materials
+        out["materials"] = materials(evidence)
+    return out
+
+
+@app.post("/api/query")
+def query(body: Query, authorization: str = Header(default="")):
+    _authorize_query(body,authorization)
     try:
         from time import perf_counter
-        started = perf_counter()
-        result = graph.invoke({"question":body.question,"live":body.live}, config={"recursion_limit":8})
-        evidence = result.get("evidence", [])
-        out = {"mode":"LIVE" if body.live else "MOCK","route":result["route"],"answer":result["answer"],
-               "sources":[{"id":r["id"],"source":r["source"],"page":r["page"],"similarity":r.get("similarity"),
-                           **({"document_id":r.get("document_id"),"version":r.get("version")} if "document_id" in r else {}),
-                           **({"material":r.get("material")} if "material" in r else {})}
-                          for r in evidence],
-               "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
-        if body.live and os.getenv("RAG_INCLUDE_SOURCE_TEXT") == "1":
-            from scripts.personal_postgres import backend
-            if backend() == "postgres":
-                # Authorized request-scoped retrieval only, not arbitrary file access.
-                for source, row in zip(out["sources"], evidence):
-                    content = row.get("content")
-                    if isinstance(content, str) and content:
-                        source["source_excerpt"] = content[:1600]
-                        source["source_excerpt_truncated"] = len(content) > 1600
-        if body.live and os.getenv("RAG_PROFILE") == "1":
-            out["usage"]["elapsed_ms"] = round(
-                (perf_counter() - started) * 1000, 2
-            )
-        for field in ("cited_source_ids", "answer_status"):
-            if field in result:
-                out[field] = result[field]
-        if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on
-            from scripts.evidence import materials
-            out["materials"] = materials(evidence)
-        return out
+        started=perf_counter()
+        result=graph.invoke({"question":body.question,"live":body.live}, config={"recursion_limit":8})
+        return _query_result(body,result,started)
     except Exception as exc:
         trace_id = uuid.uuid4().hex
         # Record only the error type and code location: exception messages from providers can
@@ -431,6 +480,18 @@ def query(body: Query, authorization: str = Header(default="")):
                   trace_id, "LIVE" if body.live else "MOCK", type(exc).__name__, where)
         raise HTTPException(503, f"PoC execution failed; inspect protected server logs (trace_id={trace_id})",
                             headers={"X-Trace-Id": trace_id})
+
+
+@app.post("/api/query/stream")
+def query_stream(body: Query, authorization: str = Header(default="")):
+    """Progress SSE, final validated answer only. No unverified model token streaming."""
+    from fastapi.responses import StreamingResponse
+    from scripts.query_stream import stream_events
+    if body.live and os.getenv("RAG_LIVE_PROGRESS_STREAM")!="1":
+        raise HTTPException(403,"Live progress streaming disabled")
+    _authorize_query(body,authorization)
+    return StreamingResponse(stream_events(body,graph,_query_result),
+        media_type="text/event-stream",headers={"Cache-Control":"no-store","X-Accel-Buffering":"no"})
 
 # Gate C / C-1: online small-PDF registration (MOCK ONLY, off unless ONLINE_INGEST_MODE=mock). Imported defensively:
 # if the ingest modules cannot load in a deployment, /api/query keeps working and registration answers 503.

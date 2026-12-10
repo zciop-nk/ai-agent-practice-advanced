@@ -334,7 +334,8 @@ def verification_agent(ctx: RunCtx, s: State):
     if cited:
         rows = ctx.tools.call("verification", "get_evidence", {"chunk_ids": cited}, ctx.harness)
         existing = {r["id"] for r in rows}
-    res = verify(a, s["evidence"], existing_ids=existing)
+    res = verify(a, s["evidence"], existing_ids=existing,
+                 strict_markup=ctx.model is not None and os.getenv("AGENT_STRICT_CITATION_MARKUP")=="1")
     res["tool_confirmed"] = sorted(existing) if existing is not None else []
     if res["passed"]:
         return {"verification": res, "feedback": []}

@@ -5,6 +5,7 @@ from collections import defaultdict
 from agentic.retrieval import fuse_and_rerank, is_relevant
 from scripts.personal_lexical import personal_terms, personal_bm25, count_term, exact_terms
 import math
+from scripts.retrieval_policy import exact_match_required, rerank_candidates, strict_relevance
 from scripts.evidence import select_evidence, strip_notice
 
 FULL_MODES = ("full_hybrid", "full_hybrid_filtered")
@@ -41,19 +42,26 @@ def rank_full(rows, query, filtered=False):
     return ranked
 
 
-def select_personal(rows, queries, mode="vector"):
+def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_filter=False, strict_filter=False, variants=False, relevance_options=None):
     if mode not in MODES:
         raise ValueError("Invalid RAG_PERSONAL_RANKING")
-    if mode == "vector":
-        return select_evidence(rows, n_queries=len(queries))
+    if not 1<=k<=8:
+        raise ValueError("invalid evidence budget")
+    if mode == "vector" and reranker is None and not exact_filter and not strict_filter and not variants:
+        return select_evidence(rows, n_queries=len(queries), k=k)
     groups = defaultdict(list)
     for row in rows:
         groups[row["query_index"]].append(row)
     ranked_rows = []
     for i, query in enumerate(queries):
         ordered = sorted(groups[i], key=lambda r:(r["rank"], str(r["id"])))
-        if mode in FULL_MODES:
-            ranked=rank_full(ordered,query,filtered=mode.endswith("_filtered"))
+        if mode in FULL_MODES or mode == "vector":
+            ranked=rank_full(ordered,query,filtered=mode.endswith("_filtered")) if mode in FULL_MODES else ordered
+            if exact_filter:
+                ranked=exact_match_required(ranked,query)
+            if strict_filter:
+                ranked=strict_relevance(ranked,query,**(relevance_options or {}))
+            ranked=rerank_candidates(ranked,query,reranker)
             ranked_rows.extend({**d,"query_index":i,"rank":j} for j,d in enumerate(ranked,1))
             continue
         by_id = {}
@@ -63,8 +71,14 @@ def select_personal(rows, queries, mode="vector"):
         if not terms:
             # No lexical terms: retain the dense ranking, but never bypass the
             # explicit relevance filter. Coverage is unavailable in this branch.
-            ranked_rows.extend(r for r in ordered if mode != "candidate_hybrid_filtered"
-                               or is_relevant({"similarity":r.get("similarity")}))
+            ranked=[r for r in ordered if mode != "candidate_hybrid_filtered"
+                    or is_relevant({"similarity":r.get("similarity")})]
+            if exact_filter:
+                ranked=exact_match_required(ranked,query)
+            if strict_filter:
+                ranked=strict_relevance(ranked,query,**(relevance_options or {}))
+            ranked=rerank_candidates(ranked,query,reranker)
+            ranked_rows.extend({**d,"query_index":i,"rank":j} for j,d in enumerate(ranked,1))
             continue
         vector_rows = [{**row, "channel":"vector"} for row in by_id.values()]
         docs = [{**row,"content":strip_notice(row["content"],row.get("notice"))}
@@ -74,6 +88,27 @@ def select_personal(rows, queries, mode="vector"):
         ranked = personal_fuse(vector_rows+lexical,terms)
         if mode == "candidate_hybrid_filtered":
             ranked = [d for d in ranked if is_relevant(d)]
-        ranked_rows.extend({**by_id[d["id"]],"rank":j,"query_index":i}
-                           for j,d in enumerate(ranked,1))
-    return select_evidence(ranked_rows,n_queries=len(queries))
+        ranked=[by_id[d["id"]] for d in ranked]
+        if exact_filter:
+            ranked=exact_match_required(ranked,query)
+        if strict_filter:
+            ranked=strict_relevance(ranked,query,**(relevance_options or {}))
+        ranked=rerank_candidates(ranked,query,reranker)
+        ranked_rows.extend({**d,"rank":j,"query_index":i} for j,d in enumerate(ranked,1))
+    if variants:
+        # Alternative searches are not independent question parts. Fuse by best
+        # rank then number of matching variants; retain source identity.
+        fused={}
+        for row in ranked_rows:
+            key=row["id"]
+            previous=fused.get(key)
+            if previous is None:
+                fused[key]=[row,1]
+            else:
+                previous[1]+=1
+                if row["rank"]<previous[0]["rank"]:
+                    previous[0]=row
+        ordered=sorted(fused.values(),key=lambda p:(-p[1],p[0]["rank"],str(p[0]["id"])))
+        ranked_rows=[{**row,"query_index":0,"rank":i} for i,(row,_) in enumerate(ordered,1)]
+        return select_evidence(ranked_rows,n_queries=1,k=k)
+    return select_evidence(ranked_rows,n_queries=len(queries),k=k)

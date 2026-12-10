@@ -379,3 +379,48 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .source-list .source-preview-body { border-top:1px solid var(--line); color:var(--ink); }
 .source-list .source-preview-note { padding:0 10px 8px; }
 .query-progress .field-hint { font-variant-numeric:tabular-nums; margin-top:6px; }
+
+/* v6 shared comparison cards, bounded long labels and narrow screen layout */
+.retrieval-evaluation{border-top:1px solid var(--line);padding-top:20px;margin-top:20px;display:grid;gap:12px;min-width:0}
+.retrieval-evaluation h4,.retrieval-policy-card h5{margin:0;font-weight:650;overflow-wrap:anywhere}
+.retrieval-policy-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,180px),1fr));gap:10px;min-width:0}
+.retrieval-policy-card{border:1px solid var(--line);border-radius:10px;padding:14px;background:var(--surface);min-width:0}
+.retrieval-policy-card dl{margin:10px 0;display:grid;gap:8px}
+.retrieval-policy-card dl>div{display:flex;align-items:baseline;justify-content:space-between;gap:8px}
+.retrieval-policy-card dt{font-size:12px;color:var(--muted);overflow-wrap:anywhere}
+.retrieval-policy-card dd{margin:0;font-variant-numeric:tabular-nums;font-weight:600;font-size:13px}
+.retrieval-evaluation .actions{flex-wrap:wrap}
+.retrieval-evaluation [role=alert]{overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.retrieval-evaluation *{transition:none}}
+
+.material-notice{background:var(--warn-bg);color:var(--warn);border:1px solid var(--warning-line);padding:12px;border-radius:var(--radius);font-weight:600}
+.source-pdf-access{display:grid;gap:10px;min-width:0;border:1px solid var(--line);padding:14px;border-radius:var(--radius)}
+.pdf-local-label{display:grid;gap:6px;font-weight:600}
+.pdf-local-label input{max-width:100%;min-width:0;font-weight:400}
+.pdf-local-label input::file-selector-button{background:var(--soft);color:var(--ink);border:1px solid var(--line);border-radius:6px;padding:6px 9px;margin-right:8px;font:inherit}
+.source-page-links{display:flex;flex-wrap:wrap;gap:8px;margin-block:8px}
+.source-page-links a{padding:6px 10px;border:1px solid var(--line);border-radius:6px;color:var(--accent);font-weight:600}
+
+/* Shared compact section and consistent interaction states. */
+.document-versions,.retrieval-diagnosis{display:grid;gap:10px;min-width:0;border-top:1px solid var(--line);padding-top:14px;margin-top:8px}
+.document-versions h4,.retrieval-diagnosis h5{font-size:14px;font-weight:650}
+.version-list,.diagnosis-list{list-style:none;padding:0;margin:0;display:grid;gap:8px;min-width:0}
+.version-list li{display:flex;justify-content:space-between;align-items:baseline;gap:10px;border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px}
+.version-state{font-size:12px;color:var(--muted);text-align:right}
+.version-state[data-active=true]{color:var(--good);font-weight:650}
+.diagnosis-list li{border:1px solid var(--line);border-radius:var(--radius);padding:10px 12px;min-width:0}
+.diagnosis-list li strong{font-size:13px}
+.diagnosis-filter{display:flex;flex-wrap:wrap;gap:6px}
+.diagnosis-filter button{white-space:normal;max-width:100%}
+.document-versions .actions,.source-pdf-access .actions,.task-form .actions{flex-wrap:wrap}
+@media(max-width:480px){.version-list li{flex-wrap:wrap}.diagnosis-filter button{flex:1 1 auto}}
+
+/* 공통 입력 및 진행 상태 */
+.progress-option{display:grid;gap:6px;min-width:0}
+.progress-option button{justify-self:start;max-width:100%;white-space:normal}
+.progress-option button[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+.lab-panel :is(.task-form,.result-pane) :is(button,input,textarea,select){max-width:100%}
+.lab-panel :is(.task-form,.result-pane) button:disabled{cursor:not-allowed}
+.lab-panel :is(.task-form,.result-pane) :is(button,a,input,textarea,summary):focus-visible{outline-offset:3px}
+.lab-panel :is(.field-hint,.plain-explanation,.error-explanation,[role=alert]){overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.lab-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}

@@ -46,7 +46,7 @@ def metrics(ranked, gold, k=4):
             "mrr":next((1/(i+1) for i,x in enumerate(hits) if x),0.0),
             "ndcg":dcg/idcg}
 
-def evaluate(rows=None, cases=None):
+def evaluate(rows=None, cases=None, *, experimental=False, relevance_options=None):
     rows=fixture_rows() if rows is None else rows
     cases=CASES if cases is None else cases
     if not rows or not cases:
@@ -56,12 +56,13 @@ def evaluate(rows=None, cases=None):
     out={"scope":"offline local-hash development comparison; not LIVE accuracy",
          "external_calls":0,"k":4,"case_count":len(cases),"policies":{},
          "metric_definition":"top-k chunks, deduplicate source/page, precision denominator k; negative retrieval return is not answer abstention"}
-    for mode in MODES:
+    policies=[(mode,False) for mode in MODES]+([("full_hybrid",True)] if experimental else [])
+    for mode,extra in policies:
         results=[]
         for cid,q,gold in cases:
             start=perf_counter()
-            parts=plan(q,max_parts=2)
-            queries=[q]+([p.query for p in parts] if len(parts)>1 else [])
+            from scripts.query_rewrite import build_queries
+            queries,composite=build_queries(q,extra)
             candidates=[]
             for i,query in enumerate(queries):
                 candidates.extend({**row,"query_index":i} for row in backend.search(
@@ -72,13 +73,13 @@ def evaluate(rows=None, cases=None):
                                        "keyword_score":score,"similarity":None}
                                       for j,(score,row) in enumerate(
                                           personal_bm25(personal_terms(query),backend.docs)[:CANDIDATES],1))
-            ranked=select_personal(candidates,queries,mode)
+            ranked=select_personal(candidates,queries,mode,strict_filter=extra,variants=extra and not composite and len(queries)>1,relevance_options=relevance_options)
             pages=[(x["source"],x["page"]) for x in ranked]
             results.append({"case":cid,"metrics":metrics(pages,gold),
                             "selected":len(ranked),"elapsed_ms":round((perf_counter()-start)*1000,3)})
         supported=[x["metrics"] for x in results if x["metrics"]["hit"] is not None]
         negative=[x["metrics"] for x in results if x["metrics"]["hit"] is None]
-        out["policies"][mode]={"metrics":{key:mean(x[key] for x in supported) if supported else None
+        out["policies"]["full_hybrid_strict_rewrite" if extra else mode]={"metrics":{key:mean(x[key] for x in supported) if supported else None
                                        for key in ("hit","recall","precision","mrr","ndcg")},
                                 "negative_return_rate":mean(x["returned_any"] for x in negative) if negative else None,
                                 "cases":results}
@@ -112,8 +113,9 @@ def promotion_gate(report):
 def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("--report",type=Path)
+    p.add_argument("--experimental",action="store_true")
     a=p.parse_args()
-    result=evaluate()
+    result=evaluate(experimental=a.experimental)
     report=json.dumps(result,ensure_ascii=False,indent=2)
     if a.report:
         if a.report.suffix.lower()!=".json":
