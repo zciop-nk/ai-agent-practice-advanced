@@ -256,6 +256,8 @@ def enrich_personal_context(result):
     return result
 
 def _retrieve_personal_with_hops(s: State):
+    from scripts.total_chat_budget import validate as validate_chat_budget
+    validate_chat_budget()
     first=_retrieve_personal_once(s)
     exact_enabled=os.getenv("RAG_PERSONAL_MULTIHOP")=="1"
     semantic_enabled=os.getenv("RAG_PERSONAL_SEMANTIC_HOP")=="1"
@@ -437,12 +439,15 @@ def answer_execution(s):
     if os.getenv("RAG_ANSWER_CHAIN","legacy").strip().lower()!="lcel":
         return s,cap,{},{}
     prepared,cap,stats=prepare(s,cap)
+    from scripts.total_chat_budget import allocate
+    prepared,cap,stats=allocate(prepared,cap,stats)
     kwargs=reasoning_kwargs(prepared.get("answer_policy"))
     if kwargs:stats["reasoning_effort"]=kwargs["reasoning_effort"]
     return prepared,cap,stats,kwargs
 
 def budget_abstention(s,stats):
-    return {"answer":"검증된 근거가 없어 답변을 보류합니다.","answer_status":"ABSTAIN",
+    exceeded=(stats.get("chat_budget") or {}).get("status")=="ESTIMATE_EXCEEDS"
+    return {"answer":"토큰 예산을 초과할 것으로 예상되어 모델 호출을 중단했습니다." if exceeded else "검증된 근거가 없어 답변을 보류합니다.","answer_status":"ABSTAIN",
             "cited_source_ids":[],"verification_status":"NOT_APPLICABLE",
             "usage":{**(s.get("usage") or {}),"answer_policy":stats}}
 
@@ -542,6 +547,12 @@ def _finish_specialist(prior,sent,extra,msg,started,*,max_output_tokens=None):
              "finish_reason": finish if isinstance(finish, str) else None,
              "incomplete_reason": reason if isinstance(reason, str) else None,
              "truncated": finish == "length" or incomplete, "empty_answer": not answer.strip()}
+    if (execution_policy or {}).get("chat_budget"):
+        from scripts.total_chat_budget import LIMIT
+        values=[usage.get("input_tokens"),usage.get("output_tokens")]
+        measured=sum(values) if all(type(v) is int and v>=0 for v in values) else None
+        usage["answer_policy"]={**execution_policy,"chat_budget":{**execution_policy["chat_budget"],
+            "actual_chat_tokens":measured,"status":"USAGE_UNKNOWN" if measured is None else "ACTUAL_FITS" if measured<=LIMIT else "ACTUAL_EXCEEDS"}}
     # Do not release truncated or empty model output as a successful LIVE answer.
     # The existing query error handler returns the established 503/trace-id contract.
     if usage["truncated"] or usage["empty_answer"]:

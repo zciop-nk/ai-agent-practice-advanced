@@ -52,6 +52,8 @@ async def plan(s,first):
 async def async_retrieve(s):
     if not s["live"]:return {"evidence":[]}
     validate_configuration()
+    from scripts.total_chat_budget import validate as validate_chat_budget
+    validate_chat_budget()
     from scripts.multihop import bridge_status,aggregate,withhold_incomplete_link,target_candidates
     from scripts.semantic_hop import requested
     from api.index import enrich_personal_context

@@ -35,6 +35,7 @@ def tokens(row):
 
 def valid(row):
     if (row.get("mode") != "LIVE" or row.get("http") != 200 or row.get("error")
+        or row.get("budget_status") in ("ESTIMATE_EXCEEDS","USAGE_UNKNOWN","ACTUAL_EXCEEDS")
         or row.get("rubric_labeled") is not True or row.get("expected_match") is not True
         or row.get("expected_status") != row.get("answer_status")
         or row.get("answer_present") is not True or row.get("truncated") is not False

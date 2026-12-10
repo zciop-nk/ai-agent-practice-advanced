@@ -64,6 +64,7 @@ def summarize(body,case,live):
     return {**({"answer_rubric":rubric} if rubric is not None else {}),"mode":body.get("mode") if body.get("mode") in ("LIVE","MOCK","OFFLINE") else None,
             "answer_status":status if status in ("ANSWER","PARTIAL","ABSTAIN") else None,
             "expected_status":expected,"expected_match":status==expected if expected else None,
+            "budget_status":((usage.get("answer_policy") or {}).get("chat_budget") or {}).get("status"),
             "verification_status":body.get("verification_status") if body.get("verification_status") in ("PASSED","REJECTED","NOT_APPLICABLE") else None,
             "answer_present":isinstance(body.get("answer"),str) and bool(body["answer"].strip()),
             "source_count":len(sources),"citation_count":len(cited) if isinstance(cited,list) else None,
