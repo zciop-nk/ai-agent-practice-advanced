@@ -41,6 +41,7 @@ class State(TypedDict, total=False):
     usage: dict
     cited_source_ids: list[str]
     answer_status: str
+    verification_status: str
 
 # LIVE execution controls (B03-25). Read at call time so a separate evaluation process can set them.
 #   CHAT_MAX_TOKENS   output-token cap per LLM call (default 800, allowed 1..4000)
@@ -226,6 +227,7 @@ def retrieve_personal(s: State):
     from scripts.evidence import CANDIDATES
     from scripts.personal_ranking import select_personal, MODES, FULL_MODES
     from scripts.personal_lexical import personal_terms
+    from scripts.retrieval_policy import evidence_budget, context_budget
     from rag_quality_v4.planning import plan
     from langchain_openai import OpenAIEmbeddings
     from contextlib import nullcontext
@@ -236,6 +238,16 @@ def retrieve_personal(s: State):
     ranking = os.getenv("RAG_PERSONAL_RANKING", "vector").strip().lower()
     if ranking not in MODES:
         raise ValueError("Invalid RAG_PERSONAL_RANKING")
+    reranker_mode=os.getenv("RAG_PERSONAL_RERANKER","off").strip().lower()
+    if reranker_mode not in ("off","local_cross_encoder"):
+        raise ValueError("Invalid RAG_PERSONAL_RERANKER")
+    reranker=None
+    if reranker_mode=="local_cross_encoder":
+        from scripts.local_pair_model import load_cross_encoder
+        reranker=load_cross_encoder(os.environ["RAG_LOCAL_CROSS_ENCODER_DIR"])
+    adaptive=os.getenv("RAG_PERSONAL_ADAPTIVE_K")=="1"
+    exact_filter=os.getenv("RAG_PERSONAL_EXACT_FILTER")=="1"
+    bounded_context=os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1"
     timings = {}
     sent = {}
     cache_enabled = os.getenv("RAG_PERSONAL_EMBED_CACHE") == "1"
@@ -280,7 +292,11 @@ def retrieve_personal(s: State):
         started = perf_counter()
     timings["db_connection_release"] = round((perf_counter()-started)*1000,2)
     started = perf_counter()
-    evidence = select_personal(rows, queries, ranking)
+    final_k=evidence_budget(queries,adaptive)
+    evidence = select_personal(rows, queries, ranking, k=final_k,
+                               reranker=reranker,exact_filter=exact_filter)
+    if bounded_context:
+        evidence=context_budget(evidence)
     timings["evidence_selection"] = round((perf_counter()-started)*1000,2)
     return {"evidence": evidence, "usage": {"embedding_calls": embedding_calls, "llm_calls": 0,
         **({"timings_ms": timings} if profile else {}),
@@ -288,6 +304,8 @@ def retrieve_personal(s: State):
         "query_parts":len(queries)-1,"candidates":len(rows),"db_search_queries":len(vectors),
         **({"connection_reused":reuse,"ranking":ranking,"selected":len(evidence),
             "keyword_search_queries":lexical_queries,
+            "adaptive_k":adaptive,"final_k":final_k,"reranker":reranker_mode,
+            "exact_filter":exact_filter,"context_chars":sum(len(e["content"]) for e in evidence),
             "fast_preflight":os.getenv("RAG_PERSONAL_FAST_PREFLIGHT")=="1",
             "embedding_cache_enabled":cache_enabled,"embedding_cache_hits":cache_hits} if profile else {})}}}
 
@@ -412,7 +430,7 @@ def query(body: Query, authorization: str = Header(default="")):
             out["usage"]["elapsed_ms"] = round(
                 (perf_counter() - started) * 1000, 2
             )
-        for field in ("cited_source_ids", "answer_status"):
+        for field in ("cited_source_ids", "answer_status", "verification_status"):
             if field in result:
                 out[field] = result[field]
         if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on

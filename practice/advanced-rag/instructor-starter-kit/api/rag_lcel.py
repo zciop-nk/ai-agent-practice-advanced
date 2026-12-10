@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from scripts.answer_guard import visible_citations, check_quantities, validate_coverage
 from typing import Literal
+import os
 from pydantic import BaseModel, ConfigDict, model_validator
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.runnables import RunnableLambda
@@ -69,10 +70,29 @@ def invoke(model, state, build_messages):
     if not state.get("evidence"):
         return {"answer": ABSTAIN, "cited_source_ids": [], "answer_status": "ABSTAIN",
                 "raw": None}
-    result = answer_chain(model, build_messages).invoke(state)
-    answer = validate_sources(result["parsed"], {str(e["id"]) for e in state["evidence"]})
-    if answer.decision != "ABSTAIN":
-        check_quantities(answer.answer, state["evidence"])
+    mode=os.getenv("RAG_GROUNDING_MODE","rules").strip().lower()
+    failure=os.getenv("RAG_GROUNDING_FAILURE","error").strip().lower()
+    if mode not in ("rules","extractive") or failure not in ("error","abstain"):
+        raise ValueError("invalid grounding policy")
+    def messages(s):
+        built=build_messages(s)
+        if mode=="extractive":
+            return [(built[0][0],built[0][1]+" 원문 문구를 그대로 발췌하고 문장마다 인용한다. 바꾸어 쓰지 않는다."),*built[1:]]
+        return built
+    result = answer_chain(model, messages).invoke(state)
+    try:
+        answer = validate_sources(result["parsed"], {str(e["id"]) for e in state["evidence"]})
+        if answer.decision != "ABSTAIN":
+            check_quantities(answer.answer, state["evidence"])
+            if mode=="extractive":
+                from scripts.grounding_policy import check_extractive
+                check_extractive(answer.answer,state["evidence"])
+    except ValueError:
+        if failure=="abstain":
+            # Keep raw usage but never release rejected answer text or citations.
+            return {"answer":ABSTAIN,"cited_source_ids":[],"answer_status":"ABSTAIN",
+                    "verification_status":"REJECTED","raw":result["raw"]}
+        raise
     return {"answer": ABSTAIN if answer.decision == "ABSTAIN" else answer.answer,
             "cited_source_ids": answer.citations, "answer_status": answer.decision,
             "raw": result["raw"]}
