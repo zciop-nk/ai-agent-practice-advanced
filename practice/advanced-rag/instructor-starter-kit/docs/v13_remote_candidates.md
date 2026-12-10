@@ -6,3 +6,5 @@
 - Private DB/API/production deployment not touched.
 
 Additional remote changes: disposable pgvector 1536-d search with 128 fixture rows, same-result cold/reused and hybrid timings. Review-only candidate threshold split and synthetic UI. Explicit original-text lookup bypasses chat only for a unique, complete, verified single-sentence exact-identifier chunk; opt-in, extractive mode only, PARTIAL with visible raw-quote scope. No generic zero-LLM factual answer claim.
+
+Browser regression 8fe9843 exposed a missing visible focus indicator on custom file input. Keep the test; use the actual file input focus state to display the adjacent label outline. Latest CI required.

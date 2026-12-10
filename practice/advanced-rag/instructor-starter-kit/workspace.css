@@ -494,7 +494,7 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .performance-picker{display:flex;align-items:center;gap:var(--space-2);min-width:0;flex-wrap:wrap;position:relative}
 .performance-picker-trigger{display:inline-flex;align-items:center;justify-content:center;min-height:var(--control-height);padding:8px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);cursor:pointer;flex:none}
 .performance-picker-trigger:hover{background:var(--soft);border-color:var(--muted)}
-.performance-picker input:focus-visible+.performance-picker-trigger{outline:2px solid var(--focus);outline-offset:3px}
+.performance-picker input:focus+.performance-picker-trigger{outline:2px solid var(--focus);outline-offset:3px}
 .performance-picker .field-hint{min-width:0;overflow-wrap:anywhere}
 
 .review-candidate{margin-top:var(--space-2)!important}.review-candidate blockquote{margin:0;padding:var(--space-3);border-left:2px solid var(--line);background:var(--soft);overflow-wrap:anywhere}
