@@ -81,7 +81,7 @@ function Evidence({sources,usage,anchorPrefix,label="참고 근거",citedIds}) {
 function ResponseError({result}) {
  if(result.ok)return null;
  const detail=result.body?.detail;
- const message=detail==='처리 시간 한도를 초과했어요.'?detail:result.kind==='protocol'?'서버 응답 형식 또는 검증 상태가 올바르지 않아요. 결과를 표시하지 않았어요.':result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰과 기능 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
+ const message=detail==='서버 처리 시간이 한도를 넘었어요. 자동 재요청하지 않았어요.'?detail:result.kind==='protocol'?'서버 응답 형식 또는 검증 상태가 올바르지 않아요. 결과를 표시하지 않았어요.':result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰과 기능 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
  return <p className="error-explanation">{message}</p>;
 }
 
