@@ -99,3 +99,20 @@ def test_connection_cap_fails_without_opening(monkeypatch):
         pg.connection.assert_not_called()
     finally:
         slots.release()
+
+def test_adjacent_multiple_citations_are_not_markdown_links():
+    other="fixture:2:0"
+    text="8개, 2m "+C+" [출처: "+other+"]"
+    evidence=[{"id":CID,"content":"8개"},{"id":other,"content":"2m"}]
+    validate_sources(RagAnswer(decision="ANSWER",answer=text,citations=[CID,other]),{CID,other})
+    check_quantities(text,evidence)
+
+def test_hidden_html_or_nested_link_citations():
+    for text in ["<div>\n"+C+"\n</div>","[label "+C+"](https://example.com)",
+                 C+"[reference]"]:
+        with pytest.raises(ValueError):
+            validate_sources(RagAnswer(decision="ANSWER",answer=text,citations=[CID]),{CID})
+
+def test_legal_reference_must_exist_in_adjacent_evidence():
+    with pytest.raises(ValueError,match="legal reference"):
+        check_quantities("산업안전보건법 "+C,E)

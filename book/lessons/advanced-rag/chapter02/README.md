@@ -10,7 +10,9 @@
 | check_lcel_types.py | `python check_lcel_types.py` | chapter02 |
 | check_structured_output.py | `python check_structured_output.py` | chapter02 |
 | check_personal_db.py | `python ..\\..\\..\\book\\lessons\\advanced-rag\\chapter02\\check_personal_db.py` | Starter Kit |
-| check_preview.ps1 | `.\\check_preview.ps1` 또는 `.\\check_preview.ps1 -Local` | chapter02 |
+| check_preview.ps1 | `.\\check_preview.ps1 -Url <승인된 Preview origin>` 또는 `.\\check_preview.ps1 -Local` | chapter02 |
 | 자동 테스트 | `python -m unittest -v test_lesson17_lab test_lesson17_extension` | chapter02 |
 
 Fixture 실행 전 LANGSMITH_TRACING 및 LANGCHAIN_TRACING_V2를 false로 설정합니다. DB 검증은 본인 승인 계정·스키마만 읽기 전용으로 확인합니다. 실제 접속 정보는 기존 로컬 .env에서 읽으며 공개하지 않습니다. Preview는 본인 승인 URL만 사용하고 LIVE는 false입니다. LIVE/trace는 별도 명시적 승인 후에만 실행합니다. 실습 결과는 실제 실행으로 판정합니다.
+
+Preview 보호로 401/403이 반환되면 스크립트는 인증 필요 상태를 표시합니다. 보호를 해제하지 않고 로그인된 브라우저에서 확인하세요. 인증정보나 HTML 응답 본문을 출력하지 않습니다.

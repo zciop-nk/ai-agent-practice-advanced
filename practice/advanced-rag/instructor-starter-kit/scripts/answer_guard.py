@@ -12,7 +12,9 @@ CITE = re.compile(r"\[출처:\s*([^\]\r\n]+?)\s*\]")
 FENCE = re.compile(r"(?m)^[ \t]*(?:>[ \t]*)*(?:(?:[-+*]|\d+[.)])[ \t]+)?(\x60{3,}|~{3,})[^\n]*$")
 INLINE_CODE = re.compile(r"(\x60+)[\s\S]*?\1(?!\x60)")
 # Conservative rejection rather than trying to implement CommonMark ourselves.
-LINK_OR_HTML = re.compile(r"(?s)\[[^\n]*?\]\s*(?:\(|\[)|<[^>]*>")
+LINK = re.compile(r"\[[^\]\n]*\]\s*(?:\(|\[)")
+HTML = re.compile(r"<[^>]*>")
+LEGAL_REF = re.compile(r"산업안전보건법|[가-힣]+법\s*제\s*\d+\s*조|제\s*\d+\s*조(?:\s*제\s*\d+\s*항)?")
 
 def visible_citations(text):
     """Reject ambiguous/hidden citation syntax rather than counting it."""
@@ -33,11 +35,14 @@ def visible_citations(text):
             continue
         if (open_fence or line.startswith(("    ", "\t"))) and CITE.search(line):
             raise ValueError("inline citations in code")
-    for pattern in (INLINE_CODE, LINK_OR_HTML):
-        for m in pattern.finditer(text):
-            if CITE.search(m.group(0)):
-                raise ValueError("inline citations in ambiguous markup")
-    if re.search(r"\\\[출처:", text) or re.search(r"\[출처:[^\]\r\n]+\]\s*[:(]", text):
+    for m in INLINE_CODE.finditer(text):
+        if CITE.search(m.group(0)):
+            raise ValueError("inline citations in ambiguous markup")
+    # The renderer does not expose model-provided links or HTML. Reject them in
+    # structured answers to avoid claiming evidence in non-visible content.
+    if HTML.search(text) or LINK.search(CITE.sub("",text)):
+        raise ValueError("inline citations in ambiguous markup")
+    if re.search(r"\\\[출처:", text) or re.search(r"!\[출처:",text) or re.search(r"\[출처:[^\]\r\n]+\]\s*(?:[:(]|\[(?!출처:))", text):
         raise ValueError("inline citations in escaped or linked markup")
     return CITE.findall(text)
 
@@ -60,6 +65,12 @@ def check_quantities(text, evidence):
             raise ValueError("unsupported number in cited segment")
         if not measured_pairs(segment).issubset(measured_pairs(support)):
             raise ValueError("unsupported unit in cited segment")
+        normalized = re.sub(r"\s+","",support)
+        for ref in LEGAL_REF.findall(segment):
+            if re.sub(r"\s+","",ref) not in normalized:
+                raise ValueError("unsupported explicit legal reference")
         pos = match.end()
     if NUM.search(text[pos:]):
         raise ValueError("uncited numeric claim")
+    if LEGAL_REF.search(text[pos:]):
+        raise ValueError("uncited explicit legal reference")

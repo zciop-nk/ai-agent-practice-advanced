@@ -47,3 +47,7 @@ Node citation tests are at the Starter Kit root rather than tests/, because the 
 - Per-key in-process single-flight for overlapping embedding batches, bounded waiter timeout, failure releases ownership; no cross-process sharing.
 - Reused DB connections limited to four concurrent requests per process; fail closed on overload. Still holds connection during embedding; keep disabled until authorized live load testing.
 - New regression tests cover review cases. Full-corpus hybrid, semantic validation, real DB latency, actual data quality, complete UI design and Vercel deployment remain open.
+
+## Batch 7 — compatibility checks
+- Adjacent citations are allowed; model-provided HTML/links and unsupported explicit law/article references are rejected by conservative guards. These checks can over-reject and do not verify semantic relationships, legal applicability or real-world safety.
+- Chapter 02 lab/extension unittest now runs in existing CI. Preview verification accepts a noninteractive approved URL, reports authentication errors separately, and does not change deployment protection.
