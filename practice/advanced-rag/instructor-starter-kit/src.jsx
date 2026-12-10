@@ -1,3 +1,4 @@
+import AnswerMarkdown from "./AnswerMarkdown.jsx";
 import CrudPanel from './CrudPanel.jsx';
 import SelectField from './SelectField.jsx';
 import QualityPanel from './QualityPanel.jsx';
@@ -55,11 +56,22 @@ function Metrics({items}) {
  const valid=items.filter(([,v])=>v!==undefined&&v!==null&&v!=='');
  return valid.length>0?<dl className="metrics" data-count={valid.length}>{valid.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>:null;
 }
-function queryHeld(result){return result?.ok&&Array.isArray(result.body?.sources)&&result.body.sources.length===0;}
+function queryHeld(result){return result?.ok&&(result.body?.answer_status==="ABSTAIN"||result.body?.decision==="ABSTAIN"||(Array.isArray(result.body?.sources)&&result.body.sources.length===0));}
+function queryIncomplete(result){return result?.ok&&result.body?.mode==="LIVE"&&(result.body?.usage?.truncated===true||result.body?.usage?.empty_answer===true||typeof result.body?.answer!=="string"||!result.body.answer.trim());}
+function QueryProgress(){
+ const [elapsed,setElapsed]=useState(0);
+ useEffect(()=>{
+  const start=performance.now();
+  const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-start)/1000)),1000);
+  return ()=>clearInterval(timer);
+ },[]);
+ return <div className="query-progress"><p className="working" role="status">질문을 처리하고 있습니다…</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
+}
+function queryPartial(result){return result?.ok&&result.body?.answer_status==="PARTIAL";}
 function agentTone(r){return r.status==="ABSTAINED"||r.decision==="ABSTAIN"?"warning":["CANCELLED","CANCELED","RUNNING","PENDING"].includes(r.status)?"neutral":r.status==="DONE"?(r.decision==="ANSWER"?"success":"warning"):"error";}
 function agentStatus(s){return ({DONE:"실행 완료",ABSTAINED:"답변 보류",RUNNING:"실행 중",PENDING:"대기 중",CANCELLED:"취소됨",CANCELED:"취소됨",FAILED:"실행 실패",ERROR:"실행 오류"})[s]||s;}
-function Evidence({sources,usage}) {
- return <div className="evidence">{Array.isArray(sources)&&<section className="evidence-section"><h4>참고 근거 <span>{sources.length}개</span></h4>{sources.length===0?<p className="field-hint">조회된 근거가 없습니다.</p>:<ol className="source-list">{sources.map((s,i)=><li key={i}><span className="source-number">{String(i+1).padStart(2,'0')}</span><div><strong>{s.source||s.document_id||s.id||'출처 미표시'}</strong><p>{[s.page!=null?'페이지 '+s.page:null,s.material,s.version!=null?'버전 '+s.version:null].filter(Boolean).join(' · ')}</p></div></li>)}</ol>}</section>}{usage&&<Metrics items={ [['임베딩 호출',usage.embedding_calls],['모델 호출',usage.llm_calls]] }/>}</div>;
+function Evidence({sources,usage,anchorPrefix,label="참고 근거",citedIds}) {
+ return <div className="evidence">{Array.isArray(sources)&&<section className="evidence-section"><h4>{label} <span>{sources.length}개{Array.isArray(citedIds)?' · 인용 '+sources.filter(s=>citedIds.includes(s.id)).length+'개':''}</span></h4>{sources.length===0?<p className="field-hint">조회된 근거가 없습니다.</p>:<ol className="source-list">{sources.map((s,i)=><li key={i} id={anchorPrefix?`${anchorPrefix}-source-${i+1}`:undefined} tabIndex={anchorPrefix?-1:undefined}><span className="source-number">{String(i+1).padStart(2,'0')}</span><div><strong>{s.source||s.document_id||s.id||'출처 미표시'}</strong><p>{[s.page!=null?'페이지 '+s.page:null,s.material,s.version!=null?'버전 '+s.version:null,Array.isArray(citedIds)?(citedIds.includes(s.id)?'답변에 인용됨':'검색 후보'):null].filter(Boolean).join(' · ')}</p>{typeof s.source_excerpt==='string'&&s.source_excerpt&&<details className="source-preview"><summary>검색 근거 내용 보기</summary><div className="source-preview-body">{s.source_excerpt}</div>{s.source_excerpt_truncated&&<p className="source-preview-note">검색된 텍스트의 일부만 표시합니다.</p>}</details>}</div></li>)}</ol>}</section>}{usage&&<Metrics items={ [['임베딩 호출',usage.embedding_calls],['모델 호출',usage.llm_calls]] }/>}</div>;
 }
 function ResponseError({result}) {
  if(result.ok)return null;
@@ -116,7 +128,9 @@ async function callQuery(question, live, token, quality=null) {
   } catch {
     return { kind: 'network', status: null, body: null };
   }
-  const text = await response.text();
+  let text;
+  try { text = await response.text(); }
+  catch { return {kind:'network',status:response.status,ok:false,body:null}; }
   let body = null;
   try {
     body = JSON.parse(text);
@@ -369,8 +383,8 @@ function AgentPanel() {
             <p role="note" style={{ background: '#e0e7ff', padding: '0.5rem' }}>분류되지 않은 자료가 포함되어 있습니다. 실제 기준으로 간주하지 마십시오.</p>
           )}
           {result.decision==='ABSTAIN'&&<p className="plain-explanation">{result.reason==='NO_EVIDENCE'?'확인된 근거가 충분하지 않아요. 질문을 구체화하거나 관련 문서를 등록해 보세요.':'답변이 보류됐어요. 실행 상세에서 원본 사유를 확인해 보세요.'}</p>}
-          {result.answer && <div className="answer-block"><h4>답변</h4><p id="agent-answer">{result.answer}</p></div>}
-          <Evidence sources={result.sources}/>
+          {result.answer && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="agent-answer" answer={result.answer} sources={result.sources} anchorPrefix="agent"/></div>}
+          <Evidence sources={result.sources} anchorPrefix="agent"/>
           
           {(result.unanswered ?? []).length > 0 && <p>근거가 없어 답하지 못한 부분: {result.unanswered.join(', ')}</p>}
           <RawResult body={result} id="agent-body"><Metrics items={ [['실행 상태 (status)',result.status],['판정 (decision)',result.decision],['판정 사유 (reason)',result.reason],['질문 유형 (qtype)',result.qtype],['서브에이전트',Array.isArray(result.subagents)?result.subagents.length:undefined],['임베딩 호출',result.usage?.embedding_calls],['LLM 호출',result.usage?.llm_calls]] }/></RawResult>
@@ -475,13 +489,13 @@ function App() {
         <SafetyNotice/>
       </form>
       <div className="result-pane" data-empty={!busy&&!result} aria-busy={busy}><PaneHeading title="답변 및 근거" result/>
-      {busy && <p className="working" role="status">질문을 처리하고 있습니다…</p>}
+      {busy && <QueryProgress/>}
       {!result && !busy && <EmptyResult title="질문을 입력해 보세요" suggestions={offline?['사다리 각도는 몇 도인가요?','사다리 각도는 몇 도인가요? 서울 날씨는 무엇인가요?','오늘 서울 날씨는?']:['작업 현장에서 안전모 착용 기준은 무엇인가요?','고소 작업 전 확인해야 할 안전수칙은 무엇인가요?']} onChoose={q=>{setQuestion(q);document.getElementById('rag-question')?.focus();}}>RAG 답변과 참고 근거가 이곳에 표시돼요. 추천 질문을 선택해 시작할 수도 있어요.</EmptyResult>}
       {result && (
         <section className="result-content">
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
-             data-tone={!result.ok||result.kind!=='json'?'error':result.body?.mode==='OFFLINE'?(result.body.decision==='ANSWER'?'success':'warning'):queryHeld(result)?'warning':'success'}>
-            {!result.ok?(result.kind==='network'?'네트워크 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(result.body?.mode==='MOCK'?'연결 확인 완료':'확인된 근거 없음'):'응답 완료'}
+             data-tone={!result.ok||result.kind!=='json'||queryIncomplete(result)?'error':queryPartial(result)?'warning':result.body?.mode==='OFFLINE'?(result.body.decision==='ANSWER'?'success':'warning'):queryHeld(result)?'warning':'success'}>
+            {!result.ok?(result.kind==='network'?'네트워크 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
             {result.body?.mode&&<span className="http-label">{result.body.mode}</span>}
           </p>
           {(result.body?.materials ?? []).filter((m) => m.material === 'synthetic').length > 0 && (
@@ -493,11 +507,28 @@ function App() {
             </p>
           )}
           <ResponseError result={result}/>
-          {queryHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'등록된 문서에서 답변할 근거를 찾지 못했어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
+          {queryHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
-          {typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><p id="rag-answer">{result.body.answer}</p></div>}
-          {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources}/>}
-          <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],['외부 임베딩 호출',result.body?.usage?.embedding_calls],['모델 호출',result.body?.usage?.llm_calls]] }/></RawResult>
+          {queryIncomplete(result)&&<p className="error-explanation">모델의 답변이 완료되지 않았어요. 미완성 내용을 표시하지 않습니다. 실행 상세를 확인하세요.</p>}
+          {!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} citedIds={result.body.cited_source_ids} anchorPrefix="rag"/></div>}
+          {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources} anchorPrefix="rag" citedIds={result.body?.cited_source_ids} label={result.body?.mode==="LIVE"?"검색된 자료":"참고 근거"}/>}
+          <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],
+['DB 사전 검사 (ms)',result.body?.usage?.timings_ms?.db_preflight],
+['질문 분석 및 임베딩 (ms)',result.body?.usage?.timings_ms?.embedding],
+['DB 검색 (ms)',result.body?.usage?.timings_ms?.db_search],
+['DB 연결 종료 (ms)',result.body?.usage?.timings_ms?.db_connection_release],
+['DB 연결 재사용',result.body?.usage?.retrieval?.connection_reused],
+['개인 DB 검색 정책',result.body?.usage?.retrieval?.ranking],
+['선정 근거 수',result.body?.usage?.retrieval?.selected],
+['키워드 검색 횟수',result.body?.usage?.retrieval?.keyword_search_queries],
+['DB 사전 검사 최적화',result.body?.usage?.retrieval?.fast_preflight],
+['임베딩 캐시 적중',result.body?.usage?.retrieval?.embedding_cache_hits],
+['근거 선정 (ms)',result.body?.usage?.timings_ms?.evidence_selection],
+['모델 및 검증 (ms)',result.body?.usage?.timings_ms?.llm],
+['입력 토큰',result.body?.usage?.input_tokens],
+['출력 토큰',result.body?.usage?.output_tokens],
+['답변 판정',result.body?.answer_status],
+['외부 임베딩 호출',result.body?.usage?.embedding_calls],['모델 호출',result.body?.usage?.llm_calls]] }/></RawResult>
         </section>
       )}
       </div></div></section>

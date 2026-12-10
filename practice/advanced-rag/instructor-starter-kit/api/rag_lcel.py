@@ -1,7 +1,7 @@
 """Chapter 02 LCEL integration; explicitly enabled, no change to the legacy path."""
 from __future__ import annotations
 
-import re
+from scripts.answer_guard import visible_citations, check_quantities, validate_coverage
 from typing import Literal
 from pydantic import BaseModel, ConfigDict, model_validator
 from langchain_core.prompts import ChatPromptTemplate
@@ -13,6 +13,10 @@ CONTRACT = """
 응답 구조의 decision은 ANSWER/PARTIAL/ABSTAIN 중 하나다.
 ANSWER/PARTIAL은 answer에 근거가 있는 내용만 쓰고 각 사실 뒤에 [출처: id]를 붙인다.
 citations에는 사용한 전체 ID만 중복 없이 넣는다. 없는 ID는 만들지 않는다.
+인용 표시는 코드, 링크, HTML 안에 넣지 말고 본문에 표시한다.
+모든 사실 문장과 표의 데이터 행마다 끝에 인용을 붙인다. 인용 없는 서문/맺음말과 코드 블록은 쓰지 않는다. 필요한 제목은 숫자 없는 Markdown 제목으로 작성한다.
+부호, 이상/이하/미만/초과 및 수치 범위를 원문 그대로 유지한다.
+수치와 단위는 바로 뒤의 인용 근거에 실제로 있는 표현만 사용한다. 숫자 없는 제목을 사용한다.
 ABSTAIN은 answer를 빈 문자열로, citations를 빈 배열로 반환한다.
 """
 
@@ -34,11 +38,13 @@ class RagAnswer(BaseModel):
         return self
 
 def validate_sources(answer: RagAnswer, allowed: set[str]) -> RagAnswer:
-    inline = set(re.findall(r"\[출처:\s*([^\]\r\n]+?)\s*\]", answer.answer))
+    inline = set(visible_citations(answer.answer))
     if not set(answer.citations).issubset(allowed):
         raise ValueError("unknown evidence ID")
     if inline != set(answer.citations):
         raise ValueError("inline citations mismatch")
+    if answer.decision != "ABSTAIN":
+        validate_coverage(answer.answer)
     return answer
 
 def answer_chain(model, build_messages):
@@ -65,6 +71,8 @@ def invoke(model, state, build_messages):
                 "raw": None}
     result = answer_chain(model, build_messages).invoke(state)
     answer = validate_sources(result["parsed"], {str(e["id"]) for e in state["evidence"]})
+    if answer.decision != "ABSTAIN":
+        check_quantities(answer.answer, state["evidence"])
     return {"answer": ABSTAIN if answer.decision == "ABSTAIN" else answer.answer,
             "cited_source_ids": answer.citations, "answer_status": answer.decision,
             "raw": result["raw"]}

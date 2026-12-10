@@ -32,6 +32,19 @@ def exercise(page,width,theme):
         if path=="/api/query":
             if state["query"]=="error":return reply({"detail":"fixture refused"},403)
             if state["query"]=="network":return route.abort()
+            if state["query"]=="structured":
+                return reply({"mode":"LIVE","route":"prevention","answer_status":"PARTIAL",
+                    "answer":"**강조** *기울임* ~~삭제~~\n\n### 제목\n\n- 목록 [출처: fixture-cite-1]\n- 다른 항목\n\n| 항목 | 상태 |\n| --- | --- |\n| 확인 | 완료 |\n\n> 인용문\n\n`code`",
+                    "sources":[{"id":"fixture-cite-1","source":"fixture.pdf","page":1,"source_excerpt":"검토용 근거 텍스트"},
+                               {"id":"fixture-cite-2","source":"fixture.pdf","page":2}],
+                    "cited_source_ids":["fixture-cite-1"],"usage":{"embedding_calls":1,"llm_calls":1}})
+            if state["query"]=="incomplete":
+                return reply({"mode":"LIVE","route":"prevention","answer":"미완성 문구","sources":[],
+                              "usage":{"truncated":True,"embedding_calls":1,"llm_calls":1}})
+            if state["query"]=="abstain":
+                return reply({"mode":"LIVE","route":"regulation","answer":"검증된 근거가 없어 답변을 보류합니다.",
+                              "answer_status":"ABSTAIN","sources":[{"id":"candidate","source":"fixture.pdf","page":2}],
+                              "cited_source_ids":[],"usage":{"embedding_calls":1,"llm_calls":1}})
             return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
         if path=="/api/quality/evaluate":
             b={"case":"test","question":"합성 질문","expected":"ANSWER","actual":"ABSTAIN","passed":False,"context_chars":10,"elapsed_ms":2}
@@ -145,6 +158,36 @@ def exercise(page,width,theme):
         if scenario=="mock":
             expect(page.locator("#rag-answer")).to_have_text("검증된 근거가 없어 답변을 보류합니다.")
         overflow(page)
+    # Exercise real Markdown parsing and citation navigation with intercepted LIVE fixtures only.
+    checkbox.check()
+    page.locator("#rag-token").fill("fixture-only")
+    state["query"]="structured"
+    run.click()
+    expect(page.locator("#status")).to_contain_text("일부 답변 확보")
+    expect(page.locator("#rag-answer strong")).to_have_text("강조")
+    expect(page.locator("#rag-answer em")).to_have_text("기울임")
+    expect(page.locator("#rag-answer del")).to_have_text("삭제")
+    expect(page.locator("#rag-answer table")).to_be_visible()
+    expect(page.locator("#rag-answer ul li")).to_have_count(2)
+    expect(page.locator("#rag-answer blockquote")).to_be_visible()
+    expect(page.locator("#rag-answer code")).to_have_text("code")
+    expect(page.locator("#query .source-list li").first).to_contain_text("답변에 인용됨")
+    expect(page.locator("#query .source-list li").last).to_contain_text("검색 후보")
+    page.locator("#rag-answer .answer-citation").click()
+    expect(page.locator("#rag-source-1")).to_be_focused()
+    expect(page.locator("#rag-source-1 details")).to_have_attribute("open","")
+    expect(page.locator("#rag-source-1 .source-preview-body")).to_have_text("검토용 근거 텍스트")
+    overflow(page)
+    snap(page,f"{width}-{theme}-structured-citation")
+    state["query"]="incomplete";run.click()
+    expect(page.locator("#status")).to_contain_text("답변 생성 미완료")
+    expect(page.locator("#rag-answer")).to_have_count(0)
+    state["query"]="abstain";run.click()
+    expect(page.locator("#status")).to_contain_text("답변 보류")
+    expect(page.locator("#status")).to_have_attribute("data-tone","warning")
+    expect(page.locator("#query .source-list li")).to_have_count(1)
+    checkbox.uncheck()
+    state["query"]="mock"
     mode=page.locator("#rag-quality-mode")
     mode.focus()
     page.keyboard.press("Space")
