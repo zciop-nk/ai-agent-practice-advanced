@@ -9,3 +9,6 @@
 
 - Annotated generated PDF: native parser against known merged-cell coordinates, two-column order, unique and ambiguous image captions. Report failures rather than silently omit; not a human-annotated external benchmark.
 - Controlled paired Cross-Encoder batch comparison: same model, same pairs, alternate order, report score deltas and Top-4 equivalence.
+
+- Local NLI agreement adapter is opt-in and requires two distinct local checkpoint paths; min entailment/max contradiction with no download or auto promotion.
+- Public extractive QA candidate: MIT SQuAD2-trained mDeBERTa, fixed commit 08d6e89, KLUE 24 calibration + 48 disjoint heldout cases. Exact offset spans, null margin, no generated answer and no production integration.

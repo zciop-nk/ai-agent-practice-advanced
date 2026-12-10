@@ -92,3 +92,37 @@ def load_nli(model_dir):
             result=[reduce_windows(scores) for scores in grouped]
         return MeasuredScores(result,measurements(wait,started,len(pairs),len(windows),cap))
     return score
+
+
+def agreement_scores(first,second):
+    """Both checkpoints must support a pair; either may veto by contradiction."""
+    import math
+    if len(first)!=len(second):raise ValueError("NLI ensemble count mismatch")
+    values=[]
+    for a,b in zip(first,second):
+        for s in (a,b):
+            if set(s)!={"entailment","neutral","contradiction"} or not all(type(v) in (int,float) and math.isfinite(v) and 0<=v<=1 for v in s.values()) or abs(sum(s.values())-1)>.001:
+                raise ValueError("invalid NLI ensemble probabilities")
+        e=min(a["entailment"],b["entailment"])
+        c=max(a["contradiction"],b["contradiction"])
+        n=1-e-c
+        if n<-.001:raise ValueError("inconsistent NLI ensemble scores")
+        values.append({"entailment":e,"contradiction":c,"neutral":max(0,n)})
+    return values
+
+@lru_cache(maxsize=1)
+def load_nli_agreement(first_dir,second_dir):
+    if Path(first_dir).resolve()==Path(second_dir).resolve():raise ValueError("distinct checkpoints required")
+    first=load_nli(first_dir);second=load_nli(second_dir)
+    def score(pairs):
+        a=first(pairs);b=second(pairs)
+        return MeasuredScores(agreement_scores(a,b),{"mode":"agreement","first":a.metrics,"second":b.metrics})
+    return score
+
+def configured_nli():
+    import os
+    mode=os.getenv("RAG_NLI_POLICY","single")
+    first=os.environ["RAG_LOCAL_NLI_DIR"]
+    if mode=="single":return load_nli(first)
+    if mode=="agreement":return load_nli_agreement(first,os.environ["RAG_LOCAL_NLI_SECOND_DIR"])
+    raise ValueError("invalid NLI policy")

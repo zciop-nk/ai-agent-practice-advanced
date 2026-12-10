@@ -105,8 +105,8 @@ def _prepare(model,build_messages):
         raise ValueError("invalid grounding policy")
     nli=None
     if mode=="local_nli":
-        from scripts.local_pair_model import load_nli
-        nli=load_nli(os.environ["RAG_LOCAL_NLI_DIR"])
+        from scripts.local_pair_model import configured_nli
+        nli=configured_nli()
     def messages(s):
         built=build_messages(s)
         if mode=="extractive":
@@ -173,8 +173,8 @@ def _compact_prepare(model,state):
     if mode not in ("rules","extractive","local_nli") or failure not in ("error","abstain"):raise ValueError("invalid grounding policy")
     nli=None
     if mode=="local_nli":
-        from scripts.local_pair_model import load_nli
-        nli=load_nli(os.environ["RAG_LOCAL_NLI_DIR"])
+        from scripts.local_pair_model import configured_nli
+        nli=configured_nli()
     chain,metrics=compact_chain(model,mode,state)
     return (chain,metrics),mode,failure,nli
 
