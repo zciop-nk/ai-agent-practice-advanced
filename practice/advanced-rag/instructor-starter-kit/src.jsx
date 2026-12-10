@@ -1,3 +1,4 @@
+import AnswerMarkdown from "./AnswerMarkdown.jsx";
 import CrudPanel from './CrudPanel.jsx';
 import SelectField from './SelectField.jsx';
 import QualityPanel from './QualityPanel.jsx';
@@ -55,11 +56,11 @@ function Metrics({items}) {
  const valid=items.filter(([,v])=>v!==undefined&&v!==null&&v!=='');
  return valid.length>0?<dl className="metrics" data-count={valid.length}>{valid.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>:null;
 }
-function queryHeld(result){return result?.ok&&Array.isArray(result.body?.sources)&&result.body.sources.length===0;}
+function queryHeld(result){return result?.ok&&(result.body?.answer_status==="ABSTAIN"||result.body?.decision==="ABSTAIN"||(Array.isArray(result.body?.sources)&&result.body.sources.length===0));}
 function agentTone(r){return r.status==="ABSTAINED"||r.decision==="ABSTAIN"?"warning":["CANCELLED","CANCELED","RUNNING","PENDING"].includes(r.status)?"neutral":r.status==="DONE"?(r.decision==="ANSWER"?"success":"warning"):"error";}
 function agentStatus(s){return ({DONE:"실행 완료",ABSTAINED:"답변 보류",RUNNING:"실행 중",PENDING:"대기 중",CANCELLED:"취소됨",CANCELED:"취소됨",FAILED:"실행 실패",ERROR:"실행 오류"})[s]||s;}
-function Evidence({sources,usage}) {
- return <div className="evidence">{Array.isArray(sources)&&<section className="evidence-section"><h4>참고 근거 <span>{sources.length}개</span></h4>{sources.length===0?<p className="field-hint">조회된 근거가 없습니다.</p>:<ol className="source-list">{sources.map((s,i)=><li key={i}><span className="source-number">{String(i+1).padStart(2,'0')}</span><div><strong>{s.source||s.document_id||s.id||'출처 미표시'}</strong><p>{[s.page!=null?'페이지 '+s.page:null,s.material,s.version!=null?'버전 '+s.version:null].filter(Boolean).join(' · ')}</p></div></li>)}</ol>}</section>}{usage&&<Metrics items={ [['임베딩 호출',usage.embedding_calls],['모델 호출',usage.llm_calls]] }/>}</div>;
+function Evidence({sources,usage,anchorPrefix,label="참고 근거"}) {
+ return <div className="evidence">{Array.isArray(sources)&&<section className="evidence-section"><h4>{label} <span>{sources.length}개</span></h4>{sources.length===0?<p className="field-hint">조회된 근거가 없습니다.</p>:<ol className="source-list">{sources.map((s,i)=><li key={i} id={anchorPrefix?`${anchorPrefix}-source-${i+1}`:undefined} tabIndex={anchorPrefix?-1:undefined}><span className="source-number">{String(i+1).padStart(2,'0')}</span><div><strong>{s.source||s.document_id||s.id||'출처 미표시'}</strong><p>{[s.page!=null?'페이지 '+s.page:null,s.material,s.version!=null?'버전 '+s.version:null].filter(Boolean).join(' · ')}</p></div></li>)}</ol>}</section>}{usage&&<Metrics items={ [['임베딩 호출',usage.embedding_calls],['모델 호출',usage.llm_calls]] }/>}</div>;
 }
 function ResponseError({result}) {
  if(result.ok)return null;
@@ -369,8 +370,8 @@ function AgentPanel() {
             <p role="note" style={{ background: '#e0e7ff', padding: '0.5rem' }}>분류되지 않은 자료가 포함되어 있습니다. 실제 기준으로 간주하지 마십시오.</p>
           )}
           {result.decision==='ABSTAIN'&&<p className="plain-explanation">{result.reason==='NO_EVIDENCE'?'확인된 근거가 충분하지 않아요. 질문을 구체화하거나 관련 문서를 등록해 보세요.':'답변이 보류됐어요. 실행 상세에서 원본 사유를 확인해 보세요.'}</p>}
-          {result.answer && <div className="answer-block"><h4>답변</h4><p id="agent-answer">{result.answer}</p></div>}
-          <Evidence sources={result.sources}/>
+          {result.answer && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="agent-answer" answer={result.answer} sources={result.sources} anchorPrefix="agent"/></div>}
+          <Evidence sources={result.sources} anchorPrefix="agent"/>
           
           {(result.unanswered ?? []).length > 0 && <p>근거가 없어 답하지 못한 부분: {result.unanswered.join(', ')}</p>}
           <RawResult body={result} id="agent-body"><Metrics items={ [['실행 상태 (status)',result.status],['판정 (decision)',result.decision],['판정 사유 (reason)',result.reason],['질문 유형 (qtype)',result.qtype],['서브에이전트',Array.isArray(result.subagents)?result.subagents.length:undefined],['임베딩 호출',result.usage?.embedding_calls],['LLM 호출',result.usage?.llm_calls]] }/></RawResult>
@@ -495,9 +496,18 @@ function App() {
           <ResponseError result={result}/>
           {queryHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'등록된 문서에서 답변할 근거를 찾지 못했어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
-          {typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><p id="rag-answer">{result.body.answer}</p></div>}
-          {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources}/>}
-          <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],['외부 임베딩 호출',result.body?.usage?.embedding_calls],['모델 호출',result.body?.usage?.llm_calls]] }/></RawResult>
+          {typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} anchorPrefix="rag"/></div>}
+          {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources} anchorPrefix="rag" label={result.body?.mode==="LIVE"?"검색된 자료":"참고 근거"}/>}
+          <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],
+['DB 사전 검사 (ms)',result.body?.usage?.timings_ms?.db_preflight],
+['질문 분석 및 임베딩 (ms)',result.body?.usage?.timings_ms?.embedding],
+['DB 검색 (ms)',result.body?.usage?.timings_ms?.db_search],
+['근거 선정 (ms)',result.body?.usage?.timings_ms?.evidence_selection],
+['모델 및 검증 (ms)',result.body?.usage?.timings_ms?.llm],
+['입력 토큰',result.body?.usage?.input_tokens],
+['출력 토큰',result.body?.usage?.output_tokens],
+['답변 판정',result.body?.answer_status],
+['외부 임베딩 호출',result.body?.usage?.embedding_calls],['모델 호출',result.body?.usage?.llm_calls]] }/></RawResult>
         </section>
       )}
       </div></div></section>

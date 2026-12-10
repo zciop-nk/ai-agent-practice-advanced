@@ -91,3 +91,271 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .library-section{margin-top:24px;padding:24px;border:1px solid var(--line);border-radius:10px;background:var(--surface);min-width:0}.library-heading{display:flex;justify-content:space-between;gap:16px;align-items:flex-start}.library-heading>div{min-width:0}.library-heading h2{font-size:16px;line-height:24px}.library-heading p{font-size:13px;color:var(--muted);margin-top:4px}.library-heading button{flex:none;font-size:13px;min-height:36px}.library-body{display:grid;gap:16px;margin-top:20px;border-top:1px solid var(--line);padding-top:16px}.library-notice{font-size:12px;color:var(--warn)}.library-meta{display:flex;align-items:baseline;flex-wrap:wrap;justify-content:space-between;gap:8px;overflow-wrap:anywhere}.library-meta span{font-size:12px;color:var(--muted)}.library-chunks{list-style:none;padding:0;margin:0;display:grid;gap:8px}.library-chunks details{border:1px solid var(--line);border-radius:6px}.library-chunks summary{cursor:pointer;padding:10px 12px;font-weight:550;font-size:13px}.library-chunks .source-preview-body{border-top:1px solid var(--line)}
 .crud-filter{margin:8px 0 12px}.crud-filter .field-label{font-size:13px}.crud-filter input{font-size:13px}
 @media(max-width:700px){.library-section{padding:16px}.library-heading{flex-direction:column;gap:10px}.library-heading button{width:100%}}
+
+
+/* Answer Markdown and evidence citations */
+.answer-markdown {
+  font-size: 14px;
+  line-height: 1.85;
+  overflow-wrap: anywhere;
+}
+.answer-markdown p {
+  margin: 0 0 14px;
+  white-space: pre-wrap;
+}
+.answer-markdown strong {
+  font-weight: 700;
+}
+.answer-markdown h1,
+.answer-markdown h2,
+.answer-markdown h3,
+.answer-markdown h4 {
+  font-size: 1.12em;
+  font-weight: 700;
+  margin: 20px 0 8px;
+}
+.answer-markdown ul,
+.answer-markdown ol {
+  padding-inline-start: 22px;
+  margin: 8px 0 16px;
+}
+.answer-markdown table {
+  width: 100%;
+  display: block;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 12px 0;
+}
+.answer-markdown th,
+.answer-markdown td {
+  padding: 8px 12px;
+  border: 1px solid currentColor;
+}
+.answer-markdown blockquote {
+  margin: 12px 0;
+  padding-inline-start: 14px;
+  border-inline-start: 3px solid currentColor;
+}
+.answer-markdown pre {
+  overflow-x: auto;
+}
+.answer-markdown .answer-citation {
+  display: inline-block;
+  color: inherit;
+  background: rgba(54, 106, 220, 0.12);
+  border-radius: 4px;
+  padding: 0 5px;
+  font-size: 0.85em;
+  font-weight: 600;
+  text-decoration: underline;
+  cursor: pointer;
+}
+.source-list li:focus {
+  outline: 2px solid #4264c7;
+  outline-offset: 4px;
+}
+/* Workspace design refinement v1 */
+
+:root {
+  --ds-scroll-size: 6px;
+  --ds-scroll-thumb: rgba(128, 128, 128, 0.34);
+  --ds-scroll-thumb-hover: rgba(128, 128, 128, 0.58);
+  --ds-citation-bg: rgba(66, 100, 199, 0.08);
+  --ds-citation-hover: rgba(66, 100, 199, 0.16);
+  --ds-radius-sm: 6px;
+  --ds-radius-md: 10px;
+}
+
+/* Global scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--ds-scroll-thumb) transparent;
+}
+
+*::-webkit-scrollbar {
+  width: var(--ds-scroll-size);
+  height: var(--ds-scroll-size);
+}
+
+*::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+*::-webkit-scrollbar-thumb {
+  background: var(--ds-scroll-thumb);
+  border-radius: 999px;
+}
+
+*::-webkit-scrollbar-thumb:hover {
+  background: var(--ds-scroll-thumb-hover);
+}
+
+*::-webkit-scrollbar-button {
+  display: none;
+  width: 0;
+  height: 0;
+}
+
+*::-webkit-scrollbar-corner {
+  background: transparent;
+}
+
+/* Inline citations */
+.answer-markdown .answer-citation {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 21px;
+  min-height: 21px;
+  margin-inline: 2px;
+  padding: 0 5px;
+  border: 0;
+  border-radius: var(--ds-radius-sm);
+  background: var(--ds-citation-bg);
+  font-size: 0.78em;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  vertical-align: baseline;
+  transition: background-color 160ms ease;
+}
+
+.answer-markdown .answer-citation:hover {
+  background: var(--ds-citation-hover);
+}
+
+.answer-markdown .answer-citation:focus-visible {
+  outline: 2px solid #4264c7;
+  outline-offset: 2px;
+}
+
+/* Citation target */
+.source-list li {
+  border-radius: var(--ds-radius-md);
+  scroll-margin-block: 24px;
+  transition:
+    background-color 180ms ease,
+    box-shadow 180ms ease;
+}
+
+.source-list li:focus {
+  outline: none;
+  background: var(--ds-citation-bg);
+  box-shadow: none;
+}
+
+.source-list li:focus-visible {
+  outline: 1px solid rgba(66, 100, 199, 0.35);
+  outline-offset: 1px;
+}
+
+/* Markdown typography */
+.answer-markdown {
+  line-height: 1.8;
+  word-break: keep-all;
+  overflow-wrap: anywhere;
+}
+
+.answer-markdown h1 {
+  font-size: 1.45em;
+}
+
+.answer-markdown h2 {
+  font-size: 1.3em;
+}
+
+.answer-markdown h3 {
+  font-size: 1.16em;
+}
+
+.answer-markdown h4,
+.answer-markdown h5,
+.answer-markdown h6 {
+  font-size: 1.05em;
+  font-weight: 650;
+}
+
+.answer-markdown h1,
+.answer-markdown h2,
+.answer-markdown h3,
+.answer-markdown h4,
+.answer-markdown h5,
+.answer-markdown h6 {
+  line-height: 1.5;
+  margin: 22px 0 10px;
+}
+
+.answer-markdown p {
+  margin: 0 0 12px;
+}
+
+.answer-markdown > :first-child {
+  margin-top: 0;
+}
+
+.answer-markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.answer-markdown li {
+  margin-block: 4px;
+}
+
+.answer-markdown hr {
+  border: 0;
+  height: 1px;
+  background: rgba(128, 128, 128, 0.20);
+  margin: 20px 0;
+}
+
+.answer-markdown blockquote {
+  border-inline-start: 3px solid rgba(128, 128, 128, 0.4);
+  background: rgba(128, 128, 128, 0.06);
+  border-radius: 0 6px 6px 0;
+  padding: 12px 16px;
+}
+
+.answer-markdown code {
+  font-family: Consolas, monospace;
+  font-size: 0.88em;
+  background: rgba(128, 128, 128, 0.12);
+  border-radius: 4px;
+  padding: 2px 5px;
+}
+
+.answer-markdown pre {
+  background: rgba(128, 128, 128, 0.08);
+  border-radius: var(--ds-radius-md);
+  padding: 14px;
+  overflow-x: auto;
+}
+
+.answer-markdown pre code {
+  background: transparent;
+  padding: 0;
+}
+
+.answer-markdown table {
+  border-collapse: collapse;
+  max-width: 100%;
+  border-radius: var(--ds-radius-sm);
+}
+
+.answer-markdown th {
+  background: rgba(128, 128, 128, 0.09);
+  font-weight: 650;
+}
+
+.answer-markdown th,
+.answer-markdown td {
+  border: 1px solid rgba(128, 128, 128, 0.20);
+  padding: 10px 12px;
+  text-align: start;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .source-list li,
+  .answer-markdown .answer-citation {
+    transition: none;
+  }
+}

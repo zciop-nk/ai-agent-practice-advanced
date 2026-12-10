@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 import os
 import re
 import secrets
@@ -208,7 +208,17 @@ def retrieve_personal(s: State):
     from scripts.evidence import select_evidence, CANDIDATES
     from rag_quality_v4.planning import plan
     from langchain_openai import OpenAIEmbeddings
+    from time import perf_counter
+    profile = os.getenv("RAG_PROFILE") == "1"
+    timings = {}
+
+    started = perf_counter()
     pg.preflight()
+    timings["db_preflight"] = round(
+        (perf_counter() - started) * 1000, 2
+    )
+
+    started = perf_counter()
     sent = {}
     with counted_client(sent, "embedding", LIVE_TIMEOUT_EMBED_S) as client:
         embedder = OpenAIEmbeddings(model="text-embedding-3-small", request_timeout=LIVE_TIMEOUT_EMBED_S,
@@ -216,9 +226,24 @@ def retrieve_personal(s: State):
         parts = plan(s["question"], max_parts=2)
         queries = [s["question"]] + ([p.query for p in parts] if len(parts)>1 else [])
         vectors = embedder.embed_documents(queries)
+
+    timings["embedding"] = round(
+        (perf_counter() - started) * 1000, 2
+    )
+
+    started = perf_counter()
     rows = pg.search(vectors, CANDIDATES)
+    timings["db_search"] = round(
+        (perf_counter() - started) * 1000, 2
+    )
+
+    started = perf_counter()
     evidence = select_evidence(rows, n_queries=len(queries))
+    timings["evidence_selection"] = round(
+        (perf_counter() - started) * 1000, 2
+    )
     return {"evidence": evidence, "usage": {"embedding_calls": 1, "llm_calls": 0,
+        **({"timings_ms": timings} if profile else {}),
         "http_requests": dict(sent), "retrieval": {"backend":"postgres","rpc":"poc_match_chunks",
         "query_parts":len(queries)-1,"candidates":len(rows),"db_search_queries":len(vectors)}}}
 
@@ -252,6 +277,8 @@ def specialist(s: State):
     chain_mode = os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower()
     if chain_mode not in ("legacy", "lcel"):
         raise ValueError("invalid RAG_ANSWER_CHAIN")
+    from time import perf_counter
+    started = perf_counter()
     extra = {}
     with counted_client(sent, "llm", LIVE_TIMEOUT_CHAT_S) as http_client:
         model = ChatOpenAI(model=os.environ["CHAT_MODEL"], timeout=LIVE_TIMEOUT_CHAT_S, max_retries=0,
@@ -277,6 +304,13 @@ def specialist(s: State):
              "finish_reason": finish if isinstance(finish, str) else None,
              "incomplete_reason": reason if isinstance(reason, str) else None,
              "truncated": finish == "length" or incomplete, "empty_answer": not answer.strip()}
+    if os.getenv("RAG_PROFILE") == "1":
+        usage["timings_ms"] = {
+            **(prior.get("timings_ms") or {}),
+            "llm": round(
+                (perf_counter() - started) * 1000, 2
+            ),
+        }
     return {"answer": answer, "usage": usage, **extra}
 
 g = StateGraph(State)
@@ -304,6 +338,8 @@ def query(body: Query, authorization: str = Header(default="")):
         if not take_live_slot():  # checked after authorization, before any provider call
             raise HTTPException(429, "LIVE request limit for this process reached (LIVE_MAX_REQUESTS)")
     try:
+        from time import perf_counter
+        started = perf_counter()
         result = graph.invoke({"question":body.question,"live":body.live}, config={"recursion_limit":8})
         evidence = result.get("evidence", [])
         out = {"mode":"LIVE" if body.live else "MOCK","route":result["route"],"answer":result["answer"],
@@ -312,6 +348,10 @@ def query(body: Query, authorization: str = Header(default="")):
                            **({"material":r.get("material")} if "material" in r else {})}
                           for r in evidence],
                "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
+        if body.live and os.getenv("RAG_PROFILE") == "1":
+            out["usage"]["elapsed_ms"] = round(
+                (perf_counter() - started) * 1000, 2
+            )
         for field in ("cited_source_ids", "answer_status"):
             if field in result:
                 out[field] = result[field]
