@@ -45,10 +45,11 @@ def allocate(state,cap,stats,count=count_text):
                           "window_policy":"contiguous_lexical_review_candidate"}
             state=candidate;input_est=reduced
     remaining=LIMIT-RESERVE-input_est
+    fits=min(cap,remaining)>=MIN_OUTPUT
     stats={**stats,"chat_budget":{"limit":LIMIT,"input_estimate":input_est,
         "framing_reserve":RESERVE,**window_stats,"method":"local_tokenizer_estimate_not_provider_count",
-        "remaining_output":max(0,remaining),"status":"ESTIMATE_FITS" if remaining>=MIN_OUTPUT else "ESTIMATE_EXCEEDS"}}
-    if remaining<MIN_OUTPUT:
+        "remaining_output":max(0,remaining),"status":"ESTIMATE_FITS" if fits else "ESTIMATE_EXCEEDS"}}
+    if not fits:
         return {**state,"evidence":[]},cap,stats
     cap=min(cap,remaining)
     stats["max_output_tokens"]=cap

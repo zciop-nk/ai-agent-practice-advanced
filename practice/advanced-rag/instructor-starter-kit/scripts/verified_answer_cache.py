@@ -10,13 +10,14 @@ from collections import OrderedDict
 
 class AnswerCache:
     def __init__(self,limit=64,ttl=120,clock=time.monotonic):
+        if type(limit) is not int or limit<1 or not 0<ttl<=3600:raise ValueError("invalid cache bounds")
         self.limit,self.ttl,self.clock=limit,ttl,clock
         self.salt=secrets.token_bytes(32)
         self.items=OrderedDict();self.lock=threading.Lock()
     def key(self,state,cap,kwargs):
         # Hash the complete current evidence and configuration; never retain raw credential or question keys.
         scope={k:v for k,v in os.environ.items() if k.startswith(("DB_","RAG_","CHAT_","OPENAI_","POC_","RETRIEVAL_","LIVE_"))}
-        raw=json.dumps({"scope":scope,"state":{k:state.get(k) for k in ("question","previous_question","search_question","route","evidence","answer_policy")},
+        raw=json.dumps({"scope":scope,"state":{k:state.get(k) for k in ("question","previous_question","search_question","route","evidence","verification_evidence","answer_policy")},
                         "cap":cap,"kwargs":kwargs},ensure_ascii=False,sort_keys=True,separators=(",",":"),allow_nan=False)
         return hashlib.blake2b(raw.encode(),key=self.salt,digest_size=32).digest()
     def get(self,key):
@@ -57,7 +58,7 @@ def cached_result(key,prior,sent,cap,stats):
     return {**result,"usage":{**prior,"llm_calls":prior.get("llm_calls",0),
             "http_requests":{**sent,"llm":0},"input_tokens":0,"output_tokens":0,
             "reasoning_tokens":0,"cached_input_tokens":0,"max_output_tokens":cap,
-            "answer_cache_hit":True,**({"answer_policy":stats} if stats else {})}}
+            "answer_cache_hit":True,"truncated":False,"empty_answer":False,**({"answer_policy":stats} if stats else {})}}
 
 def store_result(key,result):
     if key is not None:

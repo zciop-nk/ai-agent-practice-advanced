@@ -441,6 +441,12 @@ def answer_execution(s):
     prepared,cap,stats=prepare(s,cap)
     from scripts.total_chat_budget import allocate
     prepared,cap,stats=allocate(prepared,cap,stats)
+    # Prompt compression must not hide conflicting text from the local semantic verifier.
+    original={str(row["id"]):row for row in s.get("evidence",[])}
+    selected=prepared.get("evidence",[])
+    full=[original[str(row["id"])] for row in selected]
+    if any(row["content"]!=source["content"] for row,source in zip(selected,full)):
+        prepared={**prepared,"verification_evidence":full}
     kwargs=reasoning_kwargs(prepared.get("answer_policy"))
     if kwargs:stats["reasoning_effort"]=kwargs["reasoning_effort"]
     return prepared,cap,stats,kwargs
@@ -601,6 +607,10 @@ def _authorize_query(body,authorization):
         token = os.getenv("POC_TOKEN", "")
         if os.getenv("LIVE_ENABLED") != "1" or not token or not secrets.compare_digest(authorization, "Bearer " + token):
             raise HTTPException(403, "Live disabled or unauthorized")
+        from scripts.execution_options import validate_live_options
+        try:validate_live_options()
+        except (ValueError,KeyError,OSError):
+            raise HTTPException(422,"Incompatible LIVE configuration; inspect local execution options")
         if not take_live_slot():  # checked after authorization, before any provider call
             raise HTTPException(429, "LIVE request limit for this process reached (LIVE_MAX_REQUESTS)")
 

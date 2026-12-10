@@ -195,7 +195,7 @@ def _finish(result,state,mode,failure,nli,recovery):
                 check_extractive(answer.answer,state["evidence"])
             if mode=="local_nli":
                 from scripts.grounding_policy import check_nli
-                verification_metrics=check_nli(answer.answer,state["evidence"],nli)
+                verification_metrics=check_nli(answer.answer,state.get("verification_evidence",state["evidence"]),nli)
     except ValueError:
         if failure=="abstain":
             # Keep raw usage but never release rejected answer text or citations.

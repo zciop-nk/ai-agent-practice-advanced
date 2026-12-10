@@ -6,6 +6,7 @@ from statistics import mean
 from time import perf_counter
 from scripts.eval_v8_public import DATA_REV,sample,answer_texts
 MODEL={"repo":"timpal0l/mdeberta-v3-base-squad2","revision":"08d6e89","license":"MIT"}
+KOREAN_MODEL={"repo":"yjgwak/klue-bert-base-finetuned-squad-kor-v1","revision":"d0acc40e01d11057daba588e6cd9e039be99b106","license":"CC-BY-SA-4.0","null_training":"not documented; empirical threshold only"}
 
 def best_span(context,offsets,sequence_ids,starts,ends,cls_index,*,max_tokens=32):
     if not len(offsets)==len(sequence_ids)==len(starts)==len(ends) or not 0<=cls_index<len(starts):
@@ -74,7 +75,7 @@ def metrics(items,threshold,*,verified=False):
             "negative_answer_rate":mean(accepted(i) for i in neg)}
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--output",type=Path,required=True);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--output",type=Path,required=True);p.add_argument("--model",choices=["multilingual","korean"],default="multilingual");args=p.parse_args()
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("PUBLIC_MODEL_EVAL")!="1" or args.output.exists():raise RuntimeError("explicit CI only")
     from huggingface_hub import snapshot_download,hf_hub_download
     import pyarrow.parquet as pq
@@ -85,13 +86,14 @@ def main():
     cal=sample(rows,"is_impossible",12,[False,True])
     used={r["guid"] for r in cal}
     hold=sample([r for r in rows if r["guid"] not in used],"is_impossible",24,[False,True])
-    path=snapshot_download(repo_id=MODEL["repo"],revision=MODEL["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","spm.model","sentencepiece.bpe.model","model.safetensors","added_tokens.json"],token=False)
+    chosen=KOREAN_MODEL if args.model=="korean" else MODEL
+    path=snapshot_download(repo_id=chosen["repo"],revision=chosen["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","spm.model","sentencepiece.bpe.model","model.safetensors","added_tokens.json","vocab.txt"],token=False)
     from scripts.eval_v8_public import MODELS
     verifier_info=MODELS["nli_deberta"]
-    verifier_path=snapshot_download(repo_id=verifier_info["repo"],revision=verifier_info["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","spm.model","sentencepiece.bpe.model","model.safetensors","added_tokens.json"],token=False)
+    verifier_path=snapshot_download(repo_id=verifier_info["repo"],revision=verifier_info["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","spm.model","sentencepiece.bpe.model","model.safetensors","added_tokens.json","vocab.txt"],token=False)
     os.environ["HF_HUB_OFFLINE"]="1"
     scorer=load(path);t=perf_counter()
-    cal_out=outcomes(cal,scorer);hold_out=outcomes(hold,scorer)
+    cal_out=outcomes(cal,scorer)
     # Evaluate a separate QA+NLI candidate, never claim a fragment establishes question answerability.
     # NLI hypothesis is the question and proposed answer; this format is not a calibrated assertion.
     from scripts.local_pair_model import load_nli
@@ -104,11 +106,12 @@ def main():
         if len(hypothesis)>1000:return False
         s=nli([(premise,hypothesis)])[0]
         return s["entailment"]>=.90 and s["contradiction"]<=.20
-    # Reuse actual offsets and span results; extra QA pass only for this independent comparison.
+    # One set of predicted spans feeds both raw and verified metrics, no extra QA inference.
     verified_hold=outcomes(hold,scorer,verify=verify)
+    hold_out=verified_hold
     grid=[metrics(cal_out,x) for x in (-5,0,2,4,6,8,10)]
     best=min(grid,key=lambda x:(x["negative_answer_rate"],x["wrong_answer_rate"],-x["normalized_exact_match"],x["threshold"]))
-    report={"scope":"public KLUE MRC oracle context, extractive model candidate only","model":MODEL,"data_revision":DATA_REV,
+    report={"scope":"public KLUE MRC oracle context, extractive model candidate only","model":chosen,"data_revision":DATA_REV,
             "calibration_cases":len(cal),"independent_cases":len(hold),"calibration":grid,
             "heldout_default":metrics(hold_out,0),"heldout_candidate":metrics(hold_out,best["threshold"]),
             "qa_nli_experimental":metrics(verified_hold,0,verified=True),"qa_nli_model":verifier_info,
