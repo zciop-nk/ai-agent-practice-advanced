@@ -9,7 +9,7 @@ export function LivePerformance({body}){
  return <section className="performance-panel" aria-label="실제 실행 성능">
   <h4>이번 실행 성능</h4>
   {body.usage?.answer_policy?.chat_budget?.status==='ESTIMATE_EXCEEDS'&&<p role="note">800토큰 예산 예상 초과로 모델 호출을 중단했어요. 근거 부족과는 다른 상태예요.</p>}
-  <dl className="performance-grid"><Cell label="총 사용 토큰 (채팅)" value={num(u.total)} hint={u.under===null?'사용량 미확인':u.under?'800 이하':'800 초과'}/><Cell label="서버 응답 시간" value={sec(u.ms)}/><Cell label="입력 / 출력" value={num(u.input)+' / '+num(u.output)}/><Cell label="추론 토큰 (출력에 포함)" value={num(u.reasoning)}/></dl>
+  <dl className="performance-grid"><Cell label="총 사용 토큰 (채팅)" value={num(u.total)} hint={u.budgetHeld?'예산 보류 · 목표 달성 아님':u.cache?'캐시 적중 · 비교 제외':u.under===null?'사용량 미확인':u.under?'800 이하':'800 초과'}/><Cell label="서버 응답 시간" value={sec(u.ms)}/><Cell label="입력 / 출력" value={num(u.input)+' / '+num(u.output)}/><Cell label="추론 토큰 (출력에 포함)" value={num(u.reasoning)}/></dl>
   <p className="field-hint">임베딩 토큰 제외. {u.cache?'답변 캐시 적중 · 신규 생성과 직접 비교할 수 없어요.':'정답 품질과 동일 조건의 A/B 비교는 품질 평가에서 확인해요.'}</p>
  </section>
 }

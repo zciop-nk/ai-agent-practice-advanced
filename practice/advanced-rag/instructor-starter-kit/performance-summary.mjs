@@ -7,8 +7,8 @@ export function usageSummary(body){
  const u=body.usage||{},calls=u.llm_calls;
  const pair=[u.input_tokens,u.output_tokens],planner=[u.planner_input_tokens,u.planner_output_tokens];
  let total=null;
- if(integer(calls)&&pair.every(integer)){
-   if(planner.every(integer))total=pair[0]+pair[1]+planner[0]+planner[1];
+ if(integer(calls)&&calls>0&&pair.every(integer)){
+   if(planner.every(integer)&&(calls>1||planner.every(x=>x===0)))total=pair[0]+pair[1]+planner[0]+planner[1];
    else if(calls<=1&&planner.every(x=>x==null))total=pair[0]+pair[1];
  }
  if(calls===0&&u.answer_cache_hit!==true&&[...pair,...planner].every(x=>x==null||x===0))total=0;
@@ -17,7 +17,8 @@ export function usageSummary(body){
  return {total,input:integer(u.input_tokens)?u.input_tokens:null,output:integer(u.output_tokens)?u.output_tokens:null,
    reasoning,planner:planner.every(integer)?planner[0]+planner[1]:null,
    ms:finite(u.elapsed_ms)?u.elapsed_ms:null,cache:u.answer_cache_hit===true,
-   under:total===null?null:total<=BASELINE.target,
+   budgetHeld:u.answer_policy?.chat_budget?.status==="ESTIMATE_EXCEEDS",
+   under:total===null||u.answer_policy?.chat_budget?.status==="ESTIMATE_EXCEEDS"||u.answer_cache_hit===true?null:total<=BASELINE.target,
    cap:integer(u.max_output_tokens)?u.max_output_tokens:null};
 }
 export function readComparison(raw){

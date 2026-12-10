@@ -14,7 +14,7 @@ def contextual_question(question,previous):
         raise ValueError("context exceeds request budget")
     # A new explicit identifier supersedes unrelated identifiers in prior user text.
     current,prior=set(exact_terms(question)),set(exact_terms(previous))
-    return question if current and prior and current.isdisjoint(prior) else result
+    return question if current and prior and not prior.issubset(current) and not re.search(r"비교|차이|둘 다|두 가지|앞(?:서|의)|이전|그것|그 조건",question) else result
 
 def query_state(body):
     state={"question":body.question,"live":body.live}

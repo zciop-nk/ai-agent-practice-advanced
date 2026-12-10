@@ -17,3 +17,11 @@ test('validated local report only',()=>{
  assert.throws(()=>readComparison({...report,positive:null}));
  assert.throws(()=>readComparison({...report,positive:{...group,candidate:{...group.candidate,correct:0}}}));
 });
+
+test('budget hold and cache cannot imply generation target success',()=>{
+ const held=usageSummary({mode:'LIVE',usage:{llm_calls:0,answer_policy:{chat_budget:{status:'ESTIMATE_EXCEEDS'}}}});
+ assert.equal(held.total,0);assert.equal(held.under,null);assert.equal(held.budgetHeld,true);
+ assert.equal(usageSummary({mode:'LIVE',usage:{llm_calls:0,input_tokens:20,output_tokens:30}}).total,null);
+ assert.equal(usageSummary({mode:'LIVE',usage:{llm_calls:1,input_tokens:20,output_tokens:30,planner_input_tokens:2,planner_output_tokens:3}}).total,null);
+ assert.equal(usageSummary({mode:'LIVE',usage:{llm_calls:0,answer_cache_hit:true,input_tokens:0,output_tokens:0}}).under,null);
+});

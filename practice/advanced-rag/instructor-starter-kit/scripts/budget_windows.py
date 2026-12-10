@@ -6,7 +6,7 @@ from rag_quality_v4.planning import plan
 from rag_quality_v4.support import terms,compact,UNTRUSTED
 from scripts.evidence import strip_notice
 
-PROTECTED=re.compile(r"\d|\||[~≤≥]|(?:^|\n)\s*[-*•]|다만|단서|예외|금지|제외|미만|초과|이하|이상|조건|경우|아니|않|참조|관련\s*규정|필요\s*시|여부|비교|차이",re.I)
+PROTECTED=re.compile(r"\d|\||[~≤≥]|(?:^|\n)\s*[-*•]|다만|단서|예외|금지|제외|미만|초과|이하|이상|조건|경우|아니|않|참조|관련\s*규정|필요\s*시|여부|비교|차이|(?<![a-z])(?:not|no|never|unless|except|only|if|when|without|must|shall|however|otherwise|prohibited|required|optional|minimum|maximum|at least|at most)(?![a-z])",re.I)
 
 def compact_state(state):
     if state.get("previous_question") or (state.get("usage") or {}).get("retrieval",{}).get("hop_status")=="COMPLETE":return state

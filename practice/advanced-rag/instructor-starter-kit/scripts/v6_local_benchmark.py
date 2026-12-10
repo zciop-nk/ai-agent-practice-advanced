@@ -4,6 +4,8 @@ Reports counts/status/timings only. Never prints tokens, answer text, questions,
 source IDs, provider error bodies or private document names. No retries/redirects.
 """
 import argparse
+import hashlib
+import hmac
 import json
 import os
 import re
@@ -51,6 +53,11 @@ def load_cases(path):
 def number(value):
     return value if type(value) in (int,float) and 0<=value<1e12 else None
 
+def case_fingerprint(case,token):
+    # Same local auth secret, same exact question/rubric. No raw question, facts or names exported.
+    raw=json.dumps(case,sort_keys=True,ensure_ascii=False,separators=(",",":"),allow_nan=False).encode()
+    return hmac.new(token.encode(),b"rag-live-case-v1\\0"+raw,hashlib.sha256).hexdigest()
+
 def summarize(body,case,live):
     usage=body.get("usage") or {}
     sources=body.get("sources") or []
@@ -68,7 +75,7 @@ def summarize(body,case,live):
             "verification_status":body.get("verification_status") if body.get("verification_status") in ("PASSED","REJECTED","NOT_APPLICABLE") else None,
             "answer_present":isinstance(body.get("answer"),str) and bool(body["answer"].strip()),
             "source_count":len(sources),"citation_count":len(cited) if isinstance(cited,list) else None,
-            "citations_valid":valid,"truncated":usage.get("truncated") is True,
+            "citations_valid":valid,"truncated":usage.get("truncated") if type(usage.get("truncated")) is bool else (False if usage.get("llm_calls")==0 else None),
             "server_elapsed_ms":number(usage.get("elapsed_ms")),
             "timings_ms":{key:number((usage.get("timings_ms") or {}).get(key)) for key in
                           ("db_preflight","embedding","db_search","db_connection_release","evidence_selection","llm")},
@@ -78,7 +85,7 @@ def summarize(body,case,live):
             "cached_input_tokens":number(usage.get("cached_input_tokens")),
             "planner_input_tokens":number(usage.get("planner_input_tokens")),
             "planner_output_tokens":number(usage.get("planner_output_tokens")),
-            "answer_cache_hit":usage.get("answer_cache_hit") is True,
+            "answer_cache_hit":usage.get("answer_cache_hit") if type(usage.get("answer_cache_hit")) is bool else None,
             "message_utf8_bytes":number((usage.get("prompt_regions") or {}).get("message_utf8_bytes"))}
 
 def run(cases,live=False,repeat=1,port=8000,token=None,opener=None):
@@ -91,6 +98,7 @@ def run(cases,live=False,repeat=1,port=8000,token=None,opener=None):
         for case in cases:
             item={"case":case["id"],"repeat":i+1,
                   "rubric_labeled":bool(live and case.get("expected_status") and any(k in case for k in ("expected_facts","forbidden_facts","expected_pages")))}
+            if live:item["case_fingerprint"]=case_fingerprint(case,token)
             headers={"Content-Type":"application/json"}
             if live:headers["Authorization"]="Bearer "+token
             req=urllib.request.Request(f"http://127.0.0.1:{port}/api/query",

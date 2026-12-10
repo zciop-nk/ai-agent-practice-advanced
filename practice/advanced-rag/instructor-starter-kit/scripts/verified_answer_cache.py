@@ -28,7 +28,7 @@ class AnswerCache:
             self.items.move_to_end(key)
             return copy.deepcopy(item[1])
     def put(self,key,result):
-        if result.get("verification_status")!="PASSED" or result.get("answer_status") not in ("ANSWER","PARTIAL") or result.get("recovery_status"):
+        if result.get("verification_status")!="PASSED" or result.get("answer_status") not in ("ANSWER","PARTIAL") or result.get("recovery_status") or (result.get("usage") or {}).get("truncated") is True or (result.get("usage") or {}).get("empty_answer") is True:
             return
         value={k:copy.deepcopy(result[k]) for k in ("answer","answer_status","cited_source_ids","verification_status","verification_metrics","answer_sentences") if k in result}
         if len(value.get("answer",""))>24000:return

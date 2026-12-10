@@ -2,7 +2,7 @@ import pytest
 from scripts.eval_v10_live_compare import compare, tokens
 
 def row(case="positive", repeat=1, **kw):
-    return {"case":case,"repeat":repeat,"http":200,"mode":"LIVE","rubric_labeled":True,
+    return {"case":case,"repeat":repeat,"case_fingerprint":"a"*64,"http":200,"mode":"LIVE","rubric_labeled":True,
             "expected_status":"ANSWER","answer_status":"ANSWER","expected_match":True,
             "answer_present":True,"truncated":False,"citations_valid":True,"citation_count":1,
             "verification_status":"PASSED","answer_cache_hit":False,"llm_calls":1,
@@ -101,3 +101,16 @@ def test_measured_budget_failure_is_distinct_from_quality_failure():
     neg["budget_status"]="ESTIMATE_EXCEEDS"
     out=compare(report(row(),negative()),report(row(),neg),same_conditions=True)
     assert out["comparison_status"]=="HOLD"
+
+
+def test_changed_question_or_rubric_holds_even_with_same_shape():
+    from scripts.v6_local_benchmark import case_fingerprint
+    x={"id":"q","question":"첫 질문","expected_facts":["A"]}
+    y={**x,"question":"다른 질문"}
+    a,b=case_fingerprint(x,"fixture-only"),case_fingerprint(y,"fixture-only")
+    assert a!=b and a==case_fingerprint(dict(reversed(list(x.items()))),"fixture-only")
+    assert "CASE_FINGERPRINT_MISMATCH" in pair(make(case_fingerprint=a),make(case_fingerprint=b))["hold_reasons"]
+    assert "CASE_FINGERPRINT_MISSING" in pair(row(),make(case_fingerprint=None))["hold_reasons"]
+    assert tokens(make(input_tokens=1.5)) is None
+    assert tokens(make(llm_calls=1,planner_input_tokens=3,planner_output_tokens=2)) is None
+    assert tokens(make(llm_calls=0,input_tokens=1)) is None

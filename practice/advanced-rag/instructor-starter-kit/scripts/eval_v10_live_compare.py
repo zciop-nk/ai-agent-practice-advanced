@@ -4,6 +4,7 @@ No model calls, database access or automatic promotion. Historical reference is 
 import argparse
 import json
 import math
+import re
 from pathlib import Path
 from statistics import median, mean
 
@@ -11,7 +12,7 @@ HISTORICAL = {"chat_tokens": 2921, "server_ms": 13029.62,
               "scope": "single historical LIVE run; question and independent rubric unavailable"}
 
 def numeric(x):
-    return type(x) in (int, float) and math.isfinite(x) and x >= 0
+    return type(x) in (int, float) and 0<=x<1e12 and math.isfinite(x)
 
 def tokens(row):
     # Missing provider usage is not zero, except an explicit zero-LLM, non-cache request.
@@ -22,13 +23,13 @@ def tokens(row):
     planner = [row.get("planner_input_tokens"), row.get("planner_output_tokens")]
     if calls == 0 and row.get("answer_cache_hit") is False:
         return 0 if all(x is None or x == 0 for x in fields + planner) else None
-    if not all(numeric(x) for x in fields):
+    if calls==0 or not all(numeric(x) and int(x)==x for x in fields):
         return None
     if planner == [None, None]:
         if calls != 1:
             return None
         planner = [0, 0]
-    elif not all(numeric(x) for x in planner):
+    elif not all(numeric(x) and int(x)==x for x in planner) or (calls==1 and any(planner)):
         return None
     # Reasoning is already included in output. Embedding usage is excluded.
     return sum(fields + planner)
@@ -94,6 +95,11 @@ def compare(base, candidate, *, same_conditions=False):
         reasons.add("CONDITIONS_NOT_ATTESTED")
     for key in keys:
         x, y = a[key], b[key]
+        fingerprints=[row.get("case_fingerprint") for row in (x,y)]
+        if not all(isinstance(f,str) and re.fullmatch(r"[0-9a-f]{64}",f) for f in fingerprints):
+            reasons.add("CASE_FINGERPRINT_MISSING")
+        elif fingerprints[0]!=fingerprints[1]:
+            reasons.add("CASE_FINGERPRINT_MISMATCH")
         if shape(x) != shape(y):
             reasons.add("RUBRIC_SHAPE_MISMATCH")
         groups["abstain" if x.get("expected_status") == "ABSTAIN" else "positive"].append(key)
