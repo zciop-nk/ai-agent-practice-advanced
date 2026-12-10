@@ -556,3 +556,11 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 @media(max-width:900px){:root{--page-top:var(--space-6);--section-gap:var(--space-5)}}
 @media(max-width:700px){:root{--page-gutter:var(--space-4);--pane-inset:var(--space-4);--field-gap:var(--space-4)}.content{padding-bottom:var(--space-5)}.header-inner{padding-block:10px 0}.footer{margin-top:var(--space-6)}}
 @media(max-width:400px){:root{--page-gutter:var(--space-3)}.lab-panel .pane-heading.crud-list-head{flex-wrap:wrap}}
+
+/* Evaluation categories stay in DOM so results survive navigation. */
+.quality-jump{display:grid;gap:var(--space-2);margin-top:var(--section-gap);padding-top:var(--space-4);border-top:1px solid var(--line)}
+.quality-jump button{display:flex;justify-content:space-between;align-items:center;text-align:left;min-height:var(--control-height);font-size:var(--type-body)}
+.quality-domain{display:grid;gap:var(--space-3);margin-top:var(--section-gap);padding-top:var(--section-gap);border-top:1px solid var(--line);min-width:0}
+.result-pane .quality-domain>h4{font-size:var(--type-section);line-height:25px;margin:0;scroll-margin-top:132px}
+.quality-domain>:is(.retrieval-evaluation,.answer-eval,.performance-panel){margin:0;padding-top:var(--space-3);border-top:0}
+.quality-domain>:is(.retrieval-evaluation,.answer-eval,.performance-panel)+:is(.retrieval-evaluation,.answer-eval,.performance-panel){border-top:1px solid var(--line);padding-top:var(--space-4)}

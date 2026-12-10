@@ -40,7 +40,20 @@ def main():
     window={"before":before,"after":after,"context_chars_before":sum(len(r["content"]) for r in window_state["evidence"]),
             "context_chars_after":sum(len(r["content"]) for r in after_state["evidence"]),"all_fixture_facts_retained":True,
             "scope":"separate explicit-part synthetic question; no real answer generated"}
-    report={"window_comparison":window,"scope":"synthetic same-size fixture; o200k_base serialized string counts, not provider framing, reasoning or billed usage",
+    variations=[]
+    for copies in (1,3,10,30):
+        for protected in (False,True):
+            rows=[{**r,"content":sentence["t"]+" "+("별도 가상 교육 기록이다. "*copies)+(" 다만 예외 조건 3개가 있다." if protected else "")} for r,sentence in zip(state["evidence"],ref["sentences"])]
+            s={**window_state,"evidence":rows}
+            with patch.dict(os.environ,{"RAG_LEAN_PACKED":"1"}):
+                initial=measure(messages(s),LeanAnswer,short)
+                reduced=compact_state(s)
+                final=measure(messages(reduced),LeanAnswer,short)
+            assert [r["id"] for r in rows]==[r["id"] for r in reduced["evidence"]]
+            assert all(x["t"] in r["content"] for x,r in zip(short["s"],reduced["evidence"]))
+            if protected:assert reduced==s
+            variations.append({"copies":copies,"protected":protected,"before":initial,"after":final,"serialized_plus_reserve_fits":final["serialized_total_tokens"]+96<=800})
+    report={"window_variations":variations,"window_comparison":window,"scope":"synthetic same-size fixture; o200k_base serialized string counts, not provider framing, reasoning or billed usage",
             "encoding":"o200k_base","selected_chunks":3,"context_chars":1521,"reference_citation_roundtrip":True,
             "historical_live_total":2921,"historical_comparable":False,"measurements":out,"promotion_allowed":False}
     Path("public-wire-tokens.json").write_text(json.dumps(report,indent=2),encoding="utf-8")

@@ -93,6 +93,15 @@ jobs:
         with:
           name: v9-baseline-report
           path: practice/advanced-rag/instructor-starter-kit/v9-baseline-report.json
+      - name: Bounded retrieval and chunking policy grid
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: python -m scripts.eval_v16_policy_grid
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v16-policy-grid
+          path: practice/advanced-rag/instructor-starter-kit/v16-policy-grid.json
       - name: Chapter 02 offline lab and extension
         working-directory: book/lessons/advanced-rag/chapter02
         env:

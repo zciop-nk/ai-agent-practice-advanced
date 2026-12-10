@@ -25,6 +25,8 @@ def extract_window(question,row):
     """Keep original contiguous whole lines/sentences plus neighbors; never splice or paraphrase.
     Tables and legal/range/list structures are kept whole; ambiguous matches keep all text."""
     text=strip_notice(row["content"],row.get("notice"))
+    from scripts.budget_windows import PROTECTED
+    if PROTECTED.search(text) or PROTECTED.search(question):return text
     if len(text)<450 or re.search(r"\||(?:^|\n)\s*(?:[-*•]|\d+[.)])\s|제\s*\d+\s*조|이하|이상|미만|초과|다만|단서|예외|금지|제외|않[는다]|아니[다라]|경우에만|조건부|~|≤|≥",text):
         return text
     if classify(question)=="complex":return text
