@@ -16,6 +16,9 @@ def main():
             c.execute("ALTER TABLE ax2_ci.poc_chunks ENABLE ROW LEVEL SECURITY")
         migrate_on(conn,"ax2_ci")
         migrate_on(conn,"ax2_ci")
+        with conn.cursor() as c:
+            c.execute("SELECT relrowsecurity FROM pg_class WHERE oid='ax2_ci.poc_parents_v8'::regclass")
+            assert c.fetchone()==(True,)
         a={"id":"a"*64+":1:0","source":"fixture","page":1,"content":"a"*800+"b"*200}
         b={"id":"a"*64+":1:800","source":"fixture","page":1,"content":"b"*200+"c"*600}
         with conn.cursor() as c:

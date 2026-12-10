@@ -44,7 +44,7 @@ def migrate_on(conn,schema):
         cur.execute(sql.SQL("""CREATE TABLE IF NOT EXISTS {}.poc_parents_v8(
           id text PRIMARY KEY, digest text NOT NULL, source text NOT NULL, page integer NOT NULL CHECK(page>0),
           content text NOT NULL CHECK(char_length(content) BETWEEN 1 AND 2000),
-          CHECK(id ~ '^[0-9a-f]{64}$'), CHECK(digest ~ '^[0-9a-f]{64}$'))""").format(ident))
+          CHECK(id ~ '^[0-9a-f]{{64}}$'), CHECK(digest ~ '^[0-9a-f]{{64}}$'))""").format(ident))
         cur.execute(sql.SQL("""CREATE TABLE IF NOT EXISTS {}.poc_parent_links_v8(
           parent_id text NOT NULL REFERENCES {}.poc_parents_v8(id) ON DELETE CASCADE,
           child_id text NOT NULL REFERENCES {}.poc_chunks(id) ON DELETE CASCADE,
