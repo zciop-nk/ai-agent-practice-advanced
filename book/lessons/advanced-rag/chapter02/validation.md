@@ -44,3 +44,23 @@ STEP 03: 질문 변경 및 누락 변수 오류 기록. STEP 05: 실제 타입, 
 - [ ] 최종 제출 상태 기록
 
 합성 평가의 PASS를 범용 RAG 정확도나 실제 DB/모델 서비스 성공으로 해석하지 않는다. API 키, 토큰, DB 연결 문자열, 실제 원문, Trace 원문은 커밋하지 않는다.
+
+## 2026-12-10 main 병합 후 기준선 및 B5 후속
+
+- #15 병합 SHA `a6c9559`, Python 3.12.10, pip check 정상.
+- 사용자 로컬 로그: pytest 528 passed (36.23초), 개인 DB 권한/스키마 확인 PASS, 청크 3개. 프론트엔드 9/9 PASS, Vite 빌드 2.01초.
+- B4 웹 수신 및 기존 Preview 확인: 사용자 완료 보고, 세부 Run ID/Preview SHA·응답 캡처는 추가 확인 필요.
+- B5 후속: 일반 `/api/query`의 LCEL 선택 시 route → retrieve → specialist(LCEL chain.invoke) 순차 실행. 기존 legacy 및 별도 SSE/Agent 경로는 유지. 기존 응답 필드와 인증/요청 한도/타임아웃/재시도/출처 검증 로직 재사용.
+- 합성 B5 안전성 테스트 추가: 정상, 후보 외 인용 거부, 빈 근거, 계정/스키마 불일치, 인증/한도, 모델 실패, MOCK 두 분기. 실행 결과 및 LIVE는 아직 미확인.
+
+### B5 실제 LIVE 1차 및 후속 개선
+- `298f1cd`: 로컬 신규 B5 테스트 8/8 PASS (2.96초), Actions #80 backend/frontend/browser PASS, Vercel 상태 success.
+- 승인된 LIVE 1차: HTTP 503, 서버 로그 `ValueError where=answer_guard.py:143`. 문장별 인용 커버리지 검증의 `uncited sentence before citation` 조건에 걸림. 실제 모델 답변 원문 및 토큰 수는 미확인. 검증 실패 답변 미노출 확인. LIVE 답변 품질 판정 FAIL/HOLD, 추가 호출 자동 수행하지 않음.
+- 후속: 문장별 인용의 금지/허용 예시 및 동일 출처 반복 규칙을 LCEL 프롬프트에 명시. 기존 검증기와 기본 오류 정책은 유지. 인용 누락 거부, 문장별 인용 성공, 선택적 안전 보류와 usage 보존, 프롬프트 규칙 테스트 추가. 실제 모델 개선 여부는 승인된 추가 LIVE 검증 전 미확인.
+
+### B5 실제 LIVE 재검증 및 B6 CI (2026-12-10)
+- `80c645a` 로컬 B5 집중 테스트: 12/12 PASS (3.66초). Actions #81 backend/frontend/browser 전체 success, Vercel 배포 상태 success.
+- 동일 질문 2차 LIVE: HTTP 503, `LengthFinishReasonError` (`_completions.py:110`), 출력 한도 800. 미완성 응답 노출하지 않음. 토큰 실측 미확인.
+- 동일 질문 3차 LIVE: `CHAT_MAX_TOKENS=2400` (로컬 프로세스 한정, 영구 설정 변경 없음), `answer_status=ANSWER`, `finish_reason=stop`, truncated=false, empty_answer=false. 개인 postgres / poc_match_chunks, 후보 3개, 선택 3개, 인용 ID 3개, 검색 쿼리 1회, LLM HTTP 요청 1회, context_chars=1521, vector 검색. 사용자 제공 결과에서 모델 입력 1970, 출력 951(추론 222 포함), 합계 2921 토큰(embedding 별도), 전체 13029.62ms.
+- 기술 실행 및 기존 출처/수량/커버리지 게이트: PASS. 응답 전문 및 원문 독립 대조는 미확인; 실제 사실 정확도 확정하지 않음. 단일 실행 성공은 반복 성공률이나 범용 정확도를 보장하지 않음. 전체 회귀 로컬 540개 목표의 실제 실행 결과, 최신 인증 Preview 접속 증빙은 추가 확인 필요.
+- 추가 LIVE 재실행 불필요: 기존 성공 응답과 원문을 로컬에서 대조. 비용/개인정보 보호를 위해 원문, 전체 인용 ID, 키, 인증정보는 문서에 포함하지 않음.
