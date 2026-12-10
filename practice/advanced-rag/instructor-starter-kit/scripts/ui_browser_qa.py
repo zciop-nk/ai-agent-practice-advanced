@@ -68,6 +68,9 @@ def exercise(page,width,theme):
             return reply({"mode":"OFFLINE","case_count":8,"external_calls":0,
                 "policies":{m:{"metrics":metric,"negative_return_rate":1,"cases":cases} for m in modes},
                 "promotion_gate":{m:{"eligible_on_development_fixtures":True} for m in modes if m!="vector"}})
+        if path=="/api/quality/answer-evaluate":
+            s={"cases":6,"passed":4,"false_abstentions":1,"results":[{"case":"fixture","status_match":False,"rubric_pass":False}]}
+            return reply({"mode":"OFFLINE","strategies":{"baseline":s,"hybrid":s}})
         if path=="/api/quality/evaluate":
             b={"case":"test","question":"합성 질문","expected":"ANSWER","actual":"ABSTAIN","passed":False,"context_chars":10,"elapsed_ms":2}
             h={**b,"actual":"ANSWER","passed":True}
@@ -285,7 +288,13 @@ def exercise(page,width,theme):
     page.get_by_role("option",name="MOCK · 연결 확인").click()
     expect(mode).to_contain_text("MOCK")
     expect(page.locator("#quality-strategy")).to_have_count(0)
-    def nav(name):page.get_by_role("navigation",name="주요 기능").get_by_role("link",name=name,exact=True).click()
+    def nav(name):
+        page.get_by_role("navigation",name="주요 기능").get_by_role("link",name=name,exact=True).click()
+        guide=page.locator(".workflow-guide")
+        guide.locator("summary").click()
+        expect(guide.locator("li")).to_have_count(3)
+        overflow(page)
+        guide.locator("summary").click()
     nav("Agent 실행")
     geometry("agent")
     idle_geometry("agent")
@@ -387,6 +396,12 @@ def exercise(page,width,theme):
     expect(combo).to_contain_text("참조 연결 검색")
     overflow(page)
     snap(page,f"{width}-{theme}-combination-evaluation")
+    page.get_by_role("button",name="답변 판정 평가하기").click()
+    answer=page.get_by_role("region",name="답변 판정 평가")
+    expect(answer).to_contain_text("잘못된 보류 1건")
+    expect(answer).to_contain_text("재검토 필요")
+    overflow(page)
+    snap(page,f"{width}-{theme}-answer-evaluation")
     assert not errors, errors
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
 try:

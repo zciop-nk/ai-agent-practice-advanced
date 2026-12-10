@@ -29,7 +29,7 @@ def ruled_cells(page,lines):
     if not 2<=len(xs)<=33 or not 2<=len(ys)<=33:return None
     def edge(groups,pos,lo,hi):
         return covers([seg for p,ss in groups.items() if abs(p-pos)<=1 for seg in ss],lo,hi)
-    if not all((edge(h,ys[0],xs[0],xs[-1]),edge(h,ys[-1],xs[0],xs[-1]),edge(v,xs[0],ys[0],ys[-1]),edge(v,xs[-1],ys[0],ys[-1])):return None
+    if not all((edge(h,ys[0],xs[0],xs[-1]),edge(h,ys[-1],xs[0],xs[-1]),edge(v,xs[0],ys[0],ys[-1]),edge(v,xs[-1],ys[0],ys[-1]))):return None
     nr,nc=len(ys)-1,len(xs)-1
     remaining={(r,c) for r in range(nr) for c in range(nc)}
     cells=[]

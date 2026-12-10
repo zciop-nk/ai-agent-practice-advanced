@@ -68,7 +68,9 @@ function QueryProgress({stage}){
   const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-start)/1000)),1000);
   return ()=>clearInterval(timer);
  },[]);
- return <div className="query-progress"><p className="working" role="status">{{accepted:'요청을 접수했어요.',routed:'질문 유형을 확인했어요.',retrieved:'검색을 완료했어요. 답변을 준비하고 있어요.',answer_ready:'답변 준비가 완료됐어요.',answer_validated:'설정된 근거 검사를 통과했어요.'}[stage]||'질문을 처리하고 있습니다…'}</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
+ const steps=[['accepted','접수'],['routed','분류'],['retrieved','근거 검색'],['answer_ready','답변 준비'],['answer_validated','근거 검증']];
+ const index=steps.findIndex(([id])=>id===stage);
+ return <div className="query-progress">{index>=0&&<ol className="execution-steps" aria-label="실행 진행 단계">{steps.map(([id,label],i)=><li key={id} data-state={i<index?'done':i===index?'current':'next'} aria-current={i===index?'step':undefined}>{label}</li>)}</ol>}<p className="working" role="status">{{accepted:'요청을 접수했어요.',routed:'질문 유형을 확인했어요.',retrieved:'검색을 완료했어요. 답변을 준비하고 있어요.',answer_ready:'답변 준비가 완료됐어요.',answer_validated:'설정된 근거 검사를 통과했어요.'}[stage]||'질문을 처리하고 있습니다…'}</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
 }
 function queryPartial(result){return result?.ok&&result.body?.answer_status==="PARTIAL";}
 function agentTone(r){return r.status==="ABSTAINED"||r.decision==="ABSTAIN"?"warning":["CANCELLED","CANCELED","RUNNING","PENDING"].includes(r.status)?"neutral":r.status==="DONE"?(r.decision==="ANSWER"?"success":"warning"):"error";}
@@ -79,10 +81,20 @@ function Evidence({sources,usage,anchorPrefix,label="참고 근거",citedIds}) {
 function ResponseError({result}) {
  if(result.ok)return null;
  const detail=result.body?.detail;
- const message=result.kind==='protocol'?'서버 응답 형식 또는 검증 상태가 올바르지 않아요. 결과를 표시하지 않았어요.':result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰과 기능 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
+ const message=detail==='처리 시간 한도를 초과했어요.'?detail:result.kind==='protocol'?'서버 응답 형식 또는 검증 상태가 올바르지 않아요. 결과를 표시하지 않았어요.':result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰과 기능 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
  return <p className="error-explanation">{message}</p>;
 }
 
+const workflowSteps={
+ query:['질문과 실행 모드 선택','답변 및 인용 근거 확인','필요시 원문 재검토'],
+ agent:['복합 질문과 실행 조건 입력','검색·검증 진행 확인','결과와 미확인 항목 점검'],
+ documents:['PDF와 자료 범위 확인','파싱 및 등록 결과 확인','문서 버전과 활성 상태 확인'],
+ database:['인증 및 대상 레코드 확인','등록·수정·삭제 선택','반영 결과 재조회'],
+ quality:['평가 종류와 기준 선택','전략별 성능 비교','실패 사례와 개선 후보 검토']
+};
+function WorkflowGuide({active}) {
+ return <details className="workflow-guide" key={active}><summary>작업 순서 확인</summary><ol>{workflowSteps[active].map((step,i)=><li key={step}><span aria-hidden="true">{i+1}</span>{step}</li>)}</ol></details>;
+}
 function Workspace({children}) {
  const [theme,setTheme]=useState(()=>{try{return localStorage.getItem('safety-lab-theme')==='dark'?'dark':'light';}catch{return 'light';}});
  const readPage=()=>{const key=window.location.hash.slice(1);return modules.some(m=>m.id===key)?key:'query';};
@@ -113,6 +125,7 @@ function Workspace({children}) {
     <p>{({query:'산업안전 질문을 입력하고 검색된 근거와 답변을 확인하세요.',agent:'복합 질문을 실행하고 추론 과정과 근거 검증 결과를 확인하세요.',documents:'PDF를 등록하고 문서 처리 결과를 확인하세요.',database:'데이터베이스 레코드를 등록하고 관리하세요.',quality:'동일한 질문으로 검색 전략을 비교하고 실패한 문항을 확인하세요.'})[active]}</p>
     
    </header>
+   <WorkflowGuide active={active}/>
    <div className="pages">{pages.map((page,i)=><div className="task-page" key={modules[i].id} hidden={active!==modules[i].id}>{page}</div>)}</div>
    <footer className="footer"><span>산업안전 AI</span></footer>
   </main>

@@ -59,3 +59,9 @@ def retrieval_evaluation():
 def combination_evaluation():
     from scripts.eval_v7_combinations import evaluate
     return evaluate()
+
+
+@router.get("/answer-evaluate")
+def answer_evaluate():
+    from scripts.eval_v7_answers import evaluate
+    return {"mode":"OFFLINE",**evaluate()}
