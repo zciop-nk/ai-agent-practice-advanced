@@ -236,13 +236,15 @@ def retrieve(s: State):
 
 def retrieve_personal(s: State):
     result=_retrieve_personal_with_hops(s)
-    if os.getenv("RAG_PERSONAL_ADJACENT_CONTEXT")=="1" and result["evidence"]:
+    stored_parents=os.getenv("RAG_PERSONAL_STORED_PARENTS")=="1"
+    if (stored_parents or os.getenv("RAG_PERSONAL_ADJACENT_CONTEXT")=="1") and result["evidence"] and len(result["evidence"])<8:
         from scripts.neighbor_context import adjacent_ids,expand
-        from scripts.personal_postgres import read_adjacent
+        from scripts.personal_postgres import read_adjacent,read_parent_neighbors
         ids=list(dict.fromkeys(i for row in result["evidence"] for i in adjacent_ids(row)))[:16]
         if ids:
             original=result["evidence"]
-            result["evidence"]=expand(original,read_adjacent(ids),max_extra=min(2,max(1,8-len(original)))) if len(original)<8 else original
+            neighbors=read_parent_neighbors([row["id"] for row in original if adjacent_ids(row)]) if stored_parents else read_adjacent(ids)
+            result["evidence"]=expand(original,neighbors,max_extra=min(2,8-len(original)))
             details=result["usage"]["retrieval"]
             details.update(adjacent_context_reads=1,adjacent_context_added=len(result["evidence"])-len(original),selected=len(result["evidence"]))
             if "context_chars" in details:details["context_chars"]=sum(len(r["content"]) for r in result["evidence"])

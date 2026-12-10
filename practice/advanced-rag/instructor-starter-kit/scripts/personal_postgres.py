@@ -96,7 +96,7 @@ def vector_literal(v):
         raise ValueError("Zero vector")
     return "["+",".join(str(x) for x in v)+"]"
 
-def store(rows):
+def store(rows,*,parents=False):
     values=[(r["id"],r["source"],r["page"],r["content"],vector_literal(r["embedding"])) for r in rows]
     with connection() as (conn,schema):
         with conn.cursor() as cur:
@@ -104,6 +104,18 @@ def store(rows):
                 VALUES (%s,%s,%s,%s,%s::extensions.vector)
                 ON CONFLICT(id) DO UPDATE SET source=EXCLUDED.source,page=EXCLUDED.page,
                 content=EXCLUDED.content,embedding=EXCLUDED.embedding""").format(sql.Identifier(schema)),values)
+        if parents:
+            from scripts.personal_parents import replace_on
+            return replace_on(conn,schema,rows)
+
+def parent_preflight():
+    from scripts.personal_parents import verify_tables
+    with connection() as (conn,schema):
+        with conn.cursor() as cur:verify_tables(cur,schema)
+
+def read_parent_neighbors(ids):
+    from scripts.personal_parents import read_on
+    with connection() as (conn,schema):return read_on(conn,schema,ids)
 
 def _validated_vectors(vectors, k):
     if not 1<=k<=10 or not 1<=len(vectors)<=4:
