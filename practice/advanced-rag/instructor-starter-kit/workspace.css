@@ -500,3 +500,59 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .review-candidate{margin-top:var(--space-2)!important}.review-candidate blockquote{margin:0;padding:var(--space-3);border-left:2px solid var(--line);background:var(--soft);overflow-wrap:anywhere}
 
 .more-sources{margin-top:var(--space-2)!important;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}.more-sources>summary{min-height:var(--control-height);padding:10px 12px;color:var(--accent);font-size:13px;font-weight:600;cursor:pointer}.more-sources>.source-list{padding:0 8px}.more-sources[open]>summary{border-bottom:1px solid var(--line)}
+
+/* v15 layout rhythm: one outer gutter, one pane inset, one inter-section gap.
+   Keep the deployed top navigation and 40:60 work area; no fixed result height. */
+:root{
+  --space-8:32px;--space-10:40px;
+  --page-gutter:var(--space-8);--page-top:var(--space-8);
+  --pane-inset:var(--space-6);--section-gap:var(--space-6);
+  --field-gap:var(--space-5);--label-gap:var(--space-2);
+}
+.header-inner,.content{padding-inline:var(--page-gutter)}
+.content{padding-block:var(--page-top) var(--space-6)}
+.intro{gap:var(--space-2);margin-bottom:var(--section-gap)}
+.workflow-guide{margin:0 0 var(--space-4)}
+.task-form,.result-pane{padding:var(--pane-inset)}
+.lab-panel .pane-heading{gap:var(--space-1);margin:0 0 var(--field-gap);min-height:25px}
+.lab-panel .pane-heading h2,.lab-panel .pane-heading h3{line-height:25px}
+.lab-panel .pane-heading.crud-list-head{flex-direction:row;gap:var(--space-3);align-items:flex-start;justify-content:space-between}
+.lab-panel .field-label{margin-bottom:var(--label-gap)}
+.lab-panel :is(.field-group,.mode-field,.user-field,.select-field) .field-label{margin:0}
+.task-form>.field-label:not(:first-child){margin-top:var(--field-gap)}
+.task-form>.pane-heading+.field-label{margin-top:0}
+.task-form>:is(.field-group,.mode-field,.settings-row){margin-top:var(--field-gap)}
+.task-form>.pane-heading+:is(.field-group,.mode-field,.settings-row){margin-top:0}
+.task-form>.actions{margin-top:var(--section-gap)}
+.task-form>.safety-note{margin-top:var(--space-4)}
+.settings-row[role=group]{padding-top:var(--space-4);gap:var(--space-3)}
+.lab-panel .result-content{gap:var(--section-gap)}
+.result-content>:is(.performance-panel,.retrieval-evaluation,.answer-eval,.agent-next,.agent-history,.evidence){margin-block:0}
+.result-content>:is(.performance-panel,.retrieval-evaluation,.answer-eval,.agent-history){padding-top:var(--space-4)}
+.evidence{display:grid;gap:var(--space-4)}
+.evidence-section{padding-top:var(--space-4)}
+.result-pane h4{margin-bottom:var(--space-2)}
+.result-pane :is(.performance-panel,.retrieval-evaluation,.answer-eval,.agent-next,.agent-history) h4{margin:0}
+.empty-result{padding:0;gap:var(--space-4)}
+.empty-result p{margin-top:var(--space-1)}
+.suggestions button{padding-inline:var(--space-2);min-height:var(--control-height)}
+.library-section{margin-top:var(--section-gap);padding:var(--pane-inset)}
+.library-body{margin-top:var(--field-gap);padding-top:var(--space-4);gap:var(--space-4)}
+.crud-filter{display:grid;gap:var(--space-2);margin:0 0 var(--space-4)}
+.crud-filter .field-label{margin:0}
+.crud-rows{margin-bottom:var(--space-4)}
+.crud-row{padding-block:var(--space-4)}
+.quality-definition{margin-top:var(--field-gap)}
+.quality-compare-card,.retrieval-policy-card,.source-pdf-access{padding:var(--space-4)}
+.quality-comparison,.retrieval-policy-grid{gap:var(--space-3)}
+.footer{margin-top:var(--space-8)}
+/* Lists and disclosure interiors share the same inset; prevent nested double padding. */
+.more-sources>.source-list{padding-inline:0}
+.source-list li{padding:var(--space-3) var(--space-2)}
+.panel-body .more-sources>summary{padding:var(--space-3) 40px var(--space-3) var(--space-3)}
+.panel-body .source-preview summary{min-height:var(--control-height);padding:var(--space-3) 40px var(--space-3) var(--space-3)}
+.answer-markdown p:last-child{margin-bottom:0}
+@media(max-width:1100px){:root{--page-gutter:var(--space-6);--pane-inset:var(--space-5)}}
+@media(max-width:900px){:root{--page-top:var(--space-6);--section-gap:var(--space-5)}}
+@media(max-width:700px){:root{--page-gutter:var(--space-4);--pane-inset:var(--space-4);--field-gap:var(--space-4)}.content{padding-bottom:var(--space-5)}.header-inner{padding-block:10px 0}.footer{margin-top:var(--space-6)}}
+@media(max-width:400px){:root{--page-gutter:var(--space-3)}.lab-panel .pane-heading.crud-list-head{flex-wrap:wrap}}

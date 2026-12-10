@@ -147,6 +147,11 @@ def exercise(page,width,theme):
     common_width=page.locator(".content").bounding_box()["width"]
     def geometry(panel):
         assert abs(page.locator(".content").bounding_box()["width"]-common_width)<1
+        spacing=page.locator(f"#{panel} .panel-body").evaluate("""e=>{const f=e.querySelector(".task-form"),r=e.querySelector(".result-pane"),root=getComputedStyle(document.documentElement),content=document.querySelector(".content"),header=document.querySelector(".header-inner"),intro=document.querySelector(".intro"),rect=x=>x.getBoundingClientRect(),px=(x,k)=>parseFloat(getComputedStyle(x)[k]),token=k=>parseFloat(root.getPropertyValue(k));return {pane:token("--pane-inset"),left: px(f,"paddingLeft"),right:px(r,"paddingLeft"),topLeft:px(f,"paddingTop"),topRight:px(r,"paddingTop"),outer:px(content,"paddingLeft"),header:px(header,"paddingLeft"),edgeDelta:Math.abs(rect(e).left-rect(intro).left),headingLeft:rect(f.querySelector(".pane-heading")).left-rect(f).left,headingRight:rect(r.querySelector(".pane-heading")).left-rect(r).left,headingGap:px(f.querySelector(".pane-heading"),"marginBottom"),fieldGap:token("--field-gap")}}""")
+        assert all(abs(spacing[k]-spacing["pane"])<1 for k in ("left","right","topLeft","topRight")), (panel,spacing)
+        assert spacing["outer"]==spacing["header"] and spacing["edgeDelta"]<1,(panel,spacing)
+        assert abs(spacing["headingLeft"]-spacing["pane"])<1 and abs(spacing["headingRight"]-spacing["pane"])<=1.1,(panel,spacing)
+        assert spacing["headingGap"]==spacing["fieldGap"],(panel,spacing)
         left,right=page.locator(f"#{panel} .panel-body").evaluate("""e=>{const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}};return [rect(e.querySelector('.task-form')),rect(e.querySelector('.result-pane'))]}""")
         if width>900:
             assert abs(left["y"]-right["y"])<2, (panel,left,right)
@@ -155,6 +160,8 @@ def exercise(page,width,theme):
         else:
             assert right["y"]>=left["y"]+left["height"]-1,(panel,left,right)
     geometry("query")
+    label=page.locator("label[for=rag-question]").bounding_box();field=page.locator("#rag-question").bounding_box()
+    assert abs(field["y"]-label["y"]-label["height"]-8)<1,(label,field)
     def idle_geometry(panel):
         surface=page.locator(f"#{panel} .panel-body")
         assert surface.evaluate("e=>getComputedStyle(e).borderTopWidth") == "1px"

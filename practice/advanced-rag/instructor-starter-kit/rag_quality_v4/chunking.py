@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_left,bisect_right
 from dataclasses import dataclass
 
 STRATEGIES = ('fixed', 'boundary', 'parent_child', 'bounded_parent')
@@ -34,9 +35,9 @@ def spans(text: str, size: int, overlap: int, *, boundary: bool = False) -> list
         if boundary and end < n:
             lower = start + max(overlap + 1, size // 2)
             for group in groups:
-                candidates = [p for p in group if lower <= p <= end]
-                if candidates:
-                    end = candidates[-1]
+                i=bisect_right(group,end)-1
+                if i>=0 and group[i]>=lower:
+                    end=group[i]
                     break
         if text[start:end].strip():
             result.append(Span(start, end))
@@ -45,9 +46,9 @@ def spans(text: str, size: int, overlap: int, *, boundary: bool = False) -> list
         target = max(start + 1, end - overlap)
         if boundary and overlap:
             # Align start to a word boundary within the overlap, if possible.
-            options = [p for p in words if target <= p < end]
-            if options:
-                target = options[0]
+            i=bisect_left(words,target)
+            if i<len(words) and words[i]<end:
+                target=words[i]
         start = target
     return result
 
