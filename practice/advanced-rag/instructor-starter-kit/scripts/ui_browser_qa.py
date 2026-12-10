@@ -42,7 +42,7 @@ def exercise(page,width,theme):
                 data=b"%PDF-1.4 fixture"
                 cid=hashlib.sha256(data).hexdigest()+":2:0"
                 return reply({"mode":"LIVE","route":"prevention","answer_status":"ANSWER","answer":"확인 [출처: "+cid+"]",
-                    "sources":[{"id":cid,"source":"fixture.pdf","page":2}],"cited_source_ids":[cid],"usage":{"embedding_calls":1,"llm_calls":1}})
+                    "sources":[{"id":cid,"source":"fixture.pdf","page":2,"source_excerpt":"검토용 근거 텍스트"}],"cited_source_ids":[cid],"usage":{"embedding_calls":1,"llm_calls":1}})
             if state["query"]=="structured":
                 return reply({"mode":"LIVE","route":"prevention","answer_status":"PARTIAL",
                     "answer":"**강조** *기울임* ~~삭제~~\n\n### 제목\n\n- 목록 [출처: fixture-cite-1]\n- 다른 항목\n\n| 항목 | 상태 |\n| --- | --- |\n| 확인 | 완료 |\n\n> 인용문\n\n`code`",
@@ -221,6 +221,16 @@ def exercise(page,width,theme):
     expect(source_pdf.get_by_role("alert")).to_contain_text("일치하지")
     source_pdf.get_by_label("원본 PDF 선택").set_input_files({"name":"fixture.pdf","mimeType":"application/pdf","buffer":b"%PDF-1.4 fixture"})
     expect(source_pdf.get_by_role("link",name="2페이지 열기")).to_have_attribute("href",re.compile(r"^blob:.*#page=2$"))
+    review={"schema":"pdf-review-v1","original_sha256":hashlib.sha256(b"%PDF-1.4 fixture").hexdigest(),
+            "pages":[{"page":2,"width":1,"height":1,"png_base64":"iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jRZkAAAAASUVORK5CYII=",
+                      "marks":[{"excerpt":"검토용 근거 텍스트","rect":[0,0,1,1]}]}]}
+    review_input=source_pdf.get_by_label("로컬 검토 JSON 선택")
+    wrong={**review,"original_sha256":"0"*64}
+    review_input.set_input_files({"name":"review.json","mimeType":"application/json","buffer":json.dumps(wrong).encode()})
+    expect(source_pdf.get_by_role("alert")).to_contain_text("일치하는 검토 좌표")
+    review_input.set_input_files({"name":"review.json","mimeType":"application/json","buffer":json.dumps(review).encode()})
+    expect(source_pdf.get_by_role("img",name="2페이지 근거 강조")).to_be_visible()
+    expect(source_pdf.locator("svg rect")).to_have_count(1)
     overflow(page)
     state["query"]="incomplete";run.click()
     expect(page.locator("#status")).to_contain_text("답변 생성 미완료")
