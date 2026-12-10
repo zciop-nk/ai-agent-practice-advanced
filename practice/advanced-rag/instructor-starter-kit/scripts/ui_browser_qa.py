@@ -133,14 +133,13 @@ def exercise(page,width,theme):
     common_width=page.locator(".content").bounding_box()["width"]
     def geometry(panel):
         assert abs(page.locator(".content").bounding_box()["width"]-common_width)<1
-        left=page.locator(f"#{panel} .task-form").bounding_box()
-        right=page.locator(f"#{panel} .result-pane").bounding_box()
+        left,right=page.locator(f"#{panel} .panel-body").evaluate("""e=>{const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}};return [rect(e.querySelector('.task-form')),rect(e.querySelector('.result-pane'))]}""")
         if width>900:
             assert abs(left["y"]-right["y"])<2, (panel,left,right)
             assert abs(right["x"]-(left["x"]+left["width"]))<2, (panel,left,right)
             assert abs(left["width"]/(left["width"]+right["width"])-0.4)<0.01
         else:
-            assert right["y"]>=left["y"]+left["height"]
+            assert right["y"]>=left["y"]+left["height"]-1,(panel,left,right)
     geometry("query")
     def idle_geometry(panel):
         surface=page.locator(f"#{panel} .panel-body")

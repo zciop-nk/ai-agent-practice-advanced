@@ -72,7 +72,12 @@ def summarize(body,case,live):
                           ("db_preflight","embedding","db_search","db_connection_release","evidence_selection","llm")},
             "embedding_calls":number(usage.get("embedding_calls")),"llm_calls":number(usage.get("llm_calls")),
             "input_tokens":number(usage.get("input_tokens")),"output_tokens":number(usage.get("output_tokens")),
-            "reasoning_tokens":number(usage.get("reasoning_tokens"))}
+            "reasoning_tokens":number(usage.get("reasoning_tokens")),
+            "cached_input_tokens":number(usage.get("cached_input_tokens")),
+            "planner_input_tokens":number(usage.get("planner_input_tokens")),
+            "planner_output_tokens":number(usage.get("planner_output_tokens")),
+            "answer_cache_hit":usage.get("answer_cache_hit") is True,
+            "message_utf8_bytes":number((usage.get("prompt_regions") or {}).get("message_utf8_bytes"))}
 
 def run(cases,live=False,repeat=1,port=8000,token=None,opener=None):
     if not 1<=repeat<=3 or len(cases)*repeat>12 or not 1<=port<=65535:
@@ -105,6 +110,23 @@ def run(cases,live=False,repeat=1,port=8000,token=None,opener=None):
             results.append(item)
     return {"scope":"local authorized API; no semantic correctness claim","live":live,"requests":len(results),"results":results}
 
+def efficiency(report):
+    """Only score independently rubric-labeled LIVE cases. Missing usage is not zero."""
+    rows=report["results"]
+    if not report.get("live"):return {"scope":"MOCK: no answer accuracy or token efficiency"}
+    eligible=[r for r in rows if r.get("expected_status") and r.get("answer_rubric") is not None]
+    if not eligible:return {"scope":"no independently labeled fact/page rubric","labeled":0}
+    def correct(r):return r.get("http")==200 and r.get("expected_match") is True and r.get("answer_rubric",{}).get("rubric_pass") is True and r.get("citations_valid") is not False and not r.get("truncated")
+    count=sum(correct(r) for r in eligible)
+    known=all(type(r.get("input_tokens")) in (int,float) and type(r.get("output_tokens")) in (int,float) for r in eligible)
+    tokens=sum(r["input_tokens"]+r["output_tokens"]+(r.get("planner_input_tokens") or 0)+(r.get("planner_output_tokens") or 0) for r in eligible) if known else None
+    elapsed=sum(r["client_elapsed_ms"] for r in eligible)
+    return {"scope":"labeled rubric, not semantic correctness; final generation plus reported planner tokens, embedding excluded",
+            "labeled":len(eligible),"correct":count,"accuracy":count/len(eligible),
+            "tokens":tokens,"tokens_per_correct":tokens/count if tokens is not None and count else None,
+            "ms_per_correct":elapsed/count if count else None,
+            "mean_ms":elapsed/len(eligible)}
+
 def compare(base,current):
     if base.get("live")!=current.get("live"):
         raise ValueError("cannot compare different modes")
@@ -119,6 +141,7 @@ def compare(base,current):
                      "baseline_mean_ms":round(mean(old),2) if old else None,
                      "current_mean_ms":round(mean(new),2) if new else None,
                      "delta_ms":round(mean(new)-mean(old),2) if old and new else None}
+    result["efficiency"]={"baseline":efficiency(base),"current":efficiency(current)}
     return result
 
 def main():

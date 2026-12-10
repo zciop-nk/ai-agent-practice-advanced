@@ -454,6 +454,10 @@ def specialist(s: State):
         raise ValueError("invalid RAG_ANSWER_CHAIN")
     s,cap,policy_stats,model_kwargs=answer_execution(s)
     if not s.get("evidence"):return budget_abstention(s,policy_stats)
+    from scripts.verified_answer_cache import cache_key,cached_result,store_result
+    key=cache_key(s,cap,model_kwargs)
+    hit=cached_result(key,prior,sent,cap,policy_stats)
+    if hit is not None:return hit
     from time import perf_counter
     started = perf_counter()
     extra = {}
@@ -468,7 +472,7 @@ def specialist(s: State):
         else:
             msg = model.invoke(build_messages(s))
     if policy_stats:extra["execution_policy"]=policy_stats
-    return _finish_specialist(prior,sent,extra,msg,started,max_output_tokens=cap)
+    return store_result(key,_finish_specialist(prior,sent,extra,msg,started,max_output_tokens=cap))
 
 async def async_specialist(s: State):
     if not s["live"] or not s.get("evidence"):
@@ -485,6 +489,10 @@ async def async_specialist(s: State):
         raise ValueError("invalid RAG_ANSWER_CHAIN")
     s,cap,policy_stats,model_kwargs=answer_execution(s)
     if not s.get("evidence"):return budget_abstention(s,policy_stats)
+    from scripts.verified_answer_cache import cache_key,cached_result,store_result
+    key=cache_key(s,cap,model_kwargs)
+    hit=cached_result(key,prior,sent,cap,policy_stats)
+    if hit is not None:return hit
     from time import perf_counter
     started = perf_counter()
     extra = {}
@@ -502,7 +510,7 @@ async def async_specialist(s: State):
         else:
             msg = await model.ainvoke(build_messages(s))
     if policy_stats:extra["execution_policy"]=policy_stats
-    return _finish_specialist(prior,sent,extra,msg,started,max_output_tokens=cap)
+    return store_result(key,_finish_specialist(prior,sent,extra,msg,started,max_output_tokens=cap))
 
 def _finish_specialist(prior,sent,extra,msg,started,*,max_output_tokens=None):
     from time import perf_counter
@@ -519,8 +527,9 @@ def _finish_specialist(prior,sent,extra,msg,started,*,max_output_tokens=None):
     execution_policy=extra.pop("execution_policy",None)
     usage = {**prior, "llm_calls": prior.get("llm_calls",0)+1, "http_requests": sent, "max_output_tokens": max_output_tokens or chat_max_tokens(),
              **({"answer_policy":execution_policy} if execution_policy is not None else {}),
-             **({"prompt_regions":prompt_metrics,"cached_input_tokens":input_details.get("cache_read"),
-                 "cache_creation_input_tokens":input_details.get("cache_creation")} if prompt_metrics is not None else {}),
+             **({"prompt_regions":prompt_metrics} if prompt_metrics is not None else {}),
+             **({"cached_input_tokens":input_details.get("cache_read"),
+                 "cache_creation_input_tokens":input_details.get("cache_creation")} if prompt_metrics is not None or os.getenv("RAG_PROFILE_PROMPT")=="1" else {}),
              "input_tokens": meta.get("input_tokens"), "output_tokens": meta.get("output_tokens"),
              "reasoning_tokens": details.get("reasoning"),
              "finish_reason": finish if isinstance(finish, str) else None,

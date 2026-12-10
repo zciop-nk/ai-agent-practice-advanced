@@ -110,6 +110,13 @@ def _prepare(model,build_messages):
         return built
     return answer_chain(model,messages),mode,failure,nli
 
+def legacy_prompt_metrics(state,build_messages,mode):
+    from scripts.compact_answer import region_metrics
+    messages=build_messages(state)
+    system=messages[0][1]
+    if mode=="extractive":system+=" 원문 문구를 그대로 발췌하고 문장마다 인용한다. 바꾸어 쓰지 않는다."
+    return region_metrics([(messages[0][0],system+CONTRACT),messages[1]],RagAnswer)
+
 def _parse_failure(exc,failure):
     if failure!="abstain" and os.getenv("RAG_EXTRACTIVE_RECOVERY")!="1":raise exc
     if exc.raw is None:raise exc
@@ -122,6 +129,7 @@ def invoke(model,state,build_messages):
     chain,mode,failure,nli=_prepare(model,build_messages) if os.getenv("RAG_COMPACT_ANSWER")!="1" else _compact_prepare(model,state)
     metrics=None
     if isinstance(chain,tuple):chain,metrics=chain
+    elif os.getenv("RAG_PROFILE_PROMPT")=="1":metrics=legacy_prompt_metrics(state,build_messages,mode)
     recovery=None
     try:result=chain.invoke(state)
     except StructuredOutputError as exc:
@@ -140,6 +148,7 @@ async def ainvoke(model,state,build_messages):
     else:chain,mode,failure,nli=await asyncio.to_thread(_prepare,model,build_messages)
     metrics=None
     if isinstance(chain,tuple):chain,metrics=chain
+    elif os.getenv("RAG_PROFILE_PROMPT")=="1":metrics=legacy_prompt_metrics(state,build_messages,mode)
     recovery=None
     try:result=await chain.ainvoke(state)
     except StructuredOutputError as exc:
