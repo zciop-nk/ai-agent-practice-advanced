@@ -119,3 +119,35 @@ def matched_excerpt_regions(excerpt, regions, max_lines=8):
     if len(selected)>1 and review_geometry({"status":"OK","regions":selected,"backtracks":0})["possible_parallel_lines"]:
         return None
     return [r["bbox_pdf"] for r in selected]
+
+def propose_grid(page,*,x_tolerance=12,y_tolerance=7):
+    """Conservative rectangular grid *candidate* from native line boxes.
+    No automatic table or column classification. Preserve original line indices.
+    """
+    regions=page.get("regions") or []
+    unavailable={"status":"REVIEW_REQUIRED","rows":[],"reason":"ambiguous_or_unavailable"}
+    if page.get("status")!="OK" or not 4<=len(regions)<=2000:
+        return unavailable
+    import math
+    for r in regions:
+        box=r.get("bbox_pdf")
+        if not isinstance(box,(list,tuple)) or len(box)!=4 or not all(type(x) in (int,float) and math.isfinite(x) for x in box) or box[0]>=box[2] or box[1]>=box[3]:
+            return unavailable
+    rows=[]
+    for idx in sorted(range(len(regions)),key=lambda i:(-regions[i]["bbox_pdf"][3],regions[i]["bbox_pdf"][0])):
+        top=regions[idx]["bbox_pdf"][3]
+        if not rows or abs(rows[-1][0]-top)>y_tolerance:
+            rows.append((top,[idx]))
+        else:rows[-1][1].append(idx)
+    grid=[sorted(indices,key=lambda i:regions[i]["bbox_pdf"][0]) for _,indices in rows]
+    if len(grid)<2 or len(grid[0])<2 or any(len(row)!=len(grid[0]) for row in grid):
+        return unavailable
+    anchors=[regions[i]["bbox_pdf"][0] for i in grid[0]]
+    for row in grid:
+        if any(abs(regions[i]["bbox_pdf"][0]-x)>x_tolerance for i,x in zip(row,anchors)):
+            return unavailable
+        if any(regions[a]["bbox_pdf"][2]+2>regions[b]["bbox_pdf"][0] for a,b in zip(row,row[1:])):
+            return unavailable
+    return {"status":"GRID_CANDIDATE","review_required":True,
+            "rows":[[{"region_index":i,"text":regions[i]["text"],"bbox_pdf":regions[i]["bbox_pdf"]} for i in row] for row in grid],
+            "reason":"aligned_rows_and_columns_not_semantically_classified"}

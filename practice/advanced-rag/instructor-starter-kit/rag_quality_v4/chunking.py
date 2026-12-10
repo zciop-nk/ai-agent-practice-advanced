@@ -137,3 +137,64 @@ def coverage_report(rows,pages):
         results.append({"page":page,"aligned":valid,"nonspace_total":total,
                         "nonspace_covered":count,"coverage":count/total if total else 1.0})
     return results
+
+def build_bounded_parents(pages,digest,source,*,size,overlap,parent_size=1600):
+    """Child windows retain exact offsets; parents are bounded same-page windows.
+    Keep v4 ID space separate and do not change production ingestion.
+    """
+    if not 0<=overlap<size<=parent_size<=12000:
+        raise ValueError("invalid parent size")
+    rows,parents={},{}
+    for page,text in pages:
+        children,_=build_chunks([(page,text)],digest,source,size=size,overlap=overlap,strategy="boundary")
+        prefix=f"{digest}-bounded-parent-{size}-{overlap}-{parent_size}:{page}"
+        for child in children:
+            a,b=child["content_start"],child["content_end"]
+            # Reuse parent buckets when they fully contain a child.
+            start=(a//parent_size)*parent_size
+            end=min(len(text),start+parent_size)
+            if b>end:
+                start=max(0,b-parent_size)
+                end=b
+            raw=text[start:end]
+            left=start+len(raw)-len(raw.lstrip())
+            right=start+len(raw.rstrip())
+            pid=f"{prefix}:parent:{left}:{right}"
+            parents[pid]={"id":pid,"source":source,"page":page,"content":text[left:right],
+                          "start":start,"end":end,"content_start":left,"content_end":right}
+            cid=f"{prefix}:child:{child['start']}"
+            rows[cid]={**child,"id":cid,"parent_id":pid}
+    return list(rows.values()),parents
+
+def expand_parents_balanced(selected,indexed,parents,*,max_chars=6000):
+    """Reserve selected child evidence first; expand only with remaining budget.
+    Return child IDs separately when an expanded parent replaces them.
+    """
+    if max_chars<1:raise ValueError("invalid budget")
+    by_id={r["id"]:r for r in indexed}
+    result=[]
+    seen=set()
+    remaining=max_chars
+    for row in selected:
+        child=by_id.get(row["id"])
+        if not child or child["id"] in seen or len(child["content"])>remaining:
+            continue
+        seen.add(child["id"])
+        result.append({**child,"selected_child_ids":[child["id"]]})
+        remaining-=len(child["content"])
+    for i,child in enumerate(result):
+        if child is None:continue
+        parent=parents.get(child.get("parent_id"))
+        if not parent:continue
+        members=[j for j,row in enumerate(result) if row is not None and row.get("parent_id")==parent["id"]]
+        if not members or members[0]!=i:continue
+        if any(result[j]["page"]!=parent["page"] or result[j]["source"]!=parent["source"] or
+               result[j]["content"] not in parent["content"] for j in members):
+            continue
+        cost=len(parent["content"])-sum(len(result[j]["content"]) for j in members)
+        if cost>remaining:continue
+        ids=[result[j]["id"] for j in members]
+        result[i]={**parent,"selected_child_ids":ids}
+        for j in members[1:]:result[j]=None
+        remaining-=cost
+    return [r for r in result if r is not None]
