@@ -43,7 +43,7 @@ def main():
     variations=[]
     for copies in (1,3,10,30):
         for protected in (False,True):
-            rows=[{**r,"content":sentence["t"]+" "+("별도 가상 교육 기록이다. "*copies)+(" 다만 예외 조건 3개가 있다." if protected else "")} for r,sentence in zip(state["evidence"],ref["sentences"])]
+            rows=[{**r,"content":sentence["text"]+" "+("별도 가상 교육 기록이다. "*copies)+(" 다만 예외 조건 3개가 있다." if protected else "")} for r,sentence in zip(state["evidence"],ref["sentences"])]
             s={**window_state,"evidence":rows}
             with patch.dict(os.environ,{"RAG_LEAN_PACKED":"1"}):
                 initial=measure(messages(s),LeanAnswer,short)

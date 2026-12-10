@@ -32,7 +32,9 @@ class AnswerCache:
         if result.get("verification_status")!="PASSED" or result.get("answer_status") not in ("ANSWER","PARTIAL") or result.get("recovery_status") or (result.get("usage") or {}).get("truncated") is True or (result.get("usage") or {}).get("empty_answer") is True:
             return
         value={k:copy.deepcopy(result[k]) for k in ("answer","answer_status","cited_source_ids","verification_status","verification_metrics","answer_sentences") if k in result}
-        if len(value.get("answer",""))>24000:return
+        if not isinstance(value.get("answer"),str) or not value["answer"].strip() or len(value["answer"])>24000:return
+        ids=value.get("cited_source_ids")
+        if not isinstance(ids,list) or not ids or not all(isinstance(x,str) and x for x in ids) or len(set(ids))!=len(ids):return
         with self.lock:
             now=self.clock()
             for k in list(self.items):

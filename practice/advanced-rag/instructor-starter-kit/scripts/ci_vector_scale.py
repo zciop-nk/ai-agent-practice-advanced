@@ -10,13 +10,14 @@ import psycopg
 ARGS=dict(host="127.0.0.1",port=5432,dbname="parent_ci",user="postgres",password="ci-only-password",connect_timeout=5)
 SQL="SELECT id FROM ax2_scale_ci.vectors ORDER BY embedding OPERATOR(extensions.<=>) %s::extensions.vector LIMIT 10"
 def vector(v):return "["+",".join(f"{x:.7f}" for x in v)+"]"
-def query(conn,v,exact):
+def query(conn,v,exact,ef=80):
     with conn.cursor() as c:
         c.execute("SET LOCAL statement_timeout='20s'")
         c.execute("SET LOCAL enable_indexscan="+("off" if exact else "on"))
         c.execute("SET LOCAL enable_bitmapscan="+("off" if exact else "on"))
         c.execute("SET LOCAL enable_seqscan="+("on" if exact else "off"))
-        c.execute("SET LOCAL hnsw.ef_search=80")
+        if ef not in (20,40,80,160):raise ValueError("invalid ef_search")
+        c.execute("SELECT set_config('hnsw.ef_search',%s,true)",(str(ef),))
         t=perf_counter();c.execute(SQL,(v,));ids=[x[0] for x in c.fetchall()]
         return ids,(perf_counter()-t)*1000
 def plan_nodes(node):
@@ -49,13 +50,16 @@ def main():
                 c.execute("CREATE INDEX scale_hnsw ON ax2_scale_ci.vectors USING hnsw (embedding extensions.vector_cosine_ops)")
                 build_ms=(perf_counter()-t)*1000
             conn.commit();inserted=n
-            results=[]
+            results=[];sweep={ef:[] for ef in (20,40,80,160)}
             for i,v in enumerate(qs):
                 times={};ids={}
                 for exact in ((True,False) if i%2 else (False,True)):
                     with conn.transaction():ids[exact],times[exact]=query(conn,v,exact)
                 assert len(ids[True])==10 and len(set(ids[False]))==10
                 results.append({"exact_ms":times[True],"hnsw_ms":times[False],"recall":len(set(ids[True])&set(ids[False]))/10})
+                for ef in ((20,40,80,160) if i%2 else (160,80,40,20)):
+                    with conn.transaction():found,ms=query(conn,v,False,ef)
+                    sweep[ef].append((len(set(ids[True])&set(found))/10,ms))
             with conn.transaction():exact_plan=explain(conn,qs[0],True)
             with conn.transaction():hnsw_plan=explain(conn,qs[0],False)
             assert "Seq Scan" in exact_plan and "Index Scan" in hnsw_plan
@@ -66,10 +70,17 @@ def main():
                 return len(ids), (perf_counter()-t)*1000
             t=perf_counter()
             with ThreadPoolExecutor(max_workers=4) as pool:parallel=list(pool.map(concurrent,qs))
+            concurrency=[]
+            for workers in (1,8):
+                start=perf_counter()
+                with ThreadPoolExecutor(max_workers=workers) as pool:sample=list(pool.map(concurrent,qs))
+                assert all(count==10 for count,_ in sample)
+                concurrency.append({"workers":workers,"requests":len(sample),"wall_ms":(perf_counter()-start)*1000,"median_ms":median(ms for _,ms in sample)})
             assert all(count==10 for count,_ in parallel)
             reports.append({"documents":n,"dimensions":256,"queries":len(qs),"exact_ms_median":median(x["exact_ms"] for x in results),
                 "hnsw_ms_median":median(x["hnsw_ms"] for x in results),"hnsw_recall_at10":mean(x["recall"] for x in results),
-                "index_build_ms":build_ms,"exact_plan":exact_plan,"hnsw_plan":hnsw_plan,
+                "ef_search_sweep":{str(ef):{"recall_at10":mean(x[0] for x in items),"median_ms":median(x[1] for x in items)} for ef,items in sweep.items()},
+                "concurrency_sweep":concurrency,"index_build_ms":build_ms,"exact_plan":exact_plan,"hnsw_plan":hnsw_plan,
                 "parallel_workers":4,"parallel_requests":len(parallel),"parallel_wall_ms":(perf_counter()-t)*1000,
                 "parallel_fresh_connection_ms_median":median(ms for _,ms in parallel)})
     report={"scope":"isolated synthetic scale/ANN comparison; 256 dims, not operational 1536-d embeddings or Supabase","results":reports,"promotion_allowed":False}

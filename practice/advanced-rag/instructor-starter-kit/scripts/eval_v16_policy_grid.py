@@ -75,7 +75,7 @@ def chunk_grid():
                 for q,f in zip(queries,facts):
                     selected,_,_=retrieve(backend,emb,q,"hybrid",4)
                     hits.append(any(f in x["content"] for x in selected))
-                    expanded=expand_parents_balanced(selected,rows,parents,max_chars=6000)[0] if parents else selected
+                    expanded=expand_parents_balanced(selected,rows,parents,max_chars=6000) if parents else selected
                     expanded_hits.append(any(f in x["content"] for x in expanded))
                     chars.append(sum(len(x["content"]) for x in expanded))
                 report[f"{strategy}:{size}:{overlap}"]={"chunks":len(rows),"parents":len(parents),"build_ms":build_ms,
