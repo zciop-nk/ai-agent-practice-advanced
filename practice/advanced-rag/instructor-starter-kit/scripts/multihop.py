@@ -47,6 +47,7 @@ def merge_hops(first,second,link,k=4):
 
 def aggregate(first,second,link):
     a,b=first["usage"],second["usage"]
+    # 근거 개수는 프로파일링 유무와 무관한 실행 정책이다.
     k=a.get("retrieval",{}).get("final_k",4)
     evidence=merge_hops(first["evidence"],second["evidence"],link,k)
     usage={**a,"embedding_calls":a.get("embedding_calls",0)+b.get("embedding_calls",0),
