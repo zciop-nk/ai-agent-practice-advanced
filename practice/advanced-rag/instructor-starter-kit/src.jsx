@@ -520,6 +520,7 @@ function App() {
 ['DB 연결 재사용',result.body?.usage?.retrieval?.connection_reused],
 ['개인 DB 검색 정책',result.body?.usage?.retrieval?.ranking],
 ['선정 근거 수',result.body?.usage?.retrieval?.selected],
+['키워드 검색 횟수',result.body?.usage?.retrieval?.keyword_search_queries],
 ['DB 사전 검사 최적화',result.body?.usage?.retrieval?.fast_preflight],
 ['임베딩 캐시 적중',result.body?.usage?.retrieval?.embedding_cache_hits],
 ['근거 선정 (ms)',result.body?.usage?.timings_ms?.evidence_selection],

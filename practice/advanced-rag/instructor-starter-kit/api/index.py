@@ -224,7 +224,8 @@ def retrieve(s: State):
 def retrieve_personal(s: State):
     from scripts import personal_postgres as pg
     from scripts.evidence import CANDIDATES
-    from scripts.personal_ranking import select_personal, MODES
+    from scripts.personal_ranking import select_personal, MODES, FULL_MODES
+    from agentic.retrieval import keyword_terms
     from rag_quality_v4.planning import plan
     from langchain_openai import OpenAIEmbeddings
     from contextlib import nullcontext
@@ -267,7 +268,14 @@ def retrieve_personal(s: State):
             raise ValueError("Embedding count mismatch")
         timings["embedding"] = round((perf_counter()-started)*1000,2)
         started = perf_counter()
-        rows = pg.search_on(conn, schema, vectors, CANDIDATES) if reuse else pg.search(vectors, CANDIDATES)
+        lexical_queries=0
+        if ranking in FULL_MODES:
+            term_lists=[keyword_terms(q) for q in queries]
+            lexical_queries=sum(bool(terms) for terms in term_lists)
+            rows=(pg.search_hybrid_on(conn,schema,vectors,term_lists,CANDIDATES) if reuse
+                  else pg.search_hybrid(vectors,term_lists,CANDIDATES))
+        else:
+            rows = pg.search_on(conn, schema, vectors, CANDIDATES) if reuse else pg.search(vectors, CANDIDATES)
         timings["db_search"] = round((perf_counter()-started)*1000,2)
         started = perf_counter()
     timings["db_connection_release"] = round((perf_counter()-started)*1000,2)
@@ -279,6 +287,7 @@ def retrieve_personal(s: State):
         "http_requests": dict(sent), "retrieval": {"backend":"postgres","rpc":"poc_match_chunks",
         "query_parts":len(queries)-1,"candidates":len(rows),"db_search_queries":len(vectors),
         **({"connection_reused":reuse,"ranking":ranking,"selected":len(evidence),
+            "keyword_search_queries":lexical_queries,
             "fast_preflight":os.getenv("RAG_PERSONAL_FAST_PREFLIGHT")=="1",
             "embedding_cache_enabled":cache_enabled,"embedding_cache_hits":cache_hits} if profile else {})}}}
 

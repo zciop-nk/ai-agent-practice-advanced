@@ -1,11 +1,29 @@
-"""Optional candidate-only lexical reranking of personal PostgreSQL vector results.
-Not full-corpus BM25 or semantic reranking. No new provider call or DB access scope.
+"""Opt-in personal retrieval policies: candidate rerank or independent full-corpus BM25.
+Full hybrid uses already-authorized read-only lexical results, not a cross-encoder.
 """
 from collections import defaultdict
 from agentic.retrieval import keyword_terms, bm25_rank, fuse_and_rerank, is_relevant
 from scripts.evidence import select_evidence, strip_notice
 
-MODES = ("vector", "candidate_hybrid", "candidate_hybrid_filtered")
+FULL_MODES = ("full_hybrid", "full_hybrid_filtered")
+MODES = ("vector", "candidate_hybrid", "candidate_hybrid_filtered", *FULL_MODES)
+
+def channel_weights(query):
+    """Fixed, inspectable hypothesis: emphasize rare codes and legal article references."""
+    import re
+    exact=bool(re.search(r"[A-Za-z]+[-_]\d+|제\s*\d+\s*조|\b[A-Za-z]+\d+\b",query))
+    return {"vector":0.35,"keyword":0.65} if exact else {"vector":0.60,"keyword":0.40}
+
+def rank_full(rows, query, filtered=False):
+    terms=keyword_terms(query)
+    ranked=fuse_and_rerank(rows,terms,strategy="hybrid")
+    weights=channel_weights(query)
+    # RRF rank fusion only: no incompatible cross-channel raw score comparisons.
+    ranked.sort(key=lambda d:(-sum(weights[c]/(60+rk) for c,rk in d["ranks"].items()),str(d["id"])))
+    if filtered:
+        ranked=[d for d in ranked if is_relevant(d)]
+    return ranked
+
 
 def select_personal(rows, queries, mode="vector"):
     if mode not in MODES:
@@ -18,6 +36,10 @@ def select_personal(rows, queries, mode="vector"):
     ranked_rows = []
     for i, query in enumerate(queries):
         ordered = sorted(groups[i], key=lambda r:(r["rank"], str(r["id"])))
+        if mode in FULL_MODES:
+            ranked=rank_full(ordered,query,filtered=mode.endswith("_filtered"))
+            ranked_rows.extend({**d,"query_index":i,"rank":j} for j,d in enumerate(ranked,1))
+            continue
         by_id = {}
         for row in ordered:
             by_id.setdefault(row["id"], row)

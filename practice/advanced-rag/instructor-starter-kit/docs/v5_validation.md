@@ -51,3 +51,7 @@ Node citation tests are at the Starter Kit root rather than tests/, because the 
 ## Batch 7 — compatibility checks
 - Adjacent citations are allowed; model-provided HTML/links and unsupported explicit law/article references are rejected by conservative guards. These checks can over-reject and do not verify semantic relationships, legal applicability or real-world safety.
 - Chapter 02 lab/extension unittest now runs in existing CI. Preview verification accepts a noninteractive approved URL, reports authentication errors separately, and does not change deployment protection.
+
+## Batch 8 — independent personal lexical retrieval
+- New opt-in full_hybrid/full_hybrid_filtered modes run parameterized BM25 across the authorized personal legacy table independently of dense candidates and fuse channels with fixed query-dependent RRF weights. No DDL or shared schema changes; vector remains default.
+- SQL lexical matching uses lowercase substring term frequency and the existing 15s statement timeout. No Korean morphological analysis, FTS index, cross-encoder or proven optimal weights. SQL unit tests mock cursor; actual PostgreSQL execution plan, equivalence and latency still require personal-environment testing.

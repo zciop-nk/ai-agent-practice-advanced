@@ -126,3 +126,64 @@ def search(vectors,k=4):
     vv=_validated_vectors(vectors,k)
     with connection() as (conn,schema):
         return _search_on(conn,schema,vv,k)
+
+def _lexical_on(conn, schema, term_lists, k):
+    """Independent BM25 over the authorized personal legacy table.
+
+    Parameterized values and quoted schema; no writes or migration. Existing
+    statement_timeout applies. Korean compound matching uses substrings, not a
+    morphological tokenizer. Suitable for bounded classroom corpus evaluation.
+    """
+    if not 1<=k<=10 or not 1<=len(term_lists)<=4:
+        raise ValueError("Invalid lexical search bounds")
+    if any(len(terms)>8 or any(not isinstance(t,str) or not 1<=len(t)<=100
+            or not re.fullmatch(r"[가-힣a-z0-9]+",t) for t in terms)
+           for terms in term_lists):
+        raise ValueError("Invalid lexical search terms")
+    query=sql.SQL("""
+        WITH docs AS MATERIALIZED (
+            SELECT id, lower(content) AS body,
+                   greatest(char_length(content),1)::double precision AS dl
+            FROM {}.poc_chunks WHERE content IS NOT NULL
+        ), terms AS (
+            SELECT DISTINCT term FROM unnest(%s::text[]) AS q(term)
+        ), stats AS (
+            SELECT count(*)::double precision AS n, avg(dl) AS av FROM docs
+        ), freqs AS MATERIALIZED (
+            SELECT d.id,d.dl,t.term,
+                   ((char_length(d.body)-char_length(replace(d.body,t.term,'')))
+                    /char_length(t.term))::double precision AS tf
+            FROM docs d CROSS JOIN terms t
+            WHERE strpos(d.body,t.term)>0
+        ), dfs AS (
+            SELECT term,count(*)::double precision AS df FROM freqs GROUP BY term
+        ), scores AS (
+            SELECT f.id, sum(ln(1+(s.n-d.df+0.5)/(d.df+0.5))
+                * f.tf*2.5/(f.tf+1.5*(0.25+0.75*f.dl/s.av))) AS score
+            FROM freqs f JOIN dfs d USING(term) CROSS JOIN stats s GROUP BY f.id
+        )
+        SELECT c.id,c.source,c.page,c.content,s.score::double precision AS keyword_score
+        FROM scores s JOIN {}.poc_chunks c ON c.id=s.id
+        ORDER BY s.score DESC,c.id LIMIT %s
+    """).format(sql.Identifier(schema),sql.Identifier(schema))
+    rows=[]
+    with conn.cursor(row_factory=dict_row) as cur:
+        for i,terms in enumerate(term_lists):
+            if not terms:
+                continue
+            cur.execute(query,(list(terms),k))
+            rows.extend({**row,"channel":"keyword","similarity":None,
+                         "query_index":i,"rank":j}
+                        for j,row in enumerate(cur.fetchall(),1))
+    return rows
+
+def search_hybrid_on(conn,schema,vectors,term_lists,k=4):
+    if len(vectors)!=len(term_lists):
+        raise ValueError("Query/vector count mismatch")
+    dense=search_on(conn,schema,vectors,k)
+    return [{**row,"channel":"vector"} for row in dense]+_lexical_on(conn,schema,term_lists,k)
+
+def search_hybrid(vectors,term_lists,k=4):
+    _validated_vectors(vectors,k)
+    with connection() as (conn,schema):
+        return search_hybrid_on(conn,schema,vectors,term_lists,k)
