@@ -1,5 +1,5 @@
 """Browser verification of built UI with intercepted API fixtures, no actual DB or model."""
-import json, threading
+import json, threading, hashlib, re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -32,6 +32,11 @@ def exercise(page,width,theme):
         if path=="/api/query":
             if state["query"]=="error":return reply({"detail":"fixture refused"},403)
             if state["query"]=="network":return route.abort()
+            if state["query"]=="pdf_source":
+                data=b"%PDF-1.4 fixture"
+                cid=hashlib.sha256(data).hexdigest()+":2:0"
+                return reply({"mode":"LIVE","route":"prevention","answer_status":"ANSWER","answer":"확인 [출처: "+cid+"]",
+                    "sources":[{"id":cid,"source":"fixture.pdf","page":2}],"cited_source_ids":[cid],"usage":{"embedding_calls":1,"llm_calls":1}})
             if state["query"]=="structured":
                 return reply({"mode":"LIVE","route":"prevention","answer_status":"PARTIAL",
                     "answer":"**강조** *기울임* ~~삭제~~\n\n### 제목\n\n- 목록 [출처: fixture-cite-1]\n- 다른 항목\n\n| 항목 | 상태 |\n| --- | --- |\n| 확인 | 완료 |\n\n> 인용문\n\n`code`",
@@ -185,6 +190,14 @@ def exercise(page,width,theme):
     expect(page.locator("#rag-source-1 .source-preview-body")).to_have_text("검토용 근거 텍스트")
     overflow(page)
     snap(page,f"{width}-{theme}-structured-citation")
+    state["query"]="pdf_source";run.click()
+    source_pdf=page.locator(".source-pdf-access")
+    expect(source_pdf).to_be_visible()
+    source_pdf.locator("input").set_input_files({"name":"fixture.pdf","mimeType":"application/pdf","buffer":b"%PDF-1.4 wrong"})
+    expect(source_pdf.get_by_role("alert")).to_contain_text("일치하지")
+    source_pdf.locator("input").set_input_files({"name":"fixture.pdf","mimeType":"application/pdf","buffer":b"%PDF-1.4 fixture"})
+    expect(source_pdf.get_by_role("link",name="2페이지 열기")).to_have_attribute("href",re.compile(r"^blob:.*#page=2$"))
+    overflow(page)
     state["query"]="incomplete";run.click()
     expect(page.locator("#status")).to_contain_text("답변 생성 미완료")
     expect(page.locator("#rag-answer")).to_have_count(0)

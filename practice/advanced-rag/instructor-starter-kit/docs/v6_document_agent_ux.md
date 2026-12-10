@@ -9,3 +9,5 @@ Implemented in this batch:
 - Dropdown viewport clamping, synthetic library retry dependency, browser regression extension.
 
 Not done: actual private PDF parsing/geometry and provenance upload, full PDF viewer with authenticated original bytes, table/cell reconstruction, Agent live failure/latency tests, visual inspection of all menus, true semantic verification, actual DB benchmarking, production deployment. Existing original 124-item checklist has not been recovered; these are implementation batches, not a claim of 124/124 completion.
+
+Additional batch: browser-local original PDF selection and SHA-256 identity check for legacy chunk IDs; matched page links only. No upload/storage access or invented geometric highlight. RAG result-wait cancellation uses AbortController and explicitly does not promise server or billing cancellation. Theme-token material notice and retrieval diagnostics. Browser fixture covers wrong/matching file hash; Node tests cover source ID/page matching and byte digest.

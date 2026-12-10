@@ -3,7 +3,8 @@ import CrudPanel from './CrudPanel.jsx';
 import SelectField from './SelectField.jsx';
 import QualityPanel from './QualityPanel.jsx';
 import SyntheticLibrary from './SyntheticLibrary.jsx';
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
+import SourcePdfAccess from './SourcePdfAccess.jsx';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './workspace.css';
 import { createRoot } from 'react-dom/client';
@@ -117,11 +118,11 @@ function Workspace({children}) {
 }
 
 // Turns a fetch outcome into one of: network failure, HTTP response with JSON body, HTTP response without JSON body.
-async function callQuery(question, live, token, quality=null) {
+async function callQuery(question, live, token, quality=null, signal) {
   let response;
   try {
     response = await fetch(quality?'/api/quality/query':'/api/query', {
-      method: 'POST',
+      signal, method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(live ? { Authorization: 'Bearer ' + token } : {}) },
       body: JSON.stringify(quality?{question,strategy:quality.strategy,...(quality.documentId?{document_ids:[quality.documentId]}:{})}:{ question, live }),
     });
@@ -435,6 +436,9 @@ function App() {
   const [token, setToken] = useState('');
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [cancelled,setCancelled]=useState(false);
+  const queryRequest=useRef(null);
+  useEffect(()=>()=>queryRequest.current?.abort(),[]);
 
   const [offline,setOffline]=useState(false);
   const [strategy,setStrategy]=useState('hybrid');
@@ -458,12 +462,18 @@ function App() {
   useResultReveal('query',busy,!!result);
   async function ask(e) {
     e.preventDefault();
-    setBusy(true);setResult(null);
+    queryRequest.current?.abort();
+    const controller=new AbortController();queryRequest.current=controller;
+    setBusy(true);setResult(null);setCancelled(false);
     try {
-      setResult(await callQuery(question, live, token, offline&&!live?{strategy,documentId}:null));
+      const next=await callQuery(question, live, token, offline&&!live?{strategy,documentId}:null,controller.signal);
+      if(!controller.signal.aborted)setResult(next);
     } finally {
-      setBusy(false);
+      if(!controller.signal.aborted)setBusy(false);
     }
+  }
+  function cancelQuery(){
+    queryRequest.current?.abort();setBusy(false);setCancelled(true);
   }
 
   return (
@@ -485,11 +495,12 @@ function App() {
           </>}
         </div>}
         {live && <div className="field-group"><label className="field-label" htmlFor="rag-token">서비스 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
-        <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : '질문하기'}</button></div>
+        <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : '질문하기'}</button>{busy&&<button type="button" onClick={cancelQuery}>결과 기다리기 중단</button>}</div>
         <SafetyNotice/>
       </form>
       <div className="result-pane" data-empty={!busy&&!result} aria-busy={busy}><PaneHeading title="답변 및 근거" result/>
       {busy && <QueryProgress/>}
+      {cancelled&&!result&&!busy&&<p role="status" className="plain-explanation">결과 기다리기를 중단했어요. 이미 서버에서 시작한 요청이나 과금은 취소되지 않을 수 있어요.</p>}
       {!result && !busy && <EmptyResult title="질문을 입력해 보세요" suggestions={offline?['사다리 각도는 몇 도인가요?','사다리 각도는 몇 도인가요? 서울 날씨는 무엇인가요?','오늘 서울 날씨는?']:['작업 현장에서 안전모 착용 기준은 무엇인가요?','고소 작업 전 확인해야 할 안전수칙은 무엇인가요?']} onChoose={q=>{setQuestion(q);document.getElementById('rag-question')?.focus();}}>RAG 답변과 참고 근거가 이곳에 표시돼요. 추천 질문을 선택해 시작할 수도 있어요.</EmptyResult>}
       {result && (
         <section className="result-content">
@@ -499,7 +510,7 @@ function App() {
             {result.body?.mode&&<span className="http-label">{result.body.mode}</span>}
           </p>
           {(result.body?.materials ?? []).filter((m) => m.material === 'synthetic').length > 0 && (
-            <p id="material-notice" role="note" style={{ background: '#fef3c7', padding: '0.5rem', fontWeight: 600 }}>
+            <p id="material-notice" role="note" className="material-notice">
               합성 교육 자료를 근거로 한 답변입니다. 실제 법령이나 산업안전 기준이 아닙니다.
               {[...new Set(result.body.materials.filter((m) => m.notice).map((m) => m.notice))].map((n) => (
                 <span key={n} style={{ display: 'block', fontWeight: 400 }}>문서 고지: {n}</span>
@@ -509,9 +520,11 @@ function App() {
           <ResponseError result={result}/>
           {queryHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
+          {result.body?.verification_status==='REJECTED'&&<p className="plain-explanation" role="note">생성된 답변이 근거 검증을 통과하지 못해 표시하지 않았어요.</p>}
           {queryIncomplete(result)&&<p className="error-explanation">모델의 답변이 완료되지 않았어요. 미완성 내용을 표시하지 않습니다. 실행 상세를 확인하세요.</p>}
           {!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} citedIds={result.body.cited_source_ids} anchorPrefix="rag"/></div>}
           {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources} anchorPrefix="rag" citedIds={result.body?.cited_source_ids} label={result.body?.mode==="LIVE"?"검색된 자료":"참고 근거"}/>}
+          {result.ok&&result.body?.mode==='LIVE'&&<SourcePdfAccess sources={result.body.sources}/>}
           <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],
 ['DB 사전 검사 (ms)',result.body?.usage?.timings_ms?.db_preflight],
 ['질문 분석 및 임베딩 (ms)',result.body?.usage?.timings_ms?.embedding],
@@ -521,6 +534,10 @@ function App() {
 ['개인 DB 검색 정책',result.body?.usage?.retrieval?.ranking],
 ['선정 근거 수',result.body?.usage?.retrieval?.selected],
 ['키워드 검색 횟수',result.body?.usage?.retrieval?.keyword_search_queries],
+['선정 근거 상한',result.body?.usage?.retrieval?.final_k],
+['로컬 재정렬',result.body?.usage?.retrieval?.reranker],
+['선정 문맥 글자 수',result.body?.usage?.retrieval?.context_chars],
+['근거 검증 상태',result.body?.verification_status],
 ['DB 사전 검사 최적화',result.body?.usage?.retrieval?.fast_preflight],
 ['임베딩 캐시 적중',result.body?.usage?.retrieval?.embedding_cache_hits],
 ['근거 선정 (ms)',result.body?.usage?.timings_ms?.evidence_selection],
