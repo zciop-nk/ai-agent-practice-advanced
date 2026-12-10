@@ -223,6 +223,25 @@ def retrieve(s: State):
     return {"evidence": rows, "usage": {"embedding_calls": 1, "llm_calls": 0, "http_requests": dict(sent)}}
 
 def retrieve_personal(s: State):
+    first=_retrieve_personal_once(s)
+    if os.getenv("RAG_PERSONAL_MULTIHOP")!="1":
+        return first
+    from scripts.multihop import bridge,aggregate
+    from scripts.retrieval_policy import context_budget
+    link=bridge(s["question"],first["evidence"])
+    if not link:
+        return first
+    second=_retrieve_personal_once({**s,"question":link["query"]},followup=True)
+    result=aggregate(first,second,link)
+    if os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1":
+        result["evidence"]=context_budget(result["evidence"])
+        details=result["usage"]["retrieval"]
+        details["selected"]=len(result["evidence"])
+        if "context_chars" in details:
+            details["context_chars"]=sum(len(r["content"]) for r in result["evidence"])
+    return result
+
+def _retrieve_personal_once(s: State, *, followup=False):
     from scripts import personal_postgres as pg
     from scripts.evidence import CANDIDATES
     from scripts.personal_ranking import select_personal, MODES, FULL_MODES
@@ -246,9 +265,9 @@ def retrieve_personal(s: State):
         from scripts.local_pair_model import load_cross_encoder
         reranker=load_cross_encoder(os.environ["RAG_LOCAL_CROSS_ENCODER_DIR"])
     adaptive=os.getenv("RAG_PERSONAL_ADAPTIVE_K")=="1"
-    exact_filter=os.getenv("RAG_PERSONAL_EXACT_FILTER")=="1"
+    exact_filter=followup or os.getenv("RAG_PERSONAL_EXACT_FILTER")=="1"
     bounded_context=os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1"
-    rewrite_enabled=os.getenv("RAG_PERSONAL_QUERY_REWRITE")=="1"
+    rewrite_enabled=not followup and os.getenv("RAG_PERSONAL_QUERY_REWRITE")=="1"
     strict_filter=os.getenv("RAG_PERSONAL_STRICT_RELEVANCE")=="1"
     timings = {}
     sent = {}

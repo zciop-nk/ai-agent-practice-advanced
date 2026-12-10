@@ -42,7 +42,7 @@ def rank_full(rows, query, filtered=False):
     return ranked
 
 
-def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_filter=False, strict_filter=False, variants=False):
+def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_filter=False, strict_filter=False, variants=False, relevance_options=None):
     if mode not in MODES:
         raise ValueError("Invalid RAG_PERSONAL_RANKING")
     if not 1<=k<=8:
@@ -60,7 +60,7 @@ def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_f
             if exact_filter:
                 ranked=exact_match_required(ranked,query)
             if strict_filter:
-                ranked=strict_relevance(ranked,query)
+                ranked=strict_relevance(ranked,query,**(relevance_options or {}))
             ranked=rerank_candidates(ranked,query,reranker)
             ranked_rows.extend({**d,"query_index":i,"rank":j} for j,d in enumerate(ranked,1))
             continue
@@ -76,7 +76,7 @@ def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_f
             if exact_filter:
                 ranked=exact_match_required(ranked,query)
             if strict_filter:
-                ranked=strict_relevance(ranked,query)
+                ranked=strict_relevance(ranked,query,**(relevance_options or {}))
             ranked=rerank_candidates(ranked,query,reranker)
             ranked_rows.extend({**d,"query_index":i,"rank":j} for j,d in enumerate(ranked,1))
             continue
@@ -92,7 +92,7 @@ def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_f
         if exact_filter:
             ranked=exact_match_required(ranked,query)
         if strict_filter:
-            ranked=strict_relevance(ranked,query)
+            ranked=strict_relevance(ranked,query,**(relevance_options or {}))
         ranked=rerank_candidates(ranked,query,reranker)
         ranked_rows.extend({**d,"rank":j,"query_index":i} for j,d in enumerate(ranked,1))
     if variants:

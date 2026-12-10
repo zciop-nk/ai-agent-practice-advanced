@@ -46,7 +46,7 @@ def metrics(ranked, gold, k=4):
             "mrr":next((1/(i+1) for i,x in enumerate(hits) if x),0.0),
             "ndcg":dcg/idcg}
 
-def evaluate(rows=None, cases=None, *, experimental=False):
+def evaluate(rows=None, cases=None, *, experimental=False, relevance_options=None):
     rows=fixture_rows() if rows is None else rows
     cases=CASES if cases is None else cases
     if not rows or not cases:
@@ -73,7 +73,7 @@ def evaluate(rows=None, cases=None, *, experimental=False):
                                        "keyword_score":score,"similarity":None}
                                       for j,(score,row) in enumerate(
                                           personal_bm25(personal_terms(query),backend.docs)[:CANDIDATES],1))
-            ranked=select_personal(candidates,queries,mode,strict_filter=extra,variants=extra and not composite and len(queries)>1)
+            ranked=select_personal(candidates,queries,mode,strict_filter=extra,variants=extra and not composite and len(queries)>1,relevance_options=relevance_options)
             pages=[(x["source"],x["page"]) for x in ranked]
             results.append({"case":cid,"metrics":metrics(pages,gold),
                             "selected":len(ranked),"elapsed_ms":round((perf_counter()-start)*1000,3)})

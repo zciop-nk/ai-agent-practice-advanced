@@ -51,11 +51,13 @@ def context_budget(rows, max_chars=12000):
             remaining-=size
     return selected
 
-def strict_relevance(rows, query):
+def strict_relevance(rows, query, *, min_terms=2, min_similarity=.55):
     """Experimental two-stage gate: exact identifiers, then lexical/dense agreement.
     Scores are heuristic, not calibrated probability. No question-topic blacklist.
     """
     from scripts.personal_lexical import personal_terms
+    if not 1<=min_terms<=4 or not 0<=min_similarity<=1:
+        raise ValueError("invalid relevance threshold")
     terms=personal_terms(query)
     ids=exact_terms(query)
     rows=exact_match_required(rows,query) if ids else rows
@@ -64,7 +66,7 @@ def strict_relevance(rows, query):
         text=strip_notice(row.get("content") or "",row.get("notice"))
         matched=sum(count_term(t,text)>0 for t in terms)
         sim=row.get("similarity")
-        dense=type(sim) in (int,float) and math.isfinite(sim) and sim>=.55
-        if ids or (terms and matched>=min(2,len(terms))) or (dense and matched>=1):
+        dense=type(sim) in (int,float) and math.isfinite(sim) and sim>=min_similarity
+        if ids or (terms and matched>=min(min_terms,len(terms))) or (dense and matched>=1):
             selected.append(row)
     return selected
