@@ -34,3 +34,8 @@ No guarantee of accuracy, real-world safety, or speed improvement until measured
 
 ## Packaging compatibility
 Node citation tests are at the Starter Kit root rather than tests/, because the existing .vercelignore excludes tests/. The build-time test therefore remains available to both CI and Vercel. The tracked .env.example exception is preserved.
+
+## Batch 5: additional latency candidates
+- One-query role/owner/RLS/privilege validation instead of three when explicitly enabled. Same checks, same failure behavior (configuration and statement timeout unchanged).
+- Optional 128-entry, 300-second process-local embedding cache, partitioned by personal account/provider/model/credential digest. No plaintext query keys, disk cache, automatic retries or answer cache. Validate dimensions and nonfinite/zero vectors before insertion. Every request still performs database preflight.
+- Candidate features default off. Compare independently against baseline and verify real PostgreSQL permissions before promotion. Cache hits skip only embedding; database and answer generation still execute.

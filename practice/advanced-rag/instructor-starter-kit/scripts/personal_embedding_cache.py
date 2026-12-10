@@ -1,0 +1,89 @@
+"""Bounded opt-in process-local query embedding cache; no disk or plaintext query keys."""
+from collections import OrderedDict
+from hashlib import blake2b
+from threading import Lock
+from time import monotonic
+import os
+import secrets
+
+from scripts.personal_postgres import vector_literal
+
+class EmbeddingCache:
+    def __init__(self, limit=128, ttl=300, clock=monotonic):
+        if limit < 1 or ttl <= 0:
+            raise ValueError("invalid cache bounds")
+        self.limit=limit
+        self.ttl=ttl
+        self.clock=clock
+        self._salt=secrets.token_bytes(32)
+        self._items=OrderedDict()
+        self._lock=Lock()
+
+    def _key(self, scope, query):
+        # Length-prefixed fields avoid ambiguous concatenation. Secret values are not retained.
+        h=blake2b(key=self._salt,digest_size=32)
+        for value in (*scope, query):
+            field=str(value).encode("utf-8")
+            h.update(len(field).to_bytes(8,"big"))
+            h.update(field)
+        return h.digest()
+
+    def _purge(self, now):
+        for key in list(self._items):
+            if self._items[key][0] <= now:
+                del self._items[key]
+
+    def get(self, scope, query):
+        key=self._key(scope,query)
+        with self._lock:
+            self._purge(self.clock())
+            item=self._items.get(key)
+            if item is None:
+                return None
+            self._items.move_to_end(key)
+            return list(item[1])
+
+    def put(self, scope, query, vector):
+        vector_literal(vector)  # reject incorrect dimensions, non-finite, zero
+        key=self._key(scope,query)
+        with self._lock:
+            now=self.clock()
+            self._purge(now)
+            self._items[key]=(now+self.ttl,tuple(vector))
+            self._items.move_to_end(key)
+            while len(self._items)>self.limit:
+                self._items.popitem(last=False)
+
+    def resolve(self, queries, scope, fetch):
+        values={}
+        missing=[]
+        hits=0
+        for query in queries:
+            if query in values or query in missing:
+                continue
+            value=self.get(scope,query)
+            if value is None:
+                missing.append(query)
+            else:
+                values[query]=value
+                hits+=1
+        if missing:
+            vectors=fetch(missing)
+            if len(vectors)!=len(missing):
+                raise ValueError("Embedding count mismatch")
+            # Validate the entire batch before storing any part.
+            for value in vectors:
+                vector_literal(value)
+            for query,value in zip(missing,vectors):
+                self.put(scope,query,value)
+                values[query]=value
+        return [list(values[q]) for q in queries], hits, int(bool(missing))
+
+def scope():
+    # Partition by personal DB identity, provider endpoint, credential and model.
+    # Key material is used only for the digest; never logged or returned.
+    return ("text-embedding-3-small", *(os.getenv(k,"") for k in (
+        "DB_HOST","DB_PORT","DB_NAME","DB_USER","DB_SCHEMA",
+        "OPENAI_BASE_URL","OPENAI_API_BASE","OPENAI_API_KEY","OPENAI_ORGANIZATION","OPENAI_PROJECT")))
+
+CACHE=EmbeddingCache()

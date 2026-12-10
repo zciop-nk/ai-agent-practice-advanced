@@ -35,6 +35,40 @@ def validate_mode():
     if (os.getenv("OPENAI_EMBEDDING_MODEL") or "text-embedding-3-small")!="text-embedding-3-small":
         raise ValueError("Personal table requires approved text-embedding-3-small")
 
+def verify_connection(cur, schema):
+    """Fail closed on the same role, owner, RLS and privilege checks in either mode."""
+    role = schema+"_user"
+    args = (schema+".poc_match_chunks(extensions.vector,integer)", *[schema+".poc_chunks"]*3)
+    if os.getenv("RAG_PERSONAL_FAST_PREFLIGHT") == "1":
+        cur.execute("""SELECT current_user,t.tableowner,t.rowsecurity,
+            has_function_privilege(current_user,%s,'EXECUTE'),
+            has_table_privilege(current_user,%s,'SELECT'),
+            has_table_privilege(current_user,%s,'INSERT'),
+            has_table_privilege(current_user,%s,'UPDATE')
+            FROM pg_tables t WHERE schemaname=%s AND tablename='poc_chunks'""",
+            (*args,schema))
+        row = cur.fetchone()
+        if not row or row[0] != role:
+            raise ValueError("Connected role/table mismatch")
+        if tuple(row[1:3]) != (role,True):
+            raise ValueError("Personal table owner/RLS mismatch")
+        if not all(row[3:]):
+            raise ValueError("Personal table permissions missing")
+        return
+    cur.execute("SELECT current_user")
+    if cur.fetchone()[0]!=role:
+        raise ValueError("Connected role mismatch")
+    cur.execute("""SELECT t.tableowner,t.rowsecurity
+        FROM pg_tables t WHERE schemaname=%s AND tablename='poc_chunks'""",(schema,))
+    if cur.fetchone()!=(role,True):
+        raise ValueError("Personal table owner/RLS mismatch")
+    cur.execute("""SELECT has_function_privilege(current_user,%s,'EXECUTE'),
+        has_table_privilege(current_user,%s,'SELECT'),
+        has_table_privilege(current_user,%s,'INSERT'),
+        has_table_privilege(current_user,%s,'UPDATE')""",args)
+    if not all(cur.fetchone()):
+        raise ValueError("Personal table permissions missing")
+
 @contextmanager
 def connection():
     validate_mode()
@@ -42,20 +76,7 @@ def connection():
     with psycopg.connect(**kwargs) as conn:
         with conn.cursor() as cur:
             cur.execute("SET LOCAL statement_timeout = '15s'")
-            cur.execute("SELECT current_user")
-            if cur.fetchone()[0]!=schema+"_user":
-                raise ValueError("Connected role mismatch")
-            cur.execute("""SELECT t.tableowner,t.rowsecurity
-                FROM pg_tables t WHERE schemaname=%s AND tablename='poc_chunks'""",(schema,))
-            if cur.fetchone()!=(schema+"_user",True):
-                raise ValueError("Personal table owner/RLS mismatch")
-            cur.execute("""SELECT has_function_privilege(current_user,%s,'EXECUTE'),
-                has_table_privilege(current_user,%s,'SELECT'),
-                has_table_privilege(current_user,%s,'INSERT'),
-                has_table_privilege(current_user,%s,'UPDATE')""",
-                (schema+".poc_match_chunks(extensions.vector,integer)",*[schema+".poc_chunks"]*3))
-            if not all(cur.fetchone()):
-                raise ValueError("Personal table permissions missing")
+            verify_connection(cur, schema)
         yield conn,schema
 
 def preflight_on(conn, schema):
