@@ -25,7 +25,7 @@ def make_parents(rows):
 
 def verify_scope(cur,schema):
     if not re.fullmatch(r"ax2_[a-z0-9_]+",schema):raise ValueError("personal schema required")
-    cur.execute("SELECT current_user, n.nspowner::regrole::text FROM pg_namespace n WHERE n.nspname=%s",(schema,))
+    cur.execute("SELECT current_user::text, n.nspowner::regrole::text FROM pg_namespace n WHERE n.nspname=%s",(schema,))
     row=cur.fetchone()
     if row!=(schema+"_user",schema+"_user"):raise ValueError("schema owner mismatch")
     cur.execute("SELECT tableowner,rowsecurity FROM pg_tables WHERE schemaname=%s AND tablename='poc_chunks'",(schema,))
