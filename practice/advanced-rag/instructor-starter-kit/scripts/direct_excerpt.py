@@ -21,6 +21,7 @@ def lookup(state):
     row,text=matches[0]
     # Never trim to a guessed answer span; a complete single-sentence chunk only.
     if not 1<=len(text)<=700 or UNTRUSTED.search(text) or not re.search(r"[.!?。]$",text):return None
+    if len(re.split(r"(?<=[.!?。])\s+|\n+", text)) != 1:return None
     from scripts.compact_answer import decode,rendered_sentences
     from api.rag_lcel import validate_sources
     from scripts.answer_guard import check_quantities

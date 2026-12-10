@@ -18,6 +18,7 @@ import operator
 import os
 import re
 import time
+import threading
 from dataclasses import dataclass, field
 from typing import Annotated, Any, TypedDict
 
@@ -116,6 +117,7 @@ class RunCtx:
     verify_gate: bool = True         # False only for the baseline ablation in evaluation: verification is
                                      # computed and reported, but a failed answer is released, as before Gate D
     seq: int = 0
+    event_lock: Any = field(default_factory=threading.Lock, repr=False)
 
     # ---- paid calls (ledger + caps + harness) ----
     def paid(self, kind: str, key: str, fn, *, tokens: int = 0, output_tokens: int = 0, encode=None, decode=None):
@@ -150,17 +152,43 @@ class RunCtx:
             return
         base = self.batched.base
         vecs = self.paid("embedding", "embed:0", lambda: base.embed_documents(todo), tokens=estimate_tokens(todo),
-                         encode=lambda v: {"queries": todo, "vectors": v}, decode=lambda d: d["vectors"])
+                         encode=lambda v: {"queries": todo, "vectors": v}, decode=lambda d: restore_vectors(d, todo))
         if len(vecs) != len(todo):
             raise ValueError("embedding count mismatch")
         self.batched.cache.update(zip(todo, vecs))
 
     def event(self, node: str, payload_: dict) -> None:
-        self.seq += 1
-        try:
-            self.store.put_event(self.thread_id, f"{self.thread_id}#{self.attempt}", self.seq, node, payload_)
-        except Exception:  # noqa: BLE001 - evidence logging must not change the run's outcome
-            pass
+        with self.event_lock:
+            self.seq += 1
+            try:
+                self.store.put_event(self.thread_id, f"{self.thread_id}#{self.attempt}", self.seq, node, payload_)
+            except Exception:  # noqa: BLE001 - evidence logging must not change the run's outcome
+                pass
+
+
+def restore_vectors(record: dict, queries: list[str]) -> list:
+    """Replay only vectors recorded for these exact queries, never positional guesses."""
+    stored = record.get("queries")
+    vectors = record.get("vectors")
+    if not isinstance(stored, list) or not isinstance(vectors, list) or len(stored) != len(vectors):
+        raise ValueError("invalid embedding ledger")
+    if not all(isinstance(q, str) for q in stored) or len(set(stored)) != len(stored):
+        raise ValueError("invalid embedding query identities")
+    by_query = dict(zip(stored, vectors))
+    if any(q not in by_query for q in queries):
+        raise ValueError("unplanned embedding query; no positional reuse")
+    return [by_query[q] for q in queries]
+
+
+def retrieval_embeddings(ctx: RunCtx, task: dict):
+    # A rewritten recovery query was not in the one planned paid batch.
+    # Hybrid mode can still recover lexically; baseline mode fails closed.
+    if task.get("replan_of") and ctx.batched is not None and task["query"] not in ctx.batched.cache:
+        if ctx.strategy == "baseline":
+            raise ValueError("unplanned baseline recovery vector")
+        return None
+    ctx.vectors([task["query"]])
+    return ctx.batched
 
 
 def _fault(point: str) -> None:
@@ -236,9 +264,9 @@ def build_retrieval_subgraph(ctx: RunCtx):
         ctx.harness.gate(f"retrieval:{task['id']}:search")
         ctx.harness.admit("agent")
         try:
-            ctx.vectors([task["query"]])
+            embeddings = retrieval_embeddings(ctx, task)
             ctx.harness.admit("tool")
-            retriever = HybridRetriever(backend=ctx.backend, embeddings=ctx.batched, k=CANDIDATES, strategy=ctx.strategy,
+            retriever = HybridRetriever(backend=ctx.backend, embeddings=embeddings, k=CANDIDATES, strategy=ctx.strategy,
                                         materials=ctx.materials)
             docs = retriever.invoke(task["query"], config={"run_name": f"retriever[{task['id']}]",
                                                            "metadata": {"agent": "retrieval", "task": task["id"]}})

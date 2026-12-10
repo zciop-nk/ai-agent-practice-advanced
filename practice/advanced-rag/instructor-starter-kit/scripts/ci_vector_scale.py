@@ -73,6 +73,7 @@ def main():
                 return len(ids), (perf_counter()-t)*1000
             t=perf_counter()
             with ThreadPoolExecutor(max_workers=4) as pool:parallel=list(pool.map(concurrent,qs))
+            parallel_wall_ms=(perf_counter()-t)*1000
             concurrency=[]
             for workers in (1,8):
                 start=perf_counter()
@@ -84,7 +85,7 @@ def main():
                 "hnsw_ms_median":median(x["hnsw_ms"] for x in results),"hnsw_recall_at10":mean(x["recall"] for x in results),
                 "ef_search_sweep":{str(ef):{"recall_at10":mean(x[0] for x in items),"median_ms":median(x[1] for x in items)} for ef,items in sweep.items()},
                 "concurrency_sweep":concurrency,"index_build_ms":build_ms,"exact_plan":exact_plan,"hnsw_plan":hnsw_plan,
-                "parallel_workers":4,"parallel_requests":len(parallel),"parallel_wall_ms":(perf_counter()-t)*1000,
+                "parallel_workers":4,"parallel_requests":len(parallel),"parallel_wall_ms":parallel_wall_ms,
                 "parallel_fresh_connection_ms_median":median(ms for _,ms in parallel)})
     report={"scope":"isolated synthetic scale/ANN comparison, not real embeddings or Supabase","results":reports,"promotion_allowed":False}
     Path("ci-vector-scale.json" if dims==256 else "ci-vector-scale-1536.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
