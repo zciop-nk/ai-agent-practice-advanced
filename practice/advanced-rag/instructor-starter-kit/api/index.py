@@ -42,6 +42,7 @@ class State(TypedDict, total=False):
     cited_source_ids: list[str]
     answer_status: str
     verification_status: str
+    verification_metrics: dict
 
 # LIVE execution controls (B03-25). Read at call time so a separate evaluation process can set them.
 #   CHAT_MAX_TOKENS   output-token cap per LLM call (default 800, allowed 1..4000)
@@ -258,9 +259,14 @@ def _retrieve_personal_once(s: State, *, followup=False):
     if reranker_mode not in ("off","local_cross_encoder"):
         raise ValueError("Invalid RAG_PERSONAL_RERANKER")
     reranker=None
+    rerank_metrics=[]
     if reranker_mode=="local_cross_encoder":
         from scripts.local_pair_model import load_cross_encoder
-        reranker=load_cross_encoder(os.environ["RAG_LOCAL_CROSS_ENCODER_DIR"])
+        scorer=load_cross_encoder(os.environ["RAG_LOCAL_CROSS_ENCODER_DIR"])
+        def reranker(pairs):
+            scores=scorer(pairs)
+            if getattr(scores,"metrics",None):rerank_metrics.append(scores.metrics)
+            return scores
     adaptive=os.getenv("RAG_PERSONAL_ADAPTIVE_K")=="1"
     exact_filter=followup or os.getenv("RAG_PERSONAL_EXACT_FILTER")=="1"
     bounded_context=os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1"
@@ -325,7 +331,7 @@ def _retrieve_personal_once(s: State, *, followup=False):
         "final_k":final_k,
         **({"connection_reused":reuse,"ranking":ranking,"selected":len(evidence),
             "keyword_search_queries":lexical_queries,
-            "adaptive_k":adaptive,"reranker":reranker_mode,
+            "adaptive_k":adaptive,"reranker":reranker_mode,"reranker_measurements":rerank_metrics,
             "exact_filter":exact_filter,"query_variants":len(queries)-1 if variants else 0,
             "strict_relevance":strict_filter,"relevance_options":relevance_options,
             "context_chars":sum(len(e["content"]) for e in evidence),
@@ -452,7 +458,7 @@ def _query_result(body,result,started):
         out["usage"]["elapsed_ms"] = round(
             (perf_counter() - started) * 1000, 2
         )
-    for field in ("cited_source_ids", "answer_status", "verification_status"):
+    for field in ("cited_source_ids", "answer_status", "verification_status", "verification_metrics"):
         if field in result:
             out[field] = result[field]
     if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on

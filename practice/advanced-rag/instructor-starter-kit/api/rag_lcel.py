@@ -84,6 +84,7 @@ def invoke(model, state, build_messages):
             return [(built[0][0],built[0][1]+" 원문 문구를 그대로 발췌하고 문장마다 인용한다. 바꾸어 쓰지 않는다."),*built[1:]]
         return built
     result = answer_chain(model, messages).invoke(state)
+    verification_metrics={}
     try:
         answer = validate_sources(result["parsed"], {str(e["id"]) for e in state["evidence"]})
         if answer.decision != "ABSTAIN":
@@ -93,7 +94,7 @@ def invoke(model, state, build_messages):
                 check_extractive(answer.answer,state["evidence"])
             if mode=="local_nli":
                 from scripts.grounding_policy import check_nli
-                check_nli(answer.answer,state["evidence"],nli)
+                verification_metrics=check_nli(answer.answer,state["evidence"],nli)
     except ValueError:
         if failure=="abstain":
             # Keep raw usage but never release rejected answer text or citations.
@@ -103,4 +104,5 @@ def invoke(model, state, build_messages):
     return {"answer": ABSTAIN if answer.decision == "ABSTAIN" else answer.answer,
             "cited_source_ids": answer.citations, "answer_status": answer.decision,
             "verification_status":"NOT_APPLICABLE" if answer.decision=="ABSTAIN" else "PASSED",
+            "verification_metrics":verification_metrics,
             "raw": result["raw"]}

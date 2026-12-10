@@ -21,7 +21,7 @@ export default function CombinationEvaluation(){
   <div className="actions"><button type="button" disabled={busy} onClick={run}>{busy?'비교 중…':'검색 기능 조합 비교하기'}</button>{busy&&<button type="button" onClick={()=>{request.current?.abort();setBusy(false)}}>결과 기다리기 중단</button>}</div>
   {error&&<p role="alert">{error}</p>}
   {report&&<><div role="group" aria-label="평가 자료 선택" className="quality-filter">{Object.entries(datasets).map(([k,v])=><button key={k} type="button" aria-pressed={dataset===k} onClick={()=>setDataset(k)}>{v}</button>)}</div>
-   <div className="retrieval-policy-grid">{Object.entries(selected||{}).map(([k,v])=><section key={k} className="retrieval-policy-card"><h5>{labels[k]||k}</h5><dl><div><dt>근거 회수율</dt><dd>{pct(v.recall)}</dd></div><div><dt>범위 밖 반환율</dt><dd>{pct(v.negative_return_rate)}</dd></div><div><dt>평균 근거 수</dt><dd>{num(v.mean_selected)}</dd></div><div><dt>평균 검색 수</dt><dd>{num(v.mean_searches)}</dd></div></dl></section>)}</div>
+   <div className="retrieval-policy-grid">{Object.entries(selected||{}).map(([k,v])=><section key={k} className="retrieval-policy-card"><h5>{labels[k]||k}</h5><dl><div><dt>근거 회수율</dt><dd>{pct(v.recall)}</dd></div><div><dt>범위 밖 반환율</dt><dd>{pct(v.negative_return_rate)}</dd></div><div><dt>평균 근거 수</dt><dd>{num(v.mean_selected)}</dd></div><div><dt>평균 질의 수</dt><dd>{num(v.mean_searches)}</dd></div><div><dt>평균 벡터 검색 수</dt><dd>{num(v.mean_vector_searches)}</dd></div><div><dt>평균 키워드 검색 수</dt><dd>{num(v.mean_keyword_searches)}</dd></div><div><dt>정상 질문 빈 검색률</dt><dd>{pct(v.positive_empty_retrieval_rate)}</dd></div></dl></section>)}</div>
    <p className="field-hint">정책별 근거 개수가 달라 @K 지표를 직접 순위로 해석하지 않아요. 실제 답변 평가 및 운영 자동 승격은 하지 않습니다.</p></>}
  </section>
 }

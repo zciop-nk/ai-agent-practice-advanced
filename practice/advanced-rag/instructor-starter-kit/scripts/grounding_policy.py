@@ -65,7 +65,8 @@ def check_nli(answer,evidence,scorer,*,min_entailment=.90,max_contradiction=.20)
     claims=nli_claims(answer,evidence)
     pairs=[(source,claim) for claim,sources in claims for source in sources]
     try:
-        scores=list(scorer(pairs))
+        measured=scorer(pairs)
+        scores=list(measured)
     except Exception as exc:
         raise GroundingExecutionError("NLI execution failed") from exc
     if len(scores)!=len(pairs):
@@ -81,3 +82,4 @@ def check_nli(answer,evidence,scorer,*,min_entailment=.90,max_contradiction=.20)
                 raise GroundingExecutionError("invalid NLI probabilities")
         if max(s["entailment"] for s in current)<min_entailment or any(s["contradiction"]>max_contradiction for s in current):
             raise ValueError("NLI grounding rejected")
+    return getattr(measured,"metrics",{})
