@@ -73,6 +73,15 @@ jobs:
         with:
           name: v7-combinations
           path: practice/advanced-rag/instructor-starter-kit/v7-combinations.json
+      - name: Compact prompt serialization comparison
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: python -m scripts.eval_v9_prompt > v9-prompt-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v9-prompt-report
+          path: practice/advanced-rag/instructor-starter-kit/v9-prompt-report.json
       - name: Chapter 02 offline lab and extension
         working-directory: book/lessons/advanced-rag/chapter02
         env:

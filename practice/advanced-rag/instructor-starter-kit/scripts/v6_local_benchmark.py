@@ -87,7 +87,8 @@ def run(cases,live=False,repeat=1,port=8000,token=None,opener=None):
     results=[]
     for i in range(repeat):
         for case in cases:
-            item={"case":case["id"],"repeat":i+1}
+            item={"case":case["id"],"repeat":i+1,
+                  "rubric_labeled":bool(live and case.get("expected_status") and any(k in case for k in ("expected_facts","forbidden_facts","expected_pages")))}
             headers={"Content-Type":"application/json"}
             if live:headers["Authorization"]="Bearer "+token
             req=urllib.request.Request(f"http://127.0.0.1:{port}/api/query",
@@ -114,9 +115,9 @@ def efficiency(report):
     """Only score independently rubric-labeled LIVE cases. Missing usage is not zero."""
     rows=report["results"]
     if not report.get("live"):return {"scope":"MOCK: no answer accuracy or token efficiency"}
-    eligible=[r for r in rows if r.get("expected_status") and r.get("answer_rubric") is not None]
+    eligible=[r for r in rows if r.get("rubric_labeled") is True or ("rubric_labeled" not in r and r.get("expected_status") and r.get("answer_rubric") is not None)]
     if not eligible:return {"scope":"no independently labeled fact/page rubric","labeled":0}
-    def correct(r):return r.get("http")==200 and r.get("expected_match") is True and r.get("answer_rubric",{}).get("rubric_pass") is True and r.get("citations_valid") is not False and not r.get("truncated")
+    def correct(r):return r.get("http")==200 and r.get("expected_match") is True and (r.get("answer_rubric") or {}).get("rubric_pass") is True and r.get("citations_valid") is not False and not r.get("truncated")
     count=sum(correct(r) for r in eligible)
     known=all(type(r.get("input_tokens")) in (int,float) and type(r.get("output_tokens")) in (int,float) for r in eligible)
     tokens=sum(r["input_tokens"]+r["output_tokens"]+(r.get("planner_input_tokens") or 0)+(r.get("planner_output_tokens") or 0) for r in eligible) if known else None

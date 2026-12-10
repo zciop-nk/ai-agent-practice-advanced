@@ -136,6 +136,9 @@ def invoke(model,state,build_messages):
         result=_parse_failure(exc,failure);recovery="PARSE_REJECTED"
     out=_finish(result,state,mode,failure,nli,recovery)
     if metrics is not None:out["prompt_metrics"]=metrics
+    if os.getenv("RAG_COMPACT_ANSWER")=="1" and out.get("verification_status")=="PASSED" and not out.get("recovery_status"):
+        from scripts.compact_answer import rendered_sentences
+        out["answer_sentences"]=rendered_sentences(out["answer"])
     return out
 
 async def ainvoke(model,state,build_messages):
@@ -155,6 +158,9 @@ async def ainvoke(model,state,build_messages):
         result=_parse_failure(exc,failure);recovery="PARSE_REJECTED"
     out=await asyncio.to_thread(_finish,result,state,mode,failure,nli,recovery)
     if metrics is not None:out["prompt_metrics"]=metrics
+    if os.getenv("RAG_COMPACT_ANSWER")=="1" and out.get("verification_status")=="PASSED" and not out.get("recovery_status"):
+        from scripts.compact_answer import rendered_sentences
+        out["answer_sentences"]=rendered_sentences(out["answer"])
     return out
 
 def _compact_prepare(model,state):

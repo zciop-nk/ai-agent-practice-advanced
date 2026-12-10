@@ -30,7 +30,7 @@ class AnswerCache:
     def put(self,key,result):
         if result.get("verification_status")!="PASSED" or result.get("answer_status") not in ("ANSWER","PARTIAL") or result.get("recovery_status"):
             return
-        value={k:copy.deepcopy(result[k]) for k in ("answer","answer_status","cited_source_ids","verification_status","verification_metrics") if k in result}
+        value={k:copy.deepcopy(result[k]) for k in ("answer","answer_status","cited_source_ids","verification_status","verification_metrics","answer_sentences") if k in result}
         if len(value.get("answer",""))>24000:return
         with self.lock:
             now=self.clock()
