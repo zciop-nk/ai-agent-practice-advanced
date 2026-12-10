@@ -33,7 +33,7 @@ def setup(monkeypatch):
     monkeypatch.setattr(api.graph, "invoke", forbidden)
     return TestClient(api.app), calls
 
-def install_model(monkeypatch, calls, citation="FALL-01", fail=False):
+def install_model(monkeypatch, calls, citation="FALL-01", fail=False, answer_text=None):
     class Model:
         def __init__(self, **kwargs):
             assert kwargs["max_retries"] == 0
@@ -46,7 +46,7 @@ def install_model(monkeypatch, calls, citation="FALL-01", fail=False):
                 if fail:
                     raise RuntimeError("fixture upstream failure")
                 return {"parsed": RagAnswer(decision="ANSWER",
-                    answer=f"안전대를 착용한다. [출처: {citation}]",
+                    answer=answer_text if answer_text is not None else f"안전대를 착용한다. [출처: {citation}]",
                     citations=[citation]), "parsing_error": None,
                     "raw": AIMessage(content="", usage_metadata={
                         "input_tokens": 12, "output_tokens": 5, "total_tokens": 17})}
@@ -134,3 +134,44 @@ def test_b5_mock_no_provider(setup, monkeypatch, question, route):
     assert data["sources"] == []
     assert data["usage"] == {"embedding_calls": 0, "llm_calls": 0}
     assert calls == []
+
+
+def test_b5_grouped_sentence_citation_rejected(setup, monkeypatch):
+    client, calls = setup
+    install_model(monkeypatch, calls, answer_text="안전대를 착용한다. 착용한다. [출처: FALL-01]")
+    response = post(client)
+    assert response.status_code == 503
+    assert calls.count("invoke") == 1
+
+
+def test_b5_each_sentence_cited(setup, monkeypatch):
+    client, calls = setup
+    install_model(monkeypatch, calls, answer_text="안전대를 착용한다. [출처: FALL-01]\n착용한다. [출처: FALL-01]")
+    response = post(client)
+    assert response.status_code == 200, response.text
+    assert response.json()["cited_source_ids"] == ["FALL-01"]
+    assert response.json()["answer_status"] == "ANSWER"
+    assert calls.count("invoke") == 1
+
+
+def test_b5_rejected_answer_safe_abstention_opt_in(setup, monkeypatch):
+    client, calls = setup
+    monkeypatch.setenv("RAG_GROUNDING_FAILURE", "abstain")
+    install_model(monkeypatch, calls, answer_text="안전대를 착용한다. 검증되지 않은 문장이다. [출처: FALL-01]")
+    response = post(client)
+    assert response.status_code == 200
+    data = response.json()
+    assert data["answer_status"] == "ABSTAIN"
+    assert data["verification_status"] == "REJECTED"
+    assert data["cited_source_ids"] == []
+    assert "검증되지 않은 문장" not in data["answer"]
+    assert data["usage"]["llm_calls"] == 1
+    assert data["usage"]["input_tokens"] == 12
+    assert calls.count("invoke") == 1
+
+
+def test_b5_prompt_teaches_per_sentence_citations():
+    from api.rag_lcel import CONTRACT
+    assert "금지: 사실 A. 사실 B. [출처: 예시ID]" in CONTRACT
+    assert "허용: 사실 A. [출처: 예시ID]\n사실 B. [출처: 예시ID]" in CONTRACT
+    assert "citations 배열에서만 중복을 제거" in CONTRACT

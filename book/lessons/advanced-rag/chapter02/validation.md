@@ -52,3 +52,8 @@ STEP 03: 질문 변경 및 누락 변수 오류 기록. STEP 05: 실제 타입, 
 - B4 웹 수신 및 기존 Preview 확인: 사용자 완료 보고, 세부 Run ID/Preview SHA·응답 캡처는 추가 확인 필요.
 - B5 후속: 일반 `/api/query`의 LCEL 선택 시 route → retrieve → specialist(LCEL chain.invoke) 순차 실행. 기존 legacy 및 별도 SSE/Agent 경로는 유지. 기존 응답 필드와 인증/요청 한도/타임아웃/재시도/출처 검증 로직 재사용.
 - 합성 B5 안전성 테스트 추가: 정상, 후보 외 인용 거부, 빈 근거, 계정/스키마 불일치, 인증/한도, 모델 실패, MOCK 두 분기. 실행 결과 및 LIVE는 아직 미확인.
+
+### B5 실제 LIVE 1차 및 후속 개선
+- `298f1cd`: 로컬 신규 B5 테스트 8/8 PASS (2.96초), Actions #80 backend/frontend/browser PASS, Vercel 상태 success.
+- 승인된 LIVE 1차: HTTP 503, 서버 로그 `ValueError where=answer_guard.py:143`. 문장별 인용 커버리지 검증의 `uncited sentence before citation` 조건에 걸림. 실제 모델 답변 원문 및 토큰 수는 미확인. 검증 실패 답변 미노출 확인. LIVE 답변 품질 판정 FAIL/HOLD, 추가 호출 자동 수행하지 않음.
+- 후속: 문장별 인용의 금지/허용 예시 및 동일 출처 반복 규칙을 LCEL 프롬프트에 명시. 기존 검증기와 기본 오류 정책은 유지. 인용 누락 거부, 문장별 인용 성공, 선택적 안전 보류와 usage 보존, 프롬프트 규칙 테스트 추가. 실제 모델 개선 여부는 승인된 추가 LIVE 검증 전 미확인.
