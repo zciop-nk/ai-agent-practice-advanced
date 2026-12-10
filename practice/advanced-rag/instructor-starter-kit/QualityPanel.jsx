@@ -1,5 +1,6 @@
 import React,{useState,useRef,useEffect} from 'react';
 import {diagnoseCase,diagnosticLabels} from './retrieval-diagnostics.mjs';
+import CombinationEvaluation from './CombinationEvaluation.jsx';
 const names={ANSWER:'원문 발췌',PARTIAL:'일부 근거',ABSTAIN:'보류'};
 const mean=(rows,key)=>rows.length?Math.round(rows.reduce((n,r)=>n+(r[key]||0),0)/rows.length):null;
 const policyNames={vector:'Vector',candidate_hybrid:'후보 Hybrid',candidate_hybrid_filtered:'후보 Hybrid + 필터',full_hybrid:'전체 Hybrid',full_hybrid_filtered:'전체 Hybrid + 필터'};
@@ -69,6 +70,7 @@ export default function QualityPanel(){
     <p role="note">합성 개발셋의 판정 비교이며, 실제 문서 정답 정확도·의미 검증·LIVE 성능을 보장하지 않습니다.</p>
    </div>}
    <RetrievalEvaluation/>
+   <CombinationEvaluation/>
   </div>
  </div></section>
 }

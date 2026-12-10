@@ -64,6 +64,15 @@ jobs:
         with:
           name: v6-relevance-reports
           path: practice/advanced-rag/instructor-starter-kit/v6-relevance-*.json
+      - name: 검색 기능 조합 비교
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: python -m scripts.eval_v7_combinations > v7-combinations.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v7-combinations
+          path: practice/advanced-rag/instructor-starter-kit/v7-combinations.json
       - name: Chapter 02 offline lab and extension
         working-directory: book/lessons/advanced-rag/chapter02
         env:

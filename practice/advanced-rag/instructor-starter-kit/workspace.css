@@ -424,3 +424,16 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .lab-panel :is(.task-form,.result-pane) :is(button,a,input,textarea,summary):focus-visible{outline-offset:3px}
 .lab-panel :is(.field-hint,.plain-explanation,.error-explanation,[role=alert]){overflow-wrap:anywhere}
 @media(prefers-reduced-motion:reduce){.lab-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}
+
+/* v7 공통 업무 화면: 간격과 상태의 일관성, 기존 화면 구조 유지 */
+:root{--space-1:4px;--space-2:8px;--space-3:12px;--space-4:16px;--space-5:20px;--space-6:24px}
+.agent-next{display:grid;gap:var(--space-2);min-width:0;border:1px solid var(--line);border-radius:var(--radius);padding:var(--space-3);margin-block:var(--space-3)}
+.agent-next h4{font-size:14px;font-weight:650}
+.agent-next :is(ul,ol){margin:0;padding-inline-start:20px;overflow-wrap:anywhere}
+.lab-panel :is(.field-group,.settings-row,.quality-filter,.actions){min-width:0}
+.lab-panel :is(.field-hint,.error-explanation,.plain-explanation){line-height:1.6}
+.lab-panel :is(button,input,textarea,select,summary,a):focus-visible{outline-offset:3px}
+.lab-panel :is(.actions,.quality-filter,.agent-actions){flex-wrap:wrap;gap:var(--space-2)}
+.crud-filter>button{justify-self:start}
+.retrieval-evaluation .quality-filter{display:flex;flex-wrap:wrap}
+@media(max-width:480px){.lab-panel .actions button{max-width:100%}.agent-next{padding:var(--space-2)}}

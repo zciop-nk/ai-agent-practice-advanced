@@ -54,3 +54,8 @@ def retrieval_evaluation():
     """Fixed synthetic source/page benchmark; no provider or DB."""
     from scripts.eval_v5_retrieval import evaluate
     return {"mode":"OFFLINE",**evaluate()}
+
+@router.get("/combination-evaluate")
+def combination_evaluation():
+    from scripts.eval_v7_combinations import evaluate
+    return evaluate()

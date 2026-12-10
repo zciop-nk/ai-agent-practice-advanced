@@ -379,25 +379,26 @@ function AgentPanel() {
             {agentStatus(result.status)}{result.decision==='ABSTAIN'&&result.reason==='NO_EVIDENCE'?' · 확인된 근거 없음':''}<span className="http-label">{result.status}{result.decision?' · '+result.decision:''}</span>
           </p>
           {synthetic && (
-            <p id="agent-material-notice" role="note" style={{ background: '#fef3c7', padding: '0.5rem', fontWeight: 600 }}>
+            <p id="agent-material-notice" role="note" className="material-notice">
               합성 교육 자료를 근거로 한 답변입니다. 실제 법령이나 산업안전 기준이 아닙니다.
             </p>
           )}
           {unclassified && (
-            <p role="note" style={{ background: '#e0e7ff', padding: '0.5rem' }}>분류되지 않은 자료가 포함되어 있습니다. 실제 기준으로 간주하지 마십시오.</p>
+            <p role="note" className="material-notice">분류되지 않은 자료가 포함되어 있습니다. 실제 기준으로 간주하지 마십시오.</p>
           )}
           {result.decision==='ABSTAIN'&&<p className="plain-explanation">{result.reason==='NO_EVIDENCE'?'확인된 근거가 충분하지 않아요. 질문을 구체화하거나 관련 문서를 등록해 보세요.':'답변이 보류됐어요. 실행 상세에서 원본 사유를 확인해 보세요.'}</p>}
           {result.answer && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="agent-answer" answer={result.answer} sources={result.sources} anchorPrefix="agent"/></div>}
           <Evidence sources={result.sources} anchorPrefix="agent"/>
           
-          {(result.unanswered ?? []).length > 0 && <p>근거가 없어 답하지 못한 부분: {result.unanswered.join(', ')}</p>}
+          {(result.unanswered ?? []).length > 0 && <section className="agent-next"><h4>확인하지 못한 질문</h4><ul>{result.unanswered.map((q,i)=><li key={i}>{q}</li>)}</ul><p className="field-hint">해당 부분의 자료를 보완한 뒤 다시 실행해 주세요.</p></section>}
+          {Array.isArray(result.subagents)&&result.subagents.length>0&&<section className="agent-next" aria-label="하위 검색 결과"><h4>하위 검색 결과</h4><ol>{result.subagents.map((a,i)=><li key={a.agent_id||i}><strong>{a.query||a.task_id||'하위 검색 '+(i+1)}</strong> · {({OK:'검색 완료',EMPTY:'근거 미확보',FAILED:'검색 실패'})[a.status]||a.status||'상태 미확인'}</li>)}</ol></section>}
           <RawResult body={result} id="agent-body"><Metrics items={ [['실행 상태 (status)',result.status],['판정 (decision)',result.decision],['판정 사유 (reason)',result.reason],['질문 유형 (qtype)',result.qtype],['서브에이전트',Array.isArray(result.subagents)?result.subagents.length:undefined],['임베딩 호출',result.usage?.embedding_calls],['LLM 호출',result.usage?.llm_calls]] }/></RawResult>
         </div>
       )}
       {(threadId||nodes.length>0||error||actionResult)&&<div className="agent-history"><h4>실행 과정</h4>{threadId && <p className="thread-id">thread_id={threadId}</p>}
       {nodes.length > 0 && (
         <ol id="agent-nodes" style={{ fontSize: 13 }}>
-          {nodes.map((n, i) => <li key={i}><span>{({plan:'질문 계획',classify:'질문 분류',retrieve:'근거 검색',rerank:'근거 재정렬',synthesize:'답변 구성',verify:'답변 검증',finalize:'결과 정리'})[n.node]||n.node}</span>{n.status&&<small>{agentStatus(n.status)}</small>}</li>)}
+          {nodes.map((n, i) => <li key={i}><span>{({guard:'입력 확인',planner:'질문 계획',plan:'질문 계획',classify:'질문 분류',retrieval_agent:'하위 근거 검색',retrieve:'근거 검색',rerank:'근거 재정렬',evidence:'근거 선정',context:'문맥 구성',answer:'답변 생성',synthesize:'답변 구성',verify:'답변 검증',finalize:'결과 정리',withhold:'답변 보류'})[n.node]||n.node}</span>{n.status&&<small>{agentStatus(n.status)}</small>}</li>)}
         </ol>
       )}
       {error && <p role="alert" className="error-explanation">{error}</p>}
