@@ -235,6 +235,20 @@ def retrieve(s: State):
     return {"evidence": rows, "usage": {"embedding_calls": 1, "llm_calls": 0, "http_requests": dict(sent)}}
 
 def retrieve_personal(s: State):
+    result=_retrieve_personal_with_hops(s)
+    if os.getenv("RAG_PERSONAL_ADJACENT_CONTEXT")=="1" and result["evidence"]:
+        from scripts.neighbor_context import adjacent_ids,expand
+        from scripts.personal_postgres import read_adjacent
+        ids=list(dict.fromkeys(i for row in result["evidence"] for i in adjacent_ids(row)))[:16]
+        if ids:
+            original=result["evidence"]
+            result["evidence"]=expand(original,read_adjacent(ids),max_extra=min(2,max(1,8-len(original)))) if len(original)<8 else original
+            details=result["usage"]["retrieval"]
+            details.update(adjacent_context_reads=1,adjacent_context_added=len(result["evidence"])-len(original),selected=len(result["evidence"]))
+            if "context_chars" in details:details["context_chars"]=sum(len(r["content"]) for r in result["evidence"])
+    return result
+
+def _retrieve_personal_with_hops(s: State):
     first=_retrieve_personal_once(s)
     exact_enabled=os.getenv("RAG_PERSONAL_MULTIHOP")=="1"
     semantic_enabled=os.getenv("RAG_PERSONAL_SEMANTIC_HOP")=="1"
@@ -483,7 +497,8 @@ def _query_result(body,result,started):
     out = {"mode":"LIVE" if body.live else "MOCK","route":result["route"],"answer":result["answer"],
            "sources":[{"id":r["id"],"source":r["source"],"page":r["page"],"similarity":r.get("similarity"),
                        **({"document_id":r.get("document_id"),"version":r.get("version")} if "document_id" in r else {}),
-                       **({"material":r.get("material")} if "material" in r else {})}
+                       **({"material":r.get("material")} if "material" in r else {}),
+                        **({"context_parent_of":r["context_parent_of"]} if "context_parent_of" in r else {})}
                       for r in evidence],
            "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
     if body.live and os.getenv("RAG_INCLUDE_SOURCE_TEXT") == "1":

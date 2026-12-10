@@ -189,3 +189,13 @@ def search_hybrid(vectors,term_lists,k=4):
     _validated_vectors(vectors,k)
     with connection() as (conn,schema):
         return search_hybrid_on(conn,schema,vectors,term_lists,k)
+
+def read_adjacent(ids):
+    """동일 개인 스키마 내 정확한 기존 ID만 읽는다. 최대 16개, 쓰기 없음."""
+    from scripts.neighbor_context import ID
+    if not 1<=len(ids)<=16 or any(not isinstance(i,str) or not ID.fullmatch(i) for i in ids):
+        raise ValueError("invalid adjacent IDs")
+    with connection() as (conn,schema):
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(sql.SQL("SELECT id,source,page,content FROM {}.poc_chunks WHERE id=ANY(%s) LIMIT 16").format(sql.Identifier(schema)),(list(dict.fromkeys(ids)),))
+            return cur.fetchall()

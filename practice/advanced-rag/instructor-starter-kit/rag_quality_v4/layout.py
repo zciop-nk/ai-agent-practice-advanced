@@ -228,3 +228,43 @@ def native_ruling_lines(path):
                 if len(lines)>2000:break
         result[i]=lines if len(lines)<=2000 else []
     return result
+
+def native_image_regions(path):
+    """최상위 이미지 객체의 페이지 좌표. 중첩 Form 좌표는 확정하지 않는다."""
+    import pypdfium2 as pdfium
+    import math
+    doc=pdfium.PdfDocument(path);out={}
+    try:
+        for i in range(len(doc)):
+            page=doc[i]
+            try:
+                boxes=[]
+                for obj in page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE],max_depth=1):
+                    b=list(obj.get_bounds())
+                    if len(b)==4 and all(math.isfinite(v) for v in b) and b[0]<b[2] and b[1]<b[3]:
+                        boxes.append(b)
+                    if len(boxes)>100:raise ValueError("image object budget exceeded")
+                out[i+1]=boxes
+            finally:page.close()
+    finally:doc.close()
+    return out
+
+def layout_details(page, rulings, images):
+    """표 셀·열 읽기 순서·이미지 설명의 검토 후보만 반환한다."""
+    classified=classify_layout_candidate(page,ruling_lines=rulings)
+    result={"kind":classified["kind"],"review_required":True,"table_cells":[],"column_order":[],"image_caption_candidates":[]}
+    grid=classified.get("grid") or []
+    if classified["kind"]=="RULED_TABLE_CANDIDATE":
+        result["table_cells"]=[{"row":i+1,"column":j+1,**cell} for i,row in enumerate(grid) for j,cell in enumerate(row)]
+    elif grid and review_geometry(page)["possible_separated_columns"] and not rulings:
+        result["column_order"]=[[row[j]["region_index"] for row in grid] for j in range(len(grid[0]))]
+    for image in images:
+        l,b,r,t=image
+        matches=[]
+        for i,reg in enumerate(page.get("regions") or []):
+            if not re.match(r"\s*(?:그림|사진|도표|figure|fig\.?)\s*\d+",reg["text"],re.I):continue
+            x,y,X,Y=reg["bbox_pdf"]
+            if 0<=b-Y<=40 and max(0,min(r,X)-max(l,x))>=.5*min(r-l,X-x):
+                matches.append(i)
+        if len(matches)==1:result["image_caption_candidates"].append({"image_bbox_pdf":image,"caption_region_index":matches[0]})
+    return result

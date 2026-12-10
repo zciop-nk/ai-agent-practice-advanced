@@ -60,9 +60,17 @@ def main(argv=None):
                 rulings={}
                 ruling_status="UNAVAILABLE:"+type(exc).__name__
             out["document_processing"]["ruling_status"]=ruling_status
+            from .layout import native_image_regions,layout_details
+            try:
+                images=native_image_regions(a.pdf)
+                out["document_processing"]["image_geometry_status"]="EXTRACTED"
+            except Exception as exc:
+                images={}
+                out["document_processing"]["image_geometry_status"]="UNAVAILABLE:"+type(exc).__name__
             out["document_processing"]["geometry"]=[{**{k:v for k,v in p.items() if k!="regions"},"line_count":len(p["regions"]),"structure_review":review_geometry(p),
                 "ruling_count":len(rulings[p["page"]]) if p["page"] in rulings else None,
-                "layout_candidate":classify_layout_candidate(p,ruling_lines=rulings.get(p["page"],[]))["kind"]} for p in geometry]
+                "layout_candidate":classify_layout_candidate(p,ruling_lines=rulings.get(p["page"],[]))["kind"],
+                "layout_details":layout_details(p,rulings.get(p["page"],[]),images.get(p["page"],[]))} for p in geometry]
             annotations=[]
             sources={r["id"]:r for r in out["sources"]}
             by_page={p["page"]:p for p in geometry}
