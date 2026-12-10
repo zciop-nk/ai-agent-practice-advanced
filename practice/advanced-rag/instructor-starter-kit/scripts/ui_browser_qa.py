@@ -29,6 +29,9 @@ def exercise(page,width,theme):
         path=urlparse(route.request.url).path
         method=route.request.method
         def reply(body,status=200):return route.fulfill(status=status,json=body)
+        if path=="/api/query/stream":
+            events=[("progress",{"stage":"accepted"}),("progress",{"stage":"retrieved"}),("result",{"mode":"MOCK","route":"prevention","answer":"스트리밍 연결 확인","sources":[],"usage":{"embedding_calls":0,"llm_calls":0}})]
+            return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
         if path=="/api/query":
             if state["query"]=="error":return reply({"detail":"fixture refused"},403)
             if state["query"]=="network":return route.abort()
@@ -170,6 +173,10 @@ def exercise(page,width,theme):
         if scenario=="mock":
             expect(page.locator("#rag-answer")).to_have_text("검증된 근거가 없어 답변을 보류합니다.")
         overflow(page)
+    page.get_by_role("button",name="진행 단계 표시 꺼짐").click()
+    run.click()
+    expect(page.locator("#rag-answer")).to_have_text("스트리밍 연결 확인")
+    page.get_by_role("button",name="진행 단계 표시 켜짐").click()
     # Exercise real Markdown parsing and citation navigation with intercepted LIVE fixtures only.
     checkbox.check()
     page.locator("#rag-token").fill("fixture-only")

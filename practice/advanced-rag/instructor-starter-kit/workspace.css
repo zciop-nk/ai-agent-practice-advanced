@@ -414,3 +414,13 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .diagnosis-filter button{white-space:normal;max-width:100%}
 .document-versions .actions,.source-pdf-access .actions,.task-form .actions{flex-wrap:wrap}
 @media(max-width:480px){.version-list li{flex-wrap:wrap}.diagnosis-filter button{flex:1 1 auto}}
+
+/* 공통 입력 및 진행 상태 */
+.progress-option{display:grid;gap:6px;min-width:0}
+.progress-option button{justify-self:start;max-width:100%;white-space:normal}
+.progress-option button[aria-pressed=true]{color:var(--accent);background:var(--accent-soft);border-color:var(--accent)}
+.lab-panel :is(.task-form,.result-pane) :is(button,input,textarea,select){max-width:100%}
+.lab-panel :is(.task-form,.result-pane) button:disabled{cursor:not-allowed}
+.lab-panel :is(.task-form,.result-pane) :is(button,a,input,textarea,summary):focus-visible{outline-offset:3px}
+.lab-panel :is(.field-hint,.plain-explanation,.error-explanation,[role=alert]){overflow-wrap:anywhere}
+@media(prefers-reduced-motion:reduce){.lab-panel *{scroll-behavior:auto!important;animation-duration:.01ms!important;transition-duration:.01ms!important}}

@@ -5,6 +5,7 @@ import QualityPanel from './QualityPanel.jsx';
 import SyntheticLibrary from './SyntheticLibrary.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import SourcePdfAccess from './SourcePdfAccess.jsx';
+import {streamQuery} from './query-progress.mjs';
 import DocumentVersions from './DocumentVersions.jsx';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './workspace.css';
@@ -60,14 +61,14 @@ function Metrics({items}) {
 }
 function queryHeld(result){return result?.ok&&(result.body?.answer_status==="ABSTAIN"||result.body?.decision==="ABSTAIN"||(Array.isArray(result.body?.sources)&&result.body.sources.length===0));}
 function queryIncomplete(result){return result?.ok&&result.body?.mode==="LIVE"&&(result.body?.usage?.truncated===true||result.body?.usage?.empty_answer===true||typeof result.body?.answer!=="string"||!result.body.answer.trim());}
-function QueryProgress(){
+function QueryProgress({stage}){
  const [elapsed,setElapsed]=useState(0);
  useEffect(()=>{
   const start=performance.now();
   const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-start)/1000)),1000);
   return ()=>clearInterval(timer);
  },[]);
- return <div className="query-progress"><p className="working" role="status">질문을 처리하고 있습니다…</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
+ return <div className="query-progress"><p className="working" role="status">{{accepted:'요청을 접수했어요.',routed:'질문 유형을 확인했어요.',retrieved:'검색을 완료했어요. 답변을 준비하고 있어요.',answer_validated:'답변 준비가 완료됐어요.'}[stage]||'질문을 처리하고 있습니다…'}</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
 }
 function queryPartial(result){return result?.ok&&result.body?.answer_status==="PARTIAL";}
 function agentTone(r){return r.status==="ABSTAINED"||r.decision==="ABSTAIN"?"warning":["CANCELLED","CANCELED","RUNNING","PENDING"].includes(r.status)?"neutral":r.status==="DONE"?(r.decision==="ANSWER"?"success":"warning"):"error";}
@@ -439,6 +440,8 @@ function App() {
   const [result, setResult] = useState(null);
   const [busy, setBusy] = useState(false);
   const [cancelled,setCancelled]=useState(false);
+  const [progressEnabled,setProgressEnabled]=useState(false);
+  const [stage,setStage]=useState(null);
   const queryRequest=useRef(null);
   useEffect(()=>()=>queryRequest.current?.abort(),[]);
 
@@ -466,9 +469,9 @@ function App() {
     e.preventDefault();
     queryRequest.current?.abort();
     const controller=new AbortController();queryRequest.current=controller;
-    setBusy(true);setResult(null);setCancelled(false);
+    setBusy(true);setResult(null);setCancelled(false);setStage(null);
     try {
-      const next=await callQuery(question, live, token, offline&&!live?{strategy,documentId}:null,controller.signal);
+      const next=progressEnabled&&!offline?await streamQuery(question,live,token,controller.signal,s=>{if(!controller.signal.aborted)setStage(s)}):await callQuery(question, live, token, offline&&!live?{strategy,documentId}:null,controller.signal);
       if(!controller.signal.aborted)setResult(next);
     } finally {
       if(!controller.signal.aborted)setBusy(false);
@@ -498,10 +501,11 @@ function App() {
         </div>}
         {live && <div className="field-group"><label className="field-label" htmlFor="rag-token">서비스 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
         <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : '질문하기'}</button>{busy&&<button type="button" onClick={cancelQuery}>결과 기다리기 중단</button>}</div>
+        {!offline&&<div className="progress-option"><button type="button" aria-pressed={progressEnabled} disabled={busy} onClick={()=>{setProgressEnabled(v=>!v);setResult(null)}}>{progressEnabled?'진행 단계 표시 켜짐':'진행 단계 표시 꺼짐'}</button><p className="field-hint">선택 기능 · LIVE에서는 서버 설정이 필요해요. 실패 시 자동 재요청하지 않아요.</p></div>}
         <SafetyNotice/>
       </form>
       <div className="result-pane" data-empty={!busy&&!result} aria-busy={busy}><PaneHeading title="답변 및 근거" result/>
-      {busy && <QueryProgress/>}
+      {busy && <QueryProgress stage={stage}/>} 
       {cancelled&&!result&&!busy&&<p role="status" className="plain-explanation">결과 기다리기를 중단했어요. 이미 서버에서 시작한 요청이나 과금은 취소되지 않을 수 있어요.</p>}
       {!result && !busy && <EmptyResult title="질문을 입력해 보세요" suggestions={offline?['사다리 각도는 몇 도인가요?','사다리 각도는 몇 도인가요? 서울 날씨는 무엇인가요?','오늘 서울 날씨는?']:['작업 현장에서 안전모 착용 기준은 무엇인가요?','고소 작업 전 확인해야 할 안전수칙은 무엇인가요?']} onChoose={q=>{setQuestion(q);document.getElementById('rag-question')?.focus();}}>RAG 답변과 참고 근거가 이곳에 표시돼요. 추천 질문을 선택해 시작할 수도 있어요.</EmptyResult>}
       {result && (

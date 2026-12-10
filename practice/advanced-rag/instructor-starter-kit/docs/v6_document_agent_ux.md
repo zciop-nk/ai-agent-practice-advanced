@@ -15,3 +15,6 @@ Additional batch: browser-local original PDF selection and SHA-256 identity chec
 Further experimental offline document work: bounded same-page parent windows with exact offsets and balanced expansion reserving selected child evidence first; rectangular grid proposal preserves native indices and always requires manual classification (table vs columns). Production ingestion unchanged. AGENT_STRICT_CITATION_MARKUP=1 enables LIVE-only optional hidden-citation guard; existing recovery budget remains unchanged. NLI integration into Agent still pending cross-PR integration.
 
 Document UI now exposes authenticated read-only version history through existing document status endpoint. Registration mutation/activation policy unchanged. Retrieval evaluation UI exposes metric-derived diagnostic symptoms and suggested checks, not proven root causes. Shared theme tokens and narrow-screen wrapping applied; full visual redesign and actual version lookup still require local review.
+
+## 진행 단계 표시
+선택형 SSE 프론트엔드, 자동 재요청 없음, 최종 응답 필수 검사. 서버는 #10에 구현되어 있으며 통합 검증 전 기본 비활성화한다. 공통 입력/포커스/모션 규칙을 보완했다. 시각적 전수 검수와 실제 서버 취소는 남아 있다.
