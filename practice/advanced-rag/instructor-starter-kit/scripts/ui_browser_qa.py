@@ -87,7 +87,7 @@ def exercise(page,width,theme):
         if path=="/api/quality/query":
             data=route.request.post_data_json
             assert data["strategy"]=="hybrid" and data["document_ids"]==["fixture-doc"]
-            return reply({"mode":"OFFLINE","decision":"PARTIAL","tasks":[{"query":"첫 질문","status":"SUPPORTED_EXCERPT","excerpt":"합성 문서의 원문","source_id":"fixture-1"},{"query":"두번째 질문","status":"NO_MATCH","excerpt":None,"source_id":None}],"sources":[{"id":"fixture-1","source":"합성 문서","page":1,"text":"문맥 앞. 합성 문서의 원문. 문맥 뒤."}],"verification":{"passed":True,"semantic_verified":False},"stages":[{"stage":"plan","ms":1},{"stage":"retrieve","ms":2},{"stage":"extract","ms":1},{"stage":"verify","ms":1}],"usage":{"embedding_calls":0,"llm_calls":0,"search_calls":2,"context_chars":20,"elapsed_ms":5}})
+            return reply({"mode":"OFFLINE","decision":"PARTIAL","tasks":[{"query":"첫 질문","status":"SUPPORTED_EXCERPT","excerpt":"합성 문서의 원문","source_id":"fixture-1"},{"query":"두번째 질문","status":"NO_MATCH","excerpt":None,"source_id":None,"review_candidate":{"status":"REVIEW_ONLY","excerpt":"검토 후보 문장","source":"합성 문서","page":2,"source_id":"fixture-2"}}],"sources":[{"id":"fixture-1","source":"합성 문서","page":1,"text":"문맥 앞. 합성 문서의 원문. 문맥 뒤."}],"verification":{"passed":True,"semantic_verified":False},"stages":[{"stage":"plan","ms":1},{"stage":"retrieve","ms":2},{"stage":"extract","ms":1},{"stage":"verify","ms":1}],"usage":{"embedding_calls":0,"llm_calls":0,"search_calls":2,"context_chars":20,"elapsed_ms":5}})
         if path=="/api/documents/policy":return reply({"upload":"request-body","mode":"mock"})
         if path=="/api/documents":
             status=state["pdf"]
@@ -289,6 +289,12 @@ def exercise(page,width,theme):
     overflow(page)
     page.locator(".source-preview summary").click()
     expect(page.locator(".source-preview mark")).to_have_text("합성 문서의 원문")
+    review=page.locator(".review-candidate")
+    expect(review).to_have_count(1)
+    review.locator("summary").click()
+    expect(review).to_contain_text("검토 후보 문장")
+    expect(review).to_contain_text("답변 아님")
+    overflow(page)
     overflow(page)
     snap(page,f"{width}-{theme}-quality-partial")
     mode.click()

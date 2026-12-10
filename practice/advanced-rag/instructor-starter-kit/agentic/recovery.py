@@ -16,3 +16,10 @@ def expand_missing_task(task,original):
     if not existing and len(anchors)==1 and len(result)+len(anchors[0])+1<=1000:
         return anchors[0]+" "+result
     return result
+
+
+def should_retry(result,task,original):
+    """Do not spend another retrieval on an identical empty query. Retry transient failure once."""
+    if not can_replan(result):return False
+    if result is None or result.get("status")=="FAILED":return True
+    return expand_missing_task(task,original)!=task

@@ -287,9 +287,9 @@ def evidence_agent(ctx: RunCtx, s: State):
     already = {t.get("replan_of") for t in s["plan"]}
     retry = [tid for tid in missing if tid not in already]
     if os.getenv("AGENT_TARGETED_RECOVERY")=="1":
-        from agentic.recovery import can_replan
-        by_task={t["id"]:r for t,r in effective}
-        retry=[tid for tid in retry if can_replan(by_task.get(tid))]
+        from agentic.recovery import should_retry
+        by_task={t["id"]:(t,r) for t,r in effective}
+        retry=[tid for tid in retry if should_retry(by_task[tid][1],by_task[tid][0]["query"],s["question"])]
     if retry and s.get("replans", 0) < ctx.harness.limits.max_replans and len(originals) > 1:
         return {"replan_for": retry}
     evidence = select_final([r["candidates"] for _, r in effective if r and r["status"] in ("OK", "EMPTY")])

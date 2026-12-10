@@ -16,6 +16,8 @@ def bridge_status(question,evidence):
     anchors=exact_terms(question)
     if not INTENT.search(question) or not anchors:
         return "NOT_REQUESTED",None
+    if len(anchors)!=1:
+        return "AMBIGUOUS_REFERENCE",None
     if any(not TERM.fullmatch(t) or len(t)>100 for t in anchors):
         return "INVALID_IDENTIFIER",None
     candidates={}
@@ -23,10 +25,17 @@ def bridge_status(question,evidence):
         text=strip_notice(row.get("content") or "",row.get("notice"))
         if UNTRUSTED.search(text) or not all(count_term(t,text)>0 for t in anchors):
             continue
-        for match in REFERENCE.finditer(text):
-            ids=exact_terms(match.group(1))
-            if len(ids)==1 and ids[0] not in anchors and TERM.fullmatch(ids[0]):
-                candidates.setdefault(ids[0],row["id"])
+        # A reference belongs to the explicit anchor in the same line/sentence,
+        # not an unrelated identifier elsewhere in the chunk.
+        for part in re.split(r"[\r\n]+|(?<=[.!?。])\s+",text):
+            if not count_term(anchors[0],part):continue
+            for match in REFERENCE.finditer(part):
+                ids=exact_terms(match.group(1))
+                prefix=part[:match.start()]
+                if set(exact_terms(prefix))!={anchors[0]}:continue
+                if len(ids)==1 and ids[0] not in anchors and TERM.fullmatch(ids[0]):
+                    candidates.setdefault(ids[0],row["id"])
+
     if len(candidates)!=1:
         return ("AMBIGUOUS_REFERENCE" if candidates else "NO_REFERENCE"),None
     target,source_id=next(iter(candidates.items()))

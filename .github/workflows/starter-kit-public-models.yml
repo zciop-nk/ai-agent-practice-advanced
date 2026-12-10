@@ -3,6 +3,7 @@ on:
   pull_request:
     paths:
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v8_public.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_nli_ensemble.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/local_pair_model.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v8_pdf_public.py'
       - 'practice/advanced-rag/instructor-starter-kit/rag_quality_v4/layout.py'
@@ -18,7 +19,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [cross, nli, nli_deberta]
+        kind: [cross, nli, nli_deberta, nli_ensemble]
     defaults:
       run:
         working-directory: practice/advanced-rag/instructor-starter-kit
@@ -41,7 +42,10 @@ jobs:
       - run: python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install transformers==4.51.3 pyarrow==20.0.0 sentencepiece==0.2.0
       - run: python -m pip check
-      - run: python -m scripts.eval_v8_public --kind ${{ matrix.kind }} --output public-${{ matrix.kind }}.json
+      - if: matrix.kind != 'nli_ensemble'
+        run: python -m scripts.eval_v8_public --kind ${{ matrix.kind }} --output public-${{ matrix.kind }}.json
+      - if: matrix.kind == 'nli_ensemble'
+        run: python -m scripts.eval_v14_nli_ensemble --output public-nli_ensemble.json
       - uses: actions/upload-artifact@v4
         with:
           name: public-model-${{ matrix.kind }}
