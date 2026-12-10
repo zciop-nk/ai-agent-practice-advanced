@@ -9,18 +9,18 @@
 ## 코드 재리뷰에서 발견한 개선 항목
 | ID | 우선순위 | 대상 및 관찰 | 해결 기준 | 상태 |
 |---|---|---|---|---|
-| V7-01 | P1 | api/index.py, scripts/multihop.py: final_k가 프로파일링에만 기록되어 OFF일 때 두 번째 검색 통합은 4개로 돌아감 | 프로파일링 설정과 무관한 2/4/6개 정책, 회귀 테스트 | 이 PR 코드 수정·CI 필요 |
-| V7-02 | P1 | scripts/retrieval_policy.py: 정확 필터가 여러 식별자 중 하나만 일치해도 반환; strict_relevance도 같은 조건 | 복합 질문 분해와 단일 질의의 다중 식별자 조건을 구분하고 혼동 사례 평가 | 미완료 |
-| V7-03 | P1 | api/index.py, scripts/multihop.py: 후속 검색 결과가 없거나 문맥 예산에서 핵심 근거가 제거돼도 hop_count=2만 표시 | 시도·성공·근거 보존 구분, 실패한 연결은 보류, 양쪽 핵심 근거를 보존 | 미완료 |
-| V7-04 | P1 | scripts/query_stream.py, query-progress.mjs: answer 존재를 answer_validated로 표시, Legacy에도 적용; 클라이언트는 최종 결과와 요청 모드의 일치까지는 검증하지 않음 | 준비 완료와 검증 완료를 구분하고 모드/상태/최종 이벤트 검증 | 미완료 |
-| V7-05 | P1 | api/rag_lcel.py, agentic/semantic_gate.py: 검증 불합격과 입력 길이/모델 출력 형식 등 실행 오류의 ValueError 처리 혼재; LCEL parse 오류는 보류 처리 범위 밖 | 실패 사유 타입·응답 상태 구분, 재생성은 회복 가능한 경우만 수행 | 미완료 |
-| V7-06 | P2 | scripts/local_pair_model.py: Cross-Encoder 512 토큰 절단, NLI 48쌍 순차 추론; 긴 청크에서 과도한 보류나 응답 지연 가능 | 명시적 입력 범위·분할 정책·모델별 성능 측정, 동시 실행 한도 | 미완료 |
-| V7-07 | P2 | scripts/eval_v5_retrieval.py: 기본 후보 비교에 Adaptive K, Multi-Hop, 실제 Cross-Encoder/NLI가 포함되지 않음 | 기능 조합별 별도 평가, 유효 근거·정답·비용·지연을 함께 비교 | 미완료 |
-| V7-08 | P2 | scripts/eval_relevance_sweep.py: 9개 임계값 조합은 오프라인 비교만, LIVE strict filter에는 기본값 적용 | 검증된 정책의 명시적 선택·재현 가능한 설정·홀드아웃 기준 | 미완료 |
-| V7-09 | P2 | rag_quality_v4/chunking.py: 새 bounded parent 함수가 실운영 등록 경로와 연결되지 않음 | 선택형 파이프라인 연동 및 이전 ID/인용 보존·예산 검증 | 미완료 |
-| V7-10 | P2 | rag_quality_v4/layout.py: 구분선 입력은 호출자 제공; 실제 PDF 선 추출·표/다단 분류 정확도 미검증 | 실제/합성 PDF 구분선 추출, 표·다단 혼동 테스트, 원문 좌표 검증 | 미완료 |
-| V7-11 | P2 | DocumentVersions.jsx, SourcePdfAccess.jsx: 등록/원본 화면의 실제 문서 수명주기·브라우저 PDF 페이지·보호된 원본 경로 미검증 | 인증·중복·버전 상태 통합 테스트와 실제 원본 열기 검증 | 미완료 |
-| V7-12 | P2 | 실제 SSE 연결 중단 시 동기 모델 호출 및 과금 취소 보장 불가 | 취소 토큰·단계 경계 및 async provider 취소 실험, 비용/상태 분리 | 미완료 |
+| V7-01 | P1 | api/index.py, scripts/multihop.py: final_k가 프로파일링에만 기록되어 OFF일 때 두 번째 검색 통합은 4개로 돌아감 | 프로파일링 설정과 무관한 2/4/6개 정책, 회귀 테스트 | 코드 수정·첫 CI 통과 |
+| V7-02 | P1 | scripts/retrieval_policy.py: 정확 필터가 여러 식별자 중 하나만 일치해도 반환; strict_relevance도 같은 조건 | 복합 질문 분해와 단일 질의의 다중 식별자 조건을 구분하고 혼동 사례 평가 | 코드 수정·첫 CI 통과 |
+| V7-03 | P1 | api/index.py, scripts/multihop.py: 후속 검색 결과가 없거나 문맥 예산에서 핵심 근거가 제거돼도 hop_count=2만 표시 | 시도·성공·근거 보존 구분, 실패한 연결은 보류, 양쪽 핵심 근거를 보존 | 코드 수정·최신 CI 확인 필요 |
+| V7-04 | P1 | scripts/query_stream.py, query-progress.mjs: answer 존재를 answer_validated로 표시, Legacy에도 적용; 클라이언트는 최종 결과와 요청 모드의 일치까지는 검증하지 않음 | 준비 완료와 검증 완료를 구분하고 모드/상태/최종 이벤트 검증 | 코드 수정·첫 CI 통과 |
+| V7-05 | P1 | api/rag_lcel.py, agentic/semantic_gate.py: 검증 불합격과 입력 길이/모델 출력 형식 등 실행 오류의 ValueError 처리 혼재; LCEL parse 오류는 보류 처리 범위 밖 | 실패 사유 타입·응답 상태 구분, 재생성은 회복 가능한 경우만 수행 | 부분 수정: NLI 실행 오류 분리; 구조화 파싱 정책 남음 |
+| V7-06 | P2 | scripts/local_pair_model.py: Cross-Encoder 512 토큰 절단, NLI 48쌍 순차 추론; 긴 청크에서 과도한 보류나 응답 지연 가능 | 명시적 입력 범위·분할 정책·모델별 성능 측정, 동시 실행 한도 | 부분 수정: NLI 배치·질문 보존; 실모델 평가 필요 |
+| V7-07 | P2 | scripts/eval_v5_retrieval.py: 기본 후보 비교에 Adaptive K, Multi-Hop, 실제 Cross-Encoder/NLI가 포함되지 않음 | 기능 조합별 별도 평가, 유효 근거·정답·비용·지연을 함께 비교 | 부분 수정: 27문항·6정책 조합; 실모델·답변 평가 남음 |
+| V7-08 | P2 | scripts/eval_relevance_sweep.py: 9개 임계값 조합은 오프라인 비교만, LIVE strict filter에는 기본값 적용 | 검증된 정책의 명시적 선택·재현 가능한 설정·홀드아웃 기준 | 코드 수정·첫 CI 통과; 임계값 실측 필요 |
+| V7-09 | P2 | rag_quality_v4/chunking.py: 새 bounded parent 함수가 실운영 등록 경로와 연결되지 않음 | 선택형 파이프라인 연동 및 이전 ID/인용 보존·예산 검증 | 부분 수정: 로컬 질의·벤치마크 연결; 등록 경로 미변경 |
+| V7-10 | P2 | rag_quality_v4/layout.py: 구분선 입력은 호출자 제공; 실제 PDF 선 추출·표/다단 분류 정확도 미검증 | 실제/합성 PDF 구분선 추출, 표·다단 혼동 테스트, 원문 좌표 검증 | 부분 수정: 직접 그린 구분선 추출·합성 PDF 테스트; 실제 구조 판별 남음 |
+| V7-11 | P2 | DocumentVersions.jsx, SourcePdfAccess.jsx: 등록/원본 화면의 실제 문서 수명주기·브라우저 PDF 페이지·보호된 원본 경로 미검증 | 인증·중복·버전 상태 통합 테스트와 실제 원본 열기 검증 | 부분 수정: 검증된 원문 강조 사본 생성; 등록 수명주기·화면 검증 남음 |
+| V7-12 | P2 | 실제 SSE 연결 중단 시 동기 모델 호출 및 과금 취소 보장 불가 | 취소 토큰·단계 경계 및 async provider 취소 실험, 비용/상태 분리 | 미완료: 이미 실행 중인 외부 동기 호출 취소 |
 
 P1/P2는 후속 작업 우선순위이며, 대부분 선택형 기능에 해당한다. 검토한 범위에서 신규 병합 차단 P0는 발견하지 않았지만 보안·안전 인증을 의미하지 않는다.
 
@@ -43,3 +43,11 @@ P1/P2는 후속 작업 우선순위이며, 대부분 선택형 기능에 해당�
 - 인증 보호된 Vercel Preview 및 배포 이후 확인.
 
 원본 124개 역사적 목록은 미확보다. 재구성된 77+47 관리표의 병합된 구현(B), 부분(P), 미구현(O), 로컬(L)을 구분하여 유지한다. 새로운 개선은 main 직접 수정하지 않고 별도 PR로 검증한다.
+
+## v7 현재 작업 반영
+- 023732e: 정확 식별자 및 근거 연결 검증, SSE 준비/검증 상태 분리, NLI 오류 유형 분리. 해당 CI 성공.
+- f4220ad: bounded_parent 로컬 경로, 직접 stroke 선 추출, 원본 강조 사본. 백엔드 CI 성공.
+- d3c0901: 27문항의 6개 검색 정책 비교와 Agent/CRUD/UI 개선. 백엔드/프론트 CI 성공; 기존 브라우저 selector 중복 오류 발견.
+- 8c3e256: 모호한 참조 검색 보류 및 NLI 배치 최적화.
+- 마지막 브라우저 테스트에서 기존 평가 영역을 접근성 이름으로 구분하고 신규 평가 화면까지 검사하도록 변경했다. 최신 CI는 별도 확인한다.
+- 29개 부분/미구현 관리 항목을 일괄 완료로 변경하지 않는다. 전체 의미 추론, 실제 모델 평가, 표·이미지 관계 복원, 운영 등록 Parent-Child, 브라우저 좌표 표시, 동기 외부 요청 강제 취소, 전체 화면 디자인 전수 개선 등은 남아 있다.

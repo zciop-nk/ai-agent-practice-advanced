@@ -54,6 +54,10 @@ def exercise(page,width,theme):
                               "answer_status":"ABSTAIN","sources":[{"id":"candidate","source":"fixture.pdf","page":2}],
                               "cited_source_ids":[],"usage":{"embedding_calls":1,"llm_calls":1}})
             return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
+        if path=="/api/quality/combination-evaluate":
+            modes=("vector","full_hybrid","strict_rewrite","adaptive","adaptive_strict","linked_hop")
+            sets={d:{m:{"recall":1.0,"negative_return_rate":0.0,"mean_selected":2,"mean_searches":1} for m in modes} for d in ("development","challenge","linked")}
+            return reply({"mode":"OFFLINE","sets":sets,"live_promotion_allowed":False,"external_calls":0})
         if path=="/api/quality/retrieval-evaluate":
             metric={"recall":1,"mrr":.8,"ndcg":.9}
             cases=[{"case":"negative-fixture","metrics":{"hit":None,"returned_any":True}}]
@@ -349,10 +353,18 @@ def exercise(page,width,theme):
     snap(page,f"{width}-{theme}-quality-evaluation")
     page.get_by_role("button",name="검색 순위 평가하기").click()
     expect(page.locator(".retrieval-policy-card")).to_have_count(5)
-    expect(page.locator(".retrieval-evaluation")).to_contain_text("개발 질문 8개")
+    expect(page.get_by_role("region",name="검색 순위 평가",exact=True)).to_contain_text("개발 질문 8개")
     expect(page.locator(".retrieval-diagnosis")).to_contain_text("범위 밖 질문에도 검색 결과 반환")
     overflow(page)
     snap(page,f"{width}-{theme}-retrieval-evaluation")
+    page.get_by_role("button",name="검색 기능 조합 비교하기").click()
+    combo=page.get_by_role("region",name="검색 기능 조합 비교")
+    expect(combo.locator(".retrieval-policy-card")).to_have_count(6)
+    combo.get_by_role("button",name="참조 연결 문항").click()
+    expect(combo.get_by_role("button",name="참조 연결 문항")).to_have_attribute("aria-pressed","true")
+    expect(combo).to_contain_text("참조 연결 검색")
+    overflow(page)
+    snap(page,f"{width}-{theme}-combination-evaluation")
     assert not errors, errors
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
 try:
