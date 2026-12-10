@@ -2,7 +2,7 @@ import React,{useRef,useState} from 'react';
 import {BASELINE,usageSummary,readComparison} from './performance-summary.mjs';
 const num=n=>n==null?'미측정':n.toLocaleString('ko-KR',{maximumFractionDigits:1});
 const sec=n=>n==null?'미측정':(n/1000).toFixed(2)+'초';
-function Cell({label,value,hint}){return <div><dt>{label}</dt><dd>{value}</dd>{hint&&<small>{hint}</small>}</div>}
+function Cell({label,value,hint}){return <div><dt>{label}</dt><dd>{value}{hint&&<small>{hint}</small>}</dd></div>}
 export function LivePerformance({body}){
  const u=usageSummary(body);
  if(!u)return null;

@@ -564,3 +564,6 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .result-pane .quality-domain>h4{font-size:var(--type-section);line-height:25px;margin:0;scroll-margin-top:132px}
 .quality-domain>:is(.retrieval-evaluation,.answer-eval,.performance-panel){margin:0;padding-top:var(--space-3);border-top:0}
 .quality-domain>:is(.retrieval-evaluation,.answer-eval,.performance-panel)+:is(.retrieval-evaluation,.answer-eval,.performance-panel){border-top:1px solid var(--line);padding-top:var(--space-4)}
+
+.performance-grid dd small{display:block;margin-top:var(--space-1);font-weight:400}
+.panel-body pre[tabindex="0"]:focus-visible{outline:2px solid var(--focus);outline-offset:-2px}

@@ -54,7 +54,7 @@ function ModeControl({live,setLive,busy,offline=false,agent=false}) {
  return <div className="mode-field"><span className="field-label">실행 모드 <small>{live?'LIVE':offline?'OFFLINE':'MOCK'}</small></span><label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={e=>setLive(e.target.checked)}/><span>실제 모델 사용 (LIVE)</span></label><p className="field-hint">{live?'LIVE는 승인된 환경에서만 실행할 수 있어요.':offline?'합성 문서만 검색하며 외부 모델을 호출하지 않아요.':agent?'MOCK Agent는 합성 문서를 검색하며 외부 모델을 호출하지 않아요.':'MOCK은 연결만 확인하며 실제 검색을 하지 않아요.'}</p></div>;
 }
 function RawResult({body,status,kind,traceId,id,children}){
- return <details className="technical-summary"><summary>실행 상세 · 원본 API 응답</summary><div className="detail-inner">{children}{(status!=null||kind||traceId)&&<Metrics items={ [['HTTP 상태',status],['응답 유형',kind],['추적 ID (trace_id)',traceId]] }/>}{body!=null&&<pre id={id}>{JSON.stringify(body,null,2)}</pre>}{body==null&&<p className="field-hint">표시할 JSON 응답이 없어요.</p>}</div></details>;
+ return <details className="technical-summary"><summary>실행 상세 · 원본 API 응답</summary><div className="detail-inner">{children}{(status!=null||kind||traceId)&&<Metrics items={ [['HTTP 상태',status],['응답 유형',kind],['추적 ID (trace_id)',traceId]] }/>}{body!=null&&<pre id={id} tabIndex={0} role="region" aria-label="원본 API 응답 JSON">{JSON.stringify(body,null,2)}</pre>}{body==null&&<p className="field-hint">표시할 JSON 응답이 없어요.</p>}</div></details>;
 }
 function Metrics({items}) {
  const valid=items.filter(([,v])=>v!==undefined&&v!==null&&v!=='');
@@ -419,7 +419,7 @@ function AgentPanel() {
         </ol>
       )}
       {error && <p role="alert" className="error-explanation">{error}</p>}
-      {actionResult&&<div className="action-result"><p role="status" data-tone={actionResult.ok?'success':'error'}>{({status:'상태 확인',cancel:'취소 요청',resume:'재개'})[actionResult.kind]} · {actionResult.ok?'요청 성공':'요청 실패'} · HTTP {actionResult.status??'응답 없음'}</p><Metrics items={ [['실행 상태 (status)',actionResult.body?.status],['취소 상태',actionResult.body?.cancel]] }/><details><summary>요청 응답 상세</summary><pre>{JSON.stringify(actionResult.body,null,2)}</pre></details></div>}
+      {actionResult&&<div className="action-result"><p role="status" data-tone={actionResult.ok?'success':'error'}>{({status:'상태 확인',cancel:'취소 요청',resume:'재개'})[actionResult.kind]} · {actionResult.ok?'요청 성공':'요청 실패'} · HTTP {actionResult.status??'응답 없음'}</p><Metrics items={ [['실행 상태 (status)',actionResult.body?.status],['취소 상태',actionResult.body?.cancel]] }/><details><summary>요청 응답 상세</summary><pre tabIndex={0} role="region" aria-label="Agent 요청 응답 JSON">{JSON.stringify(actionResult.body,null,2)}</pre></details></div>}
 </div>}
       </div></div>
     </section>
