@@ -50,3 +50,21 @@ def context_budget(rows, max_chars=12000):
             selected.append(row)
             remaining-=size
     return selected
+
+def strict_relevance(rows, query):
+    """Experimental two-stage gate: exact identifiers, then lexical/dense agreement.
+    Scores are heuristic, not calibrated probability. No question-topic blacklist.
+    """
+    from scripts.personal_lexical import personal_terms
+    terms=personal_terms(query)
+    ids=exact_terms(query)
+    rows=exact_match_required(rows,query) if ids else rows
+    selected=[]
+    for row in rows:
+        text=strip_notice(row.get("content") or "",row.get("notice"))
+        matched=sum(count_term(t,text)>0 for t in terms)
+        sim=row.get("similarity")
+        dense=type(sim) in (int,float) and math.isfinite(sim) and sim>=.55
+        if ids or (terms and matched>=min(2,len(terms))) or (dense and matched>=1):
+            selected.append(row)
+    return selected

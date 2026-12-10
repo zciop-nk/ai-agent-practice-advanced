@@ -5,7 +5,7 @@ from collections import defaultdict
 from agentic.retrieval import fuse_and_rerank, is_relevant
 from scripts.personal_lexical import personal_terms, personal_bm25, count_term, exact_terms
 import math
-from scripts.retrieval_policy import exact_match_required, rerank_candidates
+from scripts.retrieval_policy import exact_match_required, rerank_candidates, strict_relevance
 from scripts.evidence import select_evidence, strip_notice
 
 FULL_MODES = ("full_hybrid", "full_hybrid_filtered")
@@ -42,12 +42,12 @@ def rank_full(rows, query, filtered=False):
     return ranked
 
 
-def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_filter=False):
+def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_filter=False, strict_filter=False, variants=False):
     if mode not in MODES:
         raise ValueError("Invalid RAG_PERSONAL_RANKING")
     if not 1<=k<=8:
         raise ValueError("invalid evidence budget")
-    if mode == "vector" and reranker is None and not exact_filter:
+    if mode == "vector" and reranker is None and not exact_filter and not strict_filter and not variants:
         return select_evidence(rows, n_queries=len(queries), k=k)
     groups = defaultdict(list)
     for row in rows:
@@ -59,6 +59,8 @@ def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_f
             ranked=rank_full(ordered,query,filtered=mode.endswith("_filtered")) if mode in FULL_MODES else ordered
             if exact_filter:
                 ranked=exact_match_required(ranked,query)
+            if strict_filter:
+                ranked=strict_relevance(ranked,query)
             ranked=rerank_candidates(ranked,query,reranker)
             ranked_rows.extend({**d,"query_index":i,"rank":j} for j,d in enumerate(ranked,1))
             continue
@@ -73,6 +75,8 @@ def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_f
                     or is_relevant({"similarity":r.get("similarity")})]
             if exact_filter:
                 ranked=exact_match_required(ranked,query)
+            if strict_filter:
+                ranked=strict_relevance(ranked,query)
             ranked=rerank_candidates(ranked,query,reranker)
             ranked_rows.extend({**d,"query_index":i,"rank":j} for j,d in enumerate(ranked,1))
             continue
@@ -87,6 +91,24 @@ def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_f
         ranked=[by_id[d["id"]] for d in ranked]
         if exact_filter:
             ranked=exact_match_required(ranked,query)
+        if strict_filter:
+            ranked=strict_relevance(ranked,query)
         ranked=rerank_candidates(ranked,query,reranker)
         ranked_rows.extend({**d,"rank":j,"query_index":i} for j,d in enumerate(ranked,1))
+    if variants:
+        # Alternative searches are not independent question parts. Fuse by best
+        # rank then number of matching variants; retain source identity.
+        fused={}
+        for row in ranked_rows:
+            key=row["id"]
+            previous=fused.get(key)
+            if previous is None:
+                fused[key]=[row,1]
+            else:
+                previous[1]+=1
+                if row["rank"]<previous[0]["rank"]:
+                    previous[0]=row
+        ordered=sorted(fused.values(),key=lambda p:(-p[1],p[0]["rank"],str(p[0]["id"])))
+        ranked_rows=[{**row,"query_index":0,"rank":i} for i,(row,_) in enumerate(ordered,1)]
+        return select_evidence(ranked_rows,n_queries=1,k=k)
     return select_evidence(ranked_rows,n_queries=len(queries),k=k)

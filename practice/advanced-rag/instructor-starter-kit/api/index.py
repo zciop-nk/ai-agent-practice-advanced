@@ -228,7 +228,7 @@ def retrieve_personal(s: State):
     from scripts.personal_ranking import select_personal, MODES, FULL_MODES
     from scripts.personal_lexical import personal_terms
     from scripts.retrieval_policy import evidence_budget, context_budget
-    from rag_quality_v4.planning import plan
+    from scripts.query_rewrite import build_queries
     from langchain_openai import OpenAIEmbeddings
     from contextlib import nullcontext
     from time import perf_counter
@@ -248,6 +248,8 @@ def retrieve_personal(s: State):
     adaptive=os.getenv("RAG_PERSONAL_ADAPTIVE_K")=="1"
     exact_filter=os.getenv("RAG_PERSONAL_EXACT_FILTER")=="1"
     bounded_context=os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1"
+    rewrite_enabled=os.getenv("RAG_PERSONAL_QUERY_REWRITE")=="1"
+    strict_filter=os.getenv("RAG_PERSONAL_STRICT_RELEVANCE")=="1"
     timings = {}
     sent = {}
     cache_enabled = os.getenv("RAG_PERSONAL_EMBED_CACHE") == "1"
@@ -263,8 +265,8 @@ def retrieve_personal(s: State):
             pg.preflight()
         timings["db_preflight"] = round((perf_counter()-started)*1000,2)
         started = perf_counter()
-        parts = plan(s["question"], max_parts=2)
-        queries = [s["question"]] + ([p.query for p in parts] if len(parts)>1 else [])
+        queries,composite=build_queries(s["question"],rewrite_enabled)
+        variants=not composite and len(queries)>1
         term_lists=[personal_terms(q) for q in queries] if ranking in FULL_MODES else []
         def fetch_vectors(texts):
             with counted_client(sent, "embedding", LIVE_TIMEOUT_EMBED_S) as client:
@@ -292,20 +294,21 @@ def retrieve_personal(s: State):
         started = perf_counter()
     timings["db_connection_release"] = round((perf_counter()-started)*1000,2)
     started = perf_counter()
-    final_k=evidence_budget(queries,adaptive)
+    final_k=evidence_budget(queries if composite else queries[:1],adaptive)
     evidence = select_personal(rows, queries, ranking, k=final_k,
-                               reranker=reranker,exact_filter=exact_filter)
+                               reranker=reranker,exact_filter=exact_filter,strict_filter=strict_filter,variants=variants)
     if bounded_context:
         evidence=context_budget(evidence)
     timings["evidence_selection"] = round((perf_counter()-started)*1000,2)
     return {"evidence": evidence, "usage": {"embedding_calls": embedding_calls, "llm_calls": 0,
         **({"timings_ms": timings} if profile else {}),
         "http_requests": dict(sent), "retrieval": {"backend":"postgres","rpc":"poc_match_chunks",
-        "query_parts":len(queries)-1,"candidates":len(rows),"db_search_queries":len(vectors),
+        "query_parts":len(queries)-1 if composite else 0,"candidates":len(rows),"db_search_queries":len(vectors),
         **({"connection_reused":reuse,"ranking":ranking,"selected":len(evidence),
             "keyword_search_queries":lexical_queries,
             "adaptive_k":adaptive,"final_k":final_k,"reranker":reranker_mode,
-            "exact_filter":exact_filter,"context_chars":sum(len(e["content"]) for e in evidence),
+            "exact_filter":exact_filter,"query_variants":len(queries)-1 if variants else 0,
+            "strict_relevance":strict_filter,"context_chars":sum(len(e["content"]) for e in evidence),
             "fast_preflight":os.getenv("RAG_PERSONAL_FAST_PREFLIGHT")=="1",
             "embedding_cache_enabled":cache_enabled,"embedding_cache_hits":cache_hits} if profile else {})}}}
 
