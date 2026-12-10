@@ -235,10 +235,18 @@ def retrieve(s: State):
 
 def retrieve_personal(s: State):
     first=_retrieve_personal_once(s)
-    if os.getenv("RAG_PERSONAL_MULTIHOP")!="1":
-        return first
+    exact_enabled=os.getenv("RAG_PERSONAL_MULTIHOP")=="1"
+    semantic_enabled=os.getenv("RAG_PERSONAL_SEMANTIC_HOP")=="1"
+    if not exact_enabled and not semantic_enabled:return first
     from scripts.multihop import bridge_status,aggregate,withhold_incomplete_link,target_candidates
-    status,link=bridge_status(s["question"],first["evidence"])
+    status,link=bridge_status(s["question"],first["evidence"]) if exact_enabled else ("NOT_REQUESTED",None)
+    if not link and status=="NOT_REQUESTED" and semantic_enabled and first["evidence"]:
+        from scripts.semantic_hop import requested
+        if requested(s["question"]):
+            link=_semantic_hop_plan(s,first)
+            if not link:
+                first["usage"]["retrieval"]["hop_status"]="SEMANTIC_PLAN_STOPPED"
+                return first
     if not link:
         return first if status=="NOT_REQUESTED" else withhold_incomplete_link(first,status)
     if target_candidates(first["evidence"],[],link):
@@ -248,6 +256,19 @@ def retrieve_personal(s: State):
             return result
     second=_retrieve_personal_once({**s,"question":link["query"]},followup=True)
     return aggregate(first,second,link,max_chars=12000 if os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1" else None)
+
+def _semantic_hop_plan(s,first):
+    # 선택형 유료 계획 호출. 자동 재시도하지 않는다.
+    from langchain_openai import ChatOpenAI
+    from scripts.semantic_hop import propose
+    sent=dict(first["usage"].get("http_requests") or {})
+    with counted_client(sent,"hop_planner",LIVE_TIMEOUT_CHAT_S) as client:
+        model=ChatOpenAI(model=os.environ["CHAT_MODEL"],timeout=LIVE_TIMEOUT_CHAT_S,max_retries=0,
+                         max_tokens=500,http_client=client)
+        link,usage=propose(model,s["question"],first["evidence"])
+    first["usage"].update(http_requests=sent,llm_calls=first["usage"].get("llm_calls",0)+1,
+        planner_input_tokens=usage.get("input_tokens"),planner_output_tokens=usage.get("output_tokens"))
+    return link
 
 def _retrieve_personal_once(s: State, *, followup=False):
     from scripts import personal_postgres as pg
@@ -411,7 +432,7 @@ def specialist(s: State):
     reason = (rmeta.get("incomplete_details") or {}).get("reason") if incomplete else None
     details = meta.get("output_token_details") or {}
     answer = extra.get("answer", message_text(msg))
-    usage = {**prior, "llm_calls": 1, "http_requests": sent, "max_output_tokens": chat_max_tokens(),
+    usage = {**prior, "llm_calls": prior.get("llm_calls",0)+1, "http_requests": sent, "max_output_tokens": chat_max_tokens(),
              "input_tokens": meta.get("input_tokens"), "output_tokens": meta.get("output_tokens"),
              "reasoning_tokens": details.get("reasoning"),
              "finish_reason": finish if isinstance(finish, str) else None,

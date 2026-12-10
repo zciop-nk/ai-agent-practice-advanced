@@ -55,8 +55,12 @@ def target_candidates(first,second,link):
         # A mere reference or heading is not a target description.
         for part in re.split(r"[\r\n]+|(?<=[.!?。])\s+",text):
             rest=REFERENCE.sub("",part)
-            if not count_term(target,rest):continue
-            detail=re.sub(term_pattern(target),"",rest.lower())
+            if link.get("kind")=="semantic":
+                if target.casefold() not in rest.casefold():continue
+                detail=re.sub(re.escape(target),"",rest,flags=re.I).lower()
+            else:
+                if not count_term(target,rest):continue
+                detail=re.sub(term_pattern(target),"",rest.lower())
             detail=re.sub(r"^(?:가상\s*실습|합성\s*자료)\s*","",detail).strip()
             if len(re.findall(r"[가-힣a-z0-9]",detail))>=2:
                 seen.add(row["id"]);result.append(row);break
