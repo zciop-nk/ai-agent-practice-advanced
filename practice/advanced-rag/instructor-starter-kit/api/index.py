@@ -226,10 +226,15 @@ def retrieve_personal(s: State):
     first=_retrieve_personal_once(s)
     if os.getenv("RAG_PERSONAL_MULTIHOP")!="1":
         return first
-    from scripts.multihop import bridge_status,aggregate,withhold_incomplete_link
+    from scripts.multihop import bridge_status,aggregate,withhold_incomplete_link,target_candidates
     status,link=bridge_status(s["question"],first["evidence"])
     if not link:
         return first if status=="NOT_REQUESTED" else withhold_incomplete_link(first,status)
+    if target_candidates(first["evidence"],[],link):
+        result=aggregate(first,{"evidence":[],"usage":{}},link,max_chars=12000 if os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1" else None)
+        if result["usage"]["retrieval"]["hop_status"]=="COMPLETE":
+            result["usage"]["retrieval"].update(hop_count=1,reused_linked_evidence=True)
+            return result
     second=_retrieve_personal_once({**s,"question":link["query"]},followup=True)
     return aggregate(first,second,link,max_chars=12000 if os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1" else None)
 

@@ -28,7 +28,7 @@ def search(backend,emb,question,policy,followup=False):
     k=evidence_budget(queries if composite else queries[:1],policy in ("adaptive","adaptive_strict","linked_hop"))
     chosen=select_personal(rows,queries,"full_hybrid" if hybrid else "vector",k=k,strict_filter=strict,
                            exact_filter=followup,variants=rewrite and not composite and len(queries)>1)
-    return {"evidence":chosen,"usage":{"retrieval":{"final_k":k,"db_search_queries":len(queries)},
+    return {"evidence":chosen,"usage":{"retrieval":{"final_k":k,"db_search_queries":len(queries),"vector_searches":len(queries),"keyword_searches":len(queries) if hybrid else 0},
                                       "embedding_calls":0,"http_requests":{}}}
 
 def linked_cases():
@@ -58,13 +58,18 @@ def evaluate_set(rows,cases):
             k=got["usage"]["retrieval"]["final_k"]
             m=metrics([(x["source"],x["page"]) for x in ev],gold,k=k)
             items.append({"case":cid,"metrics":m,"selected":len(ev),"k":k,"searches":got["usage"]["retrieval"]["db_search_queries"],
-                          "hop_status":got["usage"]["retrieval"].get("hop_status"),"elapsed_ms":round((perf_counter()-start)*1000,2)})
+                          "vector_searches":got["usage"]["retrieval"].get("vector_searches",0),
+                           "keyword_searches":got["usage"]["retrieval"].get("keyword_searches",0),
+                           "hop_status":got["usage"]["retrieval"].get("hop_status"),"elapsed_ms":round((perf_counter()-start)*1000,2)})
         positive=[x for x in items if x["metrics"]["hit"] is not None]
         negative=[x for x in items if x["metrics"]["hit"] is None]
         result[policy]={"recall":mean(x["metrics"]["recall"] for x in positive) if positive else None,
                         "negative_return_rate":mean(x["metrics"]["returned_any"] for x in negative) if negative else None,
                         "mean_selected":mean(x["selected"] for x in items),
                         "mean_searches":mean(x["searches"] for x in items),
+                         "mean_vector_searches":mean(x["vector_searches"] for x in items),
+                         "mean_keyword_searches":mean(x["keyword_searches"] for x in items),
+                         "positive_empty_retrieval_rate":mean(x["selected"]==0 for x in positive) if positive else None,
                         "cases":items}
     return result
 

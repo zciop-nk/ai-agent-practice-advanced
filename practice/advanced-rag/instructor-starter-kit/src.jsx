@@ -79,7 +79,7 @@ function Evidence({sources,usage,anchorPrefix,label="참고 근거",citedIds}) {
 function ResponseError({result}) {
  if(result.ok)return null;
  const detail=result.body?.detail;
- const message=result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰과 기능 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
+ const message=result.kind==='protocol'?'서버 응답 형식 또는 검증 상태가 올바르지 않아요. 결과를 표시하지 않았어요.':result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰과 기능 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
  return <p className="error-explanation">{message}</p>;
 }
 
@@ -513,7 +513,7 @@ function App() {
         <section className="result-content">
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
              data-tone={!result.ok||result.kind!=='json'||queryIncomplete(result)?'error':queryPartial(result)?'warning':result.body?.mode==='OFFLINE'?(result.body.decision==='ANSWER'?'success':'warning'):queryHeld(result)?'warning':'success'}>
-            {!result.ok?(result.kind==='network'?'네트워크 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
+            {!result.ok?(result.kind==='network'?'네트워크 오류':result.kind==='protocol'?'응답 검증 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
             {result.body?.mode&&<span className="http-label">{result.body.mode}</span>}
           </p>
           {(result.body?.materials ?? []).filter((m) => m.material === 'synthetic').length > 0 && (
@@ -544,7 +544,9 @@ function App() {
 ['선정 근거 상한',result.body?.usage?.retrieval?.final_k],
 ['로컬 재정렬',result.body?.usage?.retrieval?.reranker],
 ['선정 문맥 글자 수',result.body?.usage?.retrieval?.context_chars],
-['근거 검증 상태',result.body?.verification_status],
+['근거 검증 상태',({PASSED:'설정된 검사 통과',REJECTED:'검사 불합격',NOT_APPLICABLE:'검사 대상 없음'})[result.body?.verification_status]||result.body?.verification_status],
+['참조 연결 상태',({COMPLETE:'연결 근거 확보',NO_LINKED_EVIDENCE:'연결 근거 없음',CONTEXT_LIMIT:'문맥 한도 초과',AMBIGUOUS_REFERENCE:'참조 불명확',NO_REFERENCE:'참조 없음',INVALID_IDENTIFIER:'식별자 오류'})[result.body?.usage?.retrieval?.hop_status]],
+['기존 연결 근거 재사용',result.body?.usage?.retrieval?.reused_linked_evidence],
 ['DB 사전 검사 최적화',result.body?.usage?.retrieval?.fast_preflight],
 ['임베딩 캐시 적중',result.body?.usage?.retrieval?.embedding_cache_hits],
 ['근거 선정 (ms)',result.body?.usage?.timings_ms?.evidence_selection],

@@ -51,13 +51,17 @@ def main(argv=None):
             geometry=pdf_line_regions(a.pdf)
         except (ImportError,RuntimeError,OSError,ValueError) as exc:
             out["document_processing"]["geometry_status"]="UNAVAILABLE:"+type(exc).__name__
+            if a.highlight_output:out["document_processing"]["highlight_status"]="GEOMETRY_UNAVAILABLE"
         else:
             try:
                 rulings=native_ruling_lines(a.pdf)
-            except Exception:
+                ruling_status="EXTRACTED"
+            except Exception as exc:
                 rulings={}
+                ruling_status="UNAVAILABLE:"+type(exc).__name__
+            out["document_processing"]["ruling_status"]=ruling_status
             out["document_processing"]["geometry"]=[{**{k:v for k,v in p.items() if k!="regions"},"line_count":len(p["regions"]),"structure_review":review_geometry(p),
-                "ruling_count":len(rulings.get(p["page"],[])),
+                "ruling_count":len(rulings[p["page"]]) if p["page"] in rulings else None,
                 "layout_candidate":classify_layout_candidate(p,ruling_lines=rulings.get(p["page"],[]))["kind"]} for p in geometry]
             annotations=[]
             sources={r["id"]:r for r in out["sources"]}
@@ -72,7 +76,11 @@ def main(argv=None):
                     if boxes:annotations.append({"page":source["page"],"boxes":boxes})
             if a.highlight_output:
                 from scripts.local_pdf_highlight import write_highlights
-                out["document_processing"]["highlight_count"]=write_highlights(a.pdf,a.highlight_output,digest,annotations)
+                try:
+                    count=write_highlights(a.pdf,a.highlight_output,digest,annotations)
+                    out["document_processing"].update(highlight_count=count,highlight_status="CREATED" if count else "NO_UNIQUE_LOCATION")
+                except Exception as exc:
+                    out["document_processing"].update(highlight_count=0,highlight_status="FAILED:"+type(exc).__name__)
     print(json.dumps(out,ensure_ascii=False,indent=2))
     return 0
 if __name__=="__main__":

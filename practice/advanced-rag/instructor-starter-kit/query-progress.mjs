@@ -43,16 +43,16 @@ export async function streamQuery(question,live,token,signal,onStage){
  try{
   const res=await fetch("/api/query/stream",{method:"POST",signal,headers:{"Content-Type":"application/json",...(live?{Authorization:"Bearer "+token}:{})},body:JSON.stringify({question,live})});
   if(!res.ok)return {kind:"json",status:res.status,ok:false,body:{detail:"스트리밍 요청을 실행하지 못했어요."}};
-  if(!res.body||!res.headers.get("content-type")?.includes("text/event-stream"))throw Error("INVALID_CONTENT_TYPE");
+  if(!res.body||!res.headers.get("content-type")?.includes("text/event-stream"))return {kind:"protocol",status:res.status,ok:false,body:null};
   reader=res.body.getReader();
   const decoder=new TextDecoder(),parser=progressParser(onStage,live?"LIVE":"MOCK");
   for(;;){
    const {value,done}=await reader.read();
    if(done)break;
-   parser.push(decoder.decode(value,{stream:true}));
+   try{parser.push(decoder.decode(value,{stream:true}));}catch{return {kind:"protocol",status:res.status,ok:false,body:null};}
   }
-  parser.push(decoder.decode());
-  return parser.finish();
+  try{parser.push(decoder.decode());return parser.finish();}
+  catch{return {kind:"protocol",status:res.status,ok:false,body:null};}
  }catch{
   return {kind:"network",status:null,ok:false,body:null};
  }finally{

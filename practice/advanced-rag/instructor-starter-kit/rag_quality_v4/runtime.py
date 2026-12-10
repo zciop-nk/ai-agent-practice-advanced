@@ -84,6 +84,8 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, re
                 if text:
                     matched={"query":task["query"],"status":"SUPPORTED_EXCERPT","excerpt":text,"source_id":r["id"]}
                     sources[r["id"]]={k:r.get(k) for k in ("id","source","page","material","version")} | {"text":r.get("text") or r["content"]}
+                    for key in ("selected_child_ids","content_start","content_end","start","end"):
+                        if key in r:sources[r["id"]][key]=r[key]
                     evidence[r["id"]]=r
                     break
             results.append(matched or {"query":task["query"],"status":"NO_MATCH","excerpt":None,"source_id":None})

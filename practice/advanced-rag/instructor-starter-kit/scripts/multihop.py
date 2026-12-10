@@ -9,7 +9,7 @@ from scripts.personal_lexical import exact_terms,count_term,TERM
 from scripts.evidence import strip_notice
 
 REFERENCE=re.compile(r"(?:참조|관련\s*코드|연결\s*코드|reference)\s*[:：]\s*([A-Za-z][A-Za-z0-9_-]{1,39}|제\s*\d+\s*조)",re.I)
-INTENT=re.compile(r"참조|연결|후속|관련\s*코드|reference",re.I)
+INTENT=re.compile(r"참조|관련\s*코드|연결\s*(?:코드|문서|규정)|후속\s*(?:코드|문서|규정)|reference",re.I)
 
 def bridge_status(question,evidence):
     anchors=exact_terms(question)
@@ -40,12 +40,33 @@ def withhold_incomplete_link(first,status):
     if "context_chars" in usage["retrieval"]:usage["retrieval"]["context_chars"]=0
     return {"evidence":[],"usage":usage}
 
+def target_candidates(first,second,link):
+    """참조 표현을 제거한 뒤 독립적인 대상 설명이 남는 후보만 사용한다.
+    의미적 지지 판정은 이후 답변 검증 단계에 맡긴다.
+    """
+    target=link["query"]
+    from scripts.personal_lexical import term_pattern
+    seen=set()
+    result=[]
+    for row in [*first,*second]:
+        if row["id"]==link["source_id"] or row["id"] in seen:
+            continue
+        text=strip_notice(row.get("content") or "",row.get("notice"))
+        # A mere reference or heading is not a target description.
+        for part in re.split(r"[\r\n]+|(?<=[.!?。])\s+",text):
+            rest=REFERENCE.sub("",part)
+            if not count_term(target,rest):continue
+            detail=re.sub(term_pattern(target),"",rest.lower())
+            detail=re.sub(r"^(?:가상\s*실습|합성\s*자료)\s*","",detail).strip()
+            if len(re.findall(r"[가-힣a-z0-9]",detail))>=2:
+                seen.add(row["id"]);result.append(row);break
+    return result
+
 def merge_hops(first,second,link,k=4):
     if not 2<=k<=8:raise ValueError("invalid hop budget")
     anchor=next((r for r in first if r["id"]==link["source_id"]),None)
     if anchor is None:return first[:k]
-    target=link["query"]
-    new=[r for r in second if count_term(target,r["content"]) and r["id"] not in {x["id"] for x in first}]
+    new=target_candidates(first,second,link)
     if not new:return first[:k]
     rows=[anchor,new[0],*first,*new]
     selected=[];seen=set();texts=set()
@@ -61,9 +82,7 @@ def aggregate(first,second,link,*,max_chars=None):
     # 근거 개수는 프로파일링 유무와 무관한 실행 정책이다.
     k=a.get("retrieval",{}).get("final_k",4)
     evidence=merge_hops(first["evidence"],second["evidence"],link,k)
-    first_ids={r["id"] for r in first["evidence"]}
-    target_ids={r["id"] for r in second["evidence"]
-                if r["id"] not in first_ids and count_term(link["query"],r["content"])}
+    target_ids={r["id"] for r in target_candidates(first["evidence"],second["evidence"],link)}
     def complete(rows):
         ids={r["id"] for r in rows}
         return link["source_id"] in ids and bool(ids & target_ids)
@@ -79,7 +98,7 @@ def aggregate(first,second,link,*,max_chars=None):
            "http_requests":{key:a.get("http_requests",{}).get(key,0)+b.get("http_requests",{}).get(key,0)
                             for key in set(a.get("http_requests",{}))|set(b.get("http_requests",{}))}}
     retrieval={**a.get("retrieval",{}),"hop_count":2,"hop_status":status,"successful_hops":2 if status=="COMPLETE" else 1,"selected":len(evidence)}
-    for key in ("db_search_queries","candidates","keyword_search_queries","embedding_cache_hits"):
+    for key in ("db_search_queries","candidates","keyword_search_queries","embedding_cache_hits","vector_searches","keyword_searches"):
         if key in a.get("retrieval",{}) or key in b.get("retrieval",{}):
             retrieval[key]=a.get("retrieval",{}).get(key,0)+b.get("retrieval",{}).get(key,0)
     if "context_chars" in retrieval:retrieval["context_chars"]=sum(len(r["content"]) for r in evidence)

@@ -2,6 +2,8 @@
 """검증된 원본 PDF에서 유일한 근거 위치만 별도 PDF에 강조 표시한다."""
 from pathlib import Path
 import hashlib
+from io import BytesIO
+from scripts.pdf_engine import validate_pdf
 import math
 
 def write_highlights(pdf,output,expected_sha256,annotations):
@@ -11,9 +13,10 @@ def write_highlights(pdf,output,expected_sha256,annotations):
     pdf,output=Path(pdf),Path(output)
     if output.suffix.lower()!=".pdf" or output.exists() or pdf.resolve()==output.resolve():
         raise ValueError("new PDF output required")
-    if hashlib.sha256(pdf.read_bytes()).hexdigest()!=expected_sha256:
+    snapshot=validate_pdf(pdf)
+    if hashlib.sha256(snapshot).hexdigest()!=expected_sha256:
         raise ValueError("original PDF hash mismatch")
-    reader=PdfReader(pdf)
+    reader=PdfReader(BytesIO(snapshot))
     writer=PdfWriter(clone_from=reader)
     count=0
     for item in annotations:
@@ -30,6 +33,13 @@ def write_highlights(pdf,output,expected_sha256,annotations):
             writer.add_annotation(page_number=p-1,annotation=Highlight(rect=(l,b,r,t),quad_points=quad))
             count+=1
     if not count:return 0
+    # Serialize before opening destination; failed serialization cannot leave a partial PDF.
+    buffer=BytesIO()
+    writer.write(buffer)
     with output.open("xb") as stream:
-        writer.write(stream)
+        try:stream.write(buffer.getvalue())
+        except Exception:
+            stream.close()
+            output.unlink(missing_ok=True)
+            raise
     return count
