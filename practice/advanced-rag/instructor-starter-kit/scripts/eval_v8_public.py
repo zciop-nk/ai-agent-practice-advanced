@@ -74,12 +74,15 @@ def mrc_metrics(rows,scorer):
     pool=[d for group in docs.values() for d in group]
     emb=LocalHashEmbeddings();backend=LocalSearchBackend(pool,emb)
     from rag_quality_v4.review_candidates import review_window
-    rr=[];ans=[];windows=[]
+    rr=[];ans=[];windows=[];window_sweep=[]
     for row in rows:
         q=row["question"];gold=answer_texts(row)
         is_negative=bool(row["is_impossible"])
         source=by_case[row["guid"]]
-        candidate=review_window(q,source)
+        candidate=review_window(q,source,min_score=.20)
+        for threshold in (.20,.35,.50,.65,.80):
+            got=review_window(q,source,min_score=threshold)
+            window_sweep.append({"case":row["guid"],"threshold":threshold,"negative":is_negative,"returned":bool(got),"gold":bool(got and not is_negative and any(a and a in got["excerpt"] for a in gold))})
         windows.append({"negative":is_negative,"returned":bool(candidate),"gold":bool(candidate and not is_negative and any(a and a in candidate["excerpt"] for a in gold))})
         if not is_negative:
             wanted={d["id"] for d in source if any(a and a in d["content"] for a in gold)}
@@ -109,7 +112,18 @@ def mrc_metrics(rows,scorer):
                         "gold_span_present":not is_negative and any(a and a in text for a in gold),
                         "elapsed_ms":out["usage"]["elapsed_ms"]})
     if not rr:raise ValueError("no usable answerable cases")
-    return {"review_window_only":{"gold_span_rate":mean(x["gold"] for x in windows if not x["negative"]),
+    def sweep_metrics(items,threshold):
+        subset=[x for x in items if x["threshold"]==threshold]
+        return {"threshold":threshold,"gold_span_rate":mean(x["gold"] for x in subset if not x["negative"]),
+                "negative_candidate_rate":mean(x["returned"] for x in subset if x["negative"])}
+    # Balanced deterministic alternating split within each answerability label.
+    calibration_ids={r["guid"] for label in (False,True) for r in [x for x in rows if bool(x["is_impossible"])==label][::2]}
+    calibration=[x for x in window_sweep if x["case"] in calibration_ids]
+    holdout=[x for x in window_sweep if x["case"] not in calibration_ids]
+    grid=[sweep_metrics(calibration,t) for t in (.20,.35,.50,.65,.80)]
+    best=min(grid,key=lambda x:(x["negative_candidate_rate"],-x["gold_span_rate"],-x["threshold"]))
+    return {"review_window_calibration":grid,"review_window_heldout":sweep_metrics(holdout,best["threshold"]),
+            "review_window_only":{"gold_span_rate":mean(x["gold"] for x in windows if not x["negative"]),
                "negative_candidate_rate":mean(x["returned"] for x in windows if x["negative"]),"promotion_allowed":False},
             "expanded_rank_only_hit4":mean(x["expanded_rank_only_hit4"] for x in rr),
             "mean_expanded_pairs":mean(x["expanded_pairs"] for x in rr),"mean_candidate_pairs":mean(x["candidate_pairs"] for x in rr),

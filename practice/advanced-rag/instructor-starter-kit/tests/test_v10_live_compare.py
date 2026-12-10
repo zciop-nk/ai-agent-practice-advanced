@@ -92,3 +92,12 @@ def test_total_800_target_is_per_request_and_quality_conditioned():
     out=pair(row(),make(input_tokens=10,output_tokens=10,verification_status=None))
     assert out["total_token_target"]["status"]=="HOLD"
     assert out["total_token_target"]["quality_and_budget_pass"]==1
+
+def test_measured_budget_failure_is_distinct_from_quality_failure():
+    out=pair(row(),make(input_tokens=500,output_tokens=301,budget_status="ACTUAL_EXCEEDS"))
+    assert out["comparison_status"]=="COMPARABLE"
+    assert out["total_token_target"]["status"]=="FAIL"
+    neg=negative()
+    neg["budget_status"]="ESTIMATE_EXCEEDS"
+    out=compare(report(row(),negative()),report(row(),neg),same_conditions=True)
+    assert out["comparison_status"]=="HOLD"

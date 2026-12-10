@@ -496,3 +496,5 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .performance-picker-trigger:hover{background:var(--soft);border-color:var(--muted)}
 .performance-picker input:focus-visible+.performance-picker-trigger{outline:2px solid var(--focus);outline-offset:3px}
 .performance-picker .field-hint{min-width:0;overflow-wrap:anywhere}
+
+.review-candidate{margin-top:var(--space-2)!important}.review-candidate blockquote{margin:0;padding:var(--space-3);border-left:2px solid var(--line);background:var(--soft);overflow-wrap:anywhere}

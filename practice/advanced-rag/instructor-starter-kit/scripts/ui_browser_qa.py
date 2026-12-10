@@ -412,6 +412,9 @@ def exercise(page,width,theme):
     expect(perf).to_contain_text("2,921")
     expect(perf).to_contain_text("미측정")
     expect(perf).to_contain_text("보고서 선택")
+    perf.get_by_label("로컬 LIVE 비교 보고서").focus()
+    expect(perf.get_by_label("로컬 LIVE 비교 보고서")).to_be_focused()
+    assert perf.locator(".performance-picker-trigger").evaluate("(e)=>getComputedStyle(e).outlineWidth")=="2px"
     perf.get_by_label("로컬 LIVE 비교 보고서").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"{}"})
     expect(perf.get_by_role("alert")).to_be_visible()
     group={"requests":1,"baseline":{"correct":1,"chat_tokens":{"median":1000},"server_ms":{"median":3000}},"candidate":{"correct":1,"chat_tokens":{"median":700},"server_ms":{"median":2000}}}

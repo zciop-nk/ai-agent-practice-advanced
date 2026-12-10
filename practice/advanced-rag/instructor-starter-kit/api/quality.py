@@ -32,7 +32,7 @@ def run(body:QualityQuery):
         if not body.document_ids or not set(body.document_ids)<=known:
             raise HTTPException(422,"Select existing synthetic documents")
         rows=[r for r in rows if (r.get("document_id") or r["source"]) in body.document_ids]
-    return query(body.question,rows,strategy=body.strategy)
+    return query(body.question,rows,strategy=body.strategy,review_candidates=True,review_windows=True)
 
 
 @router.get("/evaluate")

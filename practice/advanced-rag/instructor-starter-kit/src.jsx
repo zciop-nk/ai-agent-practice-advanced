@@ -60,6 +60,7 @@ function Metrics({items}) {
  const valid=items.filter(([,v])=>v!==undefined&&v!==null&&v!=='');
  return valid.length>0?<dl className="metrics" data-count={valid.length}>{valid.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>:null;
 }
+function budgetHeld(result){return result?.body?.usage?.answer_policy?.chat_budget?.status==="ESTIMATE_EXCEEDS";}
 function queryHeld(result){return result?.ok&&(result.body?.answer_status==="ABSTAIN"||result.body?.decision==="ABSTAIN"||(Array.isArray(result.body?.sources)&&result.body.sources.length===0));}
 function queryIncomplete(result){return result?.ok&&result.body?.mode==="LIVE"&&(result.body?.usage?.truncated===true||result.body?.usage?.empty_answer===true||typeof result.body?.answer!=="string"||!result.body.answer.trim());}
 function QueryProgress({stage}){
@@ -439,6 +440,7 @@ function QualityResult({body}) {
      <ol className="quality-task-list">{tasks.map((t,i)=>{
        const source=sources.find(s=>s.id===t.source_id);
        return <li key={i}><div className="quality-task-header"><span className="source-number">{String(i+1).padStart(2,'0')}</span><strong>{t.query}</strong><span className="quality-tag" data-match={t.status==='SUPPORTED_EXCERPT'}>{t.status==='SUPPORTED_EXCERPT'?'원문 일치':'근거 미확보'}</span></div>
+        {!t.excerpt&&t.review_candidate?.status==='REVIEW_ONLY'&&typeof t.review_candidate.excerpt==='string'&&<details className="review-candidate"><summary>검토용 원문 후보 보기 · 답변 아님</summary><div className="detail-inner"><p className="field-hint">질문과 일부 일치하지만 의미 검증을 통과한 답변은 아니에요.</p><blockquote>{t.review_candidate.excerpt}</blockquote><p className="quality-source">{t.review_candidate.source||'출처 미확인'} · {t.review_candidate.page??'—'}페이지</p></div></details>}
         {t.excerpt?<><blockquote>{t.excerpt}</blockquote>{source&&<><p className="quality-source">{source.source} · {source.page}페이지{source.version!=null?' · 버전 '+source.version:''}</p><HighlightedSource text={source.text} excerpt={t.excerpt}/></>}</>:<p className="field-hint">선택한 문서에서 해당 질문에 일치하는 원문을 찾지 못했어요.</p>}
        </li>
      })}</ol>
@@ -536,7 +538,7 @@ function App() {
         <section className="result-content">
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
              data-tone={!result.ok||result.kind!=='json'||queryIncomplete(result)?'error':queryPartial(result)?'warning':result.body?.mode==='OFFLINE'?(result.body.decision==='ANSWER'?'success':'warning'):queryHeld(result)?'warning':'success'}>
-            {!result.ok?(result.kind==='network'?'네트워크 오류':result.kind==='protocol'?'응답 검증 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
+            {!result.ok?(result.kind==='network'?'네트워크 오류':result.kind==='protocol'?'응답 검증 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(budgetHeld(result)?'토큰 예산 초과 예상':result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
             {result.body?.mode&&<span className="http-label">{result.body.mode}</span>}
           </p>
           {(result.body?.materials ?? []).filter((m) => m.material === 'synthetic').length > 0 && (
@@ -548,7 +550,7 @@ function App() {
             </p>
           )}
           <ResponseError result={result}/>
-          {queryHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
+          {queryHeld(result)&&!budgetHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
           {result.body?.verification_status==='REJECTED'&&<p className="plain-explanation" role="note">생성된 답변이 근거 검증을 통과하지 못해 표시하지 않았어요.</p>}
           {queryIncomplete(result)&&<p className="error-explanation">모델의 답변이 완료되지 않았어요. 미완성 내용을 표시하지 않습니다. 실행 상세를 확인하세요.</p>}

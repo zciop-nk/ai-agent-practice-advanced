@@ -31,11 +31,12 @@ def review_excerpt(question,rows):
     score,_,_,cid,line=max(result)
     return {"source_id":cid,"excerpt":line,"coverage":score,"status":"REVIEW_ONLY"}
 
-def review_window(question, rows):
+def review_window(question, rows, *, min_score=.35):
     """Experimental review-only candidate for general MRC. Never returns an answer.
     Keep an exact sentence plus adjacent context; use lexical and character overlap.
     No model, no gold answer, no threshold promotion.
     """
+    if not 0<=min_score<=1:raise ValueError("invalid review score")
     if UNTRUSTED.search(question):return None
     anchors=review_terms(question)
     if not anchors:return None
@@ -58,7 +59,7 @@ def review_window(question, rows):
             hits=sum(compact(t) in key for t in anchors)
             overlap=len(qgrams & grams(sentence))/max(1,len(qgrams))
             score=.65*hits/len(anchors)+.35*overlap
-            if hits<1 or score<.20:continue
+            if hits<1 or score<min_score:continue
             lo,hi=max(0,i-1),min(len(matches)-1,i+1)
             excerpt=text[matches[lo].start():matches[hi].end()].strip()
             if len(excerpt)>1000:excerpt=sentence
