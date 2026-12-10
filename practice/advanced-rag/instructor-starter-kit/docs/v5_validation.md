@@ -39,3 +39,11 @@ Node citation tests are at the Starter Kit root rather than tests/, because the 
 - One-query role/owner/RLS/privilege validation instead of three when explicitly enabled. Same checks, same failure behavior (configuration and statement timeout unchanged).
 - Optional 128-entry, 300-second process-local embedding cache, partitioned by personal account/provider/model/credential digest. No plaintext query keys, disk cache, automatic retries or answer cache. Validate dimensions and nonfinite/zero vectors before insertion. Every request still performs database preflight.
 - Candidate features default off. Compare independently against baseline and verify real PostgreSQL permissions before promotion. Cache hits skip only embedding; database and answer generation still execute.
+
+## Batch 6 — PR review remediation
+- Reject hidden/ambiguous Markdown citations, validate recognized numbers and units against adjacent cited text, and reject uncited numeric claims on LCEL. Conservative regex guard, not a full Markdown parser or semantic entailment verifier.
+- Empty or truncated LIVE output now fails via existing 503 handler in both modes; no provider retry. MOCK contract preserved.
+- Filter mode uses dense relevance when lexical terms are absent.
+- Per-key in-process single-flight for overlapping embedding batches, bounded waiter timeout, failure releases ownership; no cross-process sharing.
+- Reused DB connections limited to four concurrent requests per process; fail closed on overload. Still holds connection during embedding; keep disabled until authorized live load testing.
+- New regression tests cover review cases. Full-corpus hybrid, semantic validation, real DB latency, actual data quality, complete UI design and Vercel deployment remain open.

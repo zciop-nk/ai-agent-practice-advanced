@@ -1,5 +1,6 @@
 """Bounded opt-in process-local query embedding cache; no disk or plaintext query keys."""
 from collections import OrderedDict
+from concurrent.futures import Future
 from hashlib import blake2b
 from threading import Lock
 from time import monotonic
@@ -18,6 +19,7 @@ class EmbeddingCache:
         self._salt=secrets.token_bytes(32)
         self._items=OrderedDict()
         self._lock=Lock()
+        self._inflight={}
 
     def _key(self, scope, query):
         # Length-prefixed fields avoid ambiguous concatenation. Secret values are not retained.
@@ -55,29 +57,56 @@ class EmbeddingCache:
                 self._items.popitem(last=False)
 
     def resolve(self, queries, scope, fetch):
+        # Claim all missing keys atomically; perform owned fetches before waiting
+        # for other owners so overlapping batches cannot deadlock each other.
         values={}
-        missing=[]
+        owned={}
+        waiting={}
         hits=0
-        for query in queries:
-            if query in values or query in missing:
-                continue
-            value=self.get(scope,query)
-            if value is None:
-                missing.append(query)
-            else:
-                values[query]=value
-                hits+=1
-        if missing:
-            vectors=fetch(missing)
-            if len(vectors)!=len(missing):
-                raise ValueError("Embedding count mismatch")
-            # Validate the entire batch before storing any part.
-            for value in vectors:
-                vector_literal(value)
-            for query,value in zip(missing,vectors):
-                self.put(scope,query,value)
-                values[query]=value
-        return [list(values[q]) for q in queries], hits, int(bool(missing))
+        scope=tuple(scope)
+        with self._lock:
+            self._purge(self.clock())
+            for query in dict.fromkeys(queries):
+                key=self._key(scope,query)
+                item=self._items.get(key)
+                if item is not None:
+                    self._items.move_to_end(key)
+                    values[query]=list(item[1])
+                    hits+=1
+                elif key in self._inflight:
+                    waiting[query]=self._inflight[key]
+                else:
+                    future=Future()
+                    self._inflight[key]=future
+                    owned[query]=(key,future)
+        if owned:
+            try:
+                missing=list(owned)
+                vectors=fetch(missing)
+                if len(vectors)!=len(missing):
+                    raise ValueError("Embedding count mismatch")
+                for value in vectors:
+                    vector_literal(value)
+                for query,value in zip(missing,vectors):
+                    self.put(scope,query,value)
+                    values[query]=list(value)
+                    key,future=owned[query]
+                    with self._lock:
+                        future.set_result(tuple(value))
+                        self._inflight.pop(key,None)
+            except BaseException as exc:
+                with self._lock:
+                    for key,future in owned.values():
+                        if not future.done():
+                            future.set_exception(exc)
+                        if self._inflight.get(key) is future:
+                            self._inflight.pop(key,None)
+                raise
+        for query,future in waiting.items():
+            values[query]=list(future.result(timeout=30))
+            hits+=1
+        return [list(values[q]) for q in queries], hits, int(bool(owned))
+
 
 def scope():
     # Partition by personal DB identity, provider endpoint, credential and model.

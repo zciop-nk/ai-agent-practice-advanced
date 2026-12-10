@@ -23,7 +23,10 @@ def select_personal(rows, queries, mode="vector"):
             by_id.setdefault(row["id"], row)
         terms = keyword_terms(query)
         if not terms:
-            ranked_rows.extend(ordered)
+            # No lexical terms: retain the dense ranking, but never bypass the
+            # explicit relevance filter. Coverage is unavailable in this branch.
+            ranked_rows.extend(r for r in ordered if mode != "candidate_hybrid_filtered"
+                               or is_relevant({"similarity":r.get("similarity")}))
             continue
         vector_rows = [{**row, "channel":"vector"} for row in by_id.values()]
         docs = [{**row,"content":strip_notice(row["content"],row.get("notice"))}

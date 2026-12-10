@@ -50,6 +50,22 @@ class State(TypedDict, total=False):
 #                     evaluation server with ONE worker, since N uvicorn workers would each allow the full cap.
 LIVE_TIMEOUT_EMBED_S, LIVE_TIMEOUT_DB_S, LIVE_TIMEOUT_CHAT_S = 15, 15, 20
 _live_lock = threading.Lock()
+# Bound request-scoped connections held across an external call. No queue of
+# database transactions; overload fails closed via the existing error contract.
+_personal_reuse_slots = threading.BoundedSemaphore(4)
+
+from contextlib import contextmanager
+
+@contextmanager
+def bounded_personal_connection(pg):
+    if not _personal_reuse_slots.acquire(blocking=False):
+        raise ValueError("Personal connection capacity reached")
+    try:
+        with pg.connection() as verified:
+            yield verified
+    finally:
+        _personal_reuse_slots.release()
+
 _live_admitted = 0
 
 def _transport():
@@ -225,7 +241,7 @@ def retrieve_personal(s: State):
     cache_hits = 0
     embedding_calls = 1
     started = perf_counter()
-    manager = pg.connection() if reuse else nullcontext((None, None))
+    manager = bounded_personal_connection(pg) if reuse else nullcontext((None, None))
 
     with manager as (conn, schema):
         if reuse:
@@ -326,10 +342,10 @@ def specialist(s: State):
              "finish_reason": finish if isinstance(finish, str) else None,
              "incomplete_reason": reason if isinstance(reason, str) else None,
              "truncated": finish == "length" or incomplete, "empty_answer": not answer.strip()}
-    # A structured answer must never be released if the provider reports incomplete output.
-    # Preserve the legacy teaching contract unless the explicit LCEL path is selected.
-    if chain_mode == "lcel" and (usage["truncated"] or usage["empty_answer"]):
-        raise ValueError("Incomplete structured answer")
+    # Do not release truncated or empty model output as a successful LIVE answer.
+    # The existing query error handler returns the established 503/trace-id contract.
+    if usage["truncated"] or usage["empty_answer"]:
+        raise ValueError("Incomplete model answer")
     if os.getenv("RAG_PROFILE") == "1":
         usage["timings_ms"] = {
             **(prior.get("timings_ms") or {}),
