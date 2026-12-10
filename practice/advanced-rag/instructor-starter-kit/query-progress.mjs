@@ -28,7 +28,7 @@ export function progressParser(onStage,expectedMode){
      terminal={kind:"json",status:200,ok:true,body:data};
     }else if(name==="error"){
      const trace=typeof data.trace_id==="string"&&/^[a-f0-9]{32}$/.test(data.trace_id)?data.trace_id:null;
-     terminal={kind:"json",status:503,ok:false,traceId:trace,body:{detail:"서버 처리 중 오류가 발생했어요."}};
+     terminal={kind:"json",status:503,ok:false,traceId:trace,body:{detail:data.code==="QUERY_TIMEOUT"?"서버 처리 시간이 한도를 넘었어요. 자동 재요청하지 않았어요.":"서버 처리 중 오류가 발생했어요."}};
     }else throw Error("INVALID_EVENT");
    }
   },

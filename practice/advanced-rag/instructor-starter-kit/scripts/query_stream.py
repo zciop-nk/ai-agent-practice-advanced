@@ -44,7 +44,7 @@ def stream_events(body,graph,format_result):
 class StreamDisconnected(Exception):
     pass
 
-async def await_connected(awaitable,disconnected,interval=.2):
+async def await_connected(awaitable,disconnected,interval=.2,deadline=None):
     """연결 종료를 감지하면 진행 중인 비동기 await를 취소한다."""
     import asyncio
     task=asyncio.ensure_future(awaitable)
@@ -52,13 +52,14 @@ async def await_connected(awaitable,disconnected,interval=.2):
         while True:
             done,_=await asyncio.wait({task},timeout=interval)
             if await disconnected():raise StreamDisconnected()
+            if deadline is not None and perf_counter()>=deadline:raise TimeoutError("query deadline")
             if done:return task.result()
     finally:
         if not task.done():task.cancel()
         # Always consume completion/errors. Cancellation never becomes a paid retry.
         await asyncio.gather(task,return_exceptions=True)
 
-async def async_stream_events(body,graph,format_result,disconnected):
+async def async_stream_events(body,graph,format_result,disconnected,deadline_seconds=90):
     """비동기 LangGraph 단계 전송. 공급자 측 실행/비용 중단 보장은 아니다."""
     started=perf_counter();iterator=None
     try:
@@ -67,7 +68,7 @@ async def async_stream_events(body,graph,format_result,disconnected):
         iterator=graph.astream(query_state(body),config={"recursion_limit":8},stream_mode="values")
         final=None;previous=None
         while True:
-            try:state=await await_connected(anext(iterator),disconnected)
+            try:state=await await_connected(anext(iterator),disconnected,deadline=started+deadline_seconds)
             except StopAsyncIteration:break
             final=state
             stage=("answer_validated" if state.get("verification_status")=="PASSED" else "answer_ready") if "answer" in state else "retrieved" if "evidence" in state else "routed" if "route" in state else None
@@ -78,6 +79,8 @@ async def async_stream_events(body,graph,format_result,disconnected):
         if not await disconnected():yield event("result",format_result(body,final,started))
     except StreamDisconnected:
         return
+    except TimeoutError:
+        yield event("error",{"code":"QUERY_TIMEOUT","trace_id":uuid.uuid4().hex})
     except Exception as exc:
         trace=uuid.uuid4().hex
         log.error("trace=%s status=ASYNC_STREAM_ERROR error_type=%s",trace,type(exc).__name__)

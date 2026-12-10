@@ -235,7 +235,9 @@ def retrieve(s: State):
     return {"evidence": rows, "usage": {"embedding_calls": 1, "llm_calls": 0, "http_requests": dict(sent)}}
 
 def retrieve_personal(s: State):
-    result=_retrieve_personal_with_hops(s)
+    return enrich_personal_context(_retrieve_personal_with_hops(s))
+
+def enrich_personal_context(result):
     stored_parents=os.getenv("RAG_PERSONAL_STORED_PARENTS")=="1"
     if (stored_parents or os.getenv("RAG_PERSONAL_ADJACENT_CONTEXT")=="1") and result["evidence"] and len(result["evidence"])<8:
         from scripts.neighbor_context import adjacent_ids,expand
@@ -287,7 +289,7 @@ def _semantic_hop_plan(s,first):
         planner_input_tokens=usage.get("input_tokens"),planner_output_tokens=usage.get("output_tokens"))
     return link
 
-def _retrieve_personal_once(s: State, *, followup=False):
+def _retrieve_personal_once(s: State, *, followup=False, supplied_embedding=None):
     from scripts import personal_postgres as pg
     from scripts.evidence import CANDIDATES
     from scripts.personal_ranking import select_personal, MODES, FULL_MODES
@@ -344,7 +346,11 @@ def _retrieve_personal_once(s: State, *, followup=False):
                 embedder = OpenAIEmbeddings(model="text-embedding-3-small", request_timeout=LIVE_TIMEOUT_EMBED_S,
                     max_retries=0, check_embedding_ctx_length=False, http_client=client)
                 return embedder.embed_documents(texts)
-        if cache_enabled:
+        if supplied_embedding is not None:
+            supplied_queries,vectors,measured_ms,request_counts=supplied_embedding
+            if supplied_queries!=queries:raise ValueError("async query policy changed")
+            sent.update(request_counts)
+        elif cache_enabled:
             from scripts.personal_embedding_cache import CACHE, scope
             vectors, cache_hits, embedding_calls = CACHE.resolve(queries, scope(), fetch_vectors)
             sent.setdefault("embedding", 0)
@@ -352,7 +358,7 @@ def _retrieve_personal_once(s: State, *, followup=False):
             vectors = fetch_vectors(queries)
         if len(vectors) != len(queries):
             raise ValueError("Embedding count mismatch")
-        timings["embedding"] = round((perf_counter()-started)*1000,2)
+        timings["embedding"] = measured_ms if supplied_embedding is not None else round((perf_counter()-started)*1000,2)
         started = perf_counter()
         lexical_queries=0
         if ranking in FULL_MODES:
@@ -503,10 +509,10 @@ def _finish_specialist(prior,sent,extra,msg,started):
         }
     return {"answer": answer, "usage": usage, **extra}
 
-def compile_query_graph(answer_node):
+def compile_query_graph(answer_node,retrieve_node=retrieve):
     g = StateGraph(State)
     g.add_node("route", route)
-    g.add_node("retrieve", retrieve)
+    g.add_node("retrieve", retrieve_node)
     g.add_node("regulation", answer_node)
     g.add_node("prevention", answer_node)
     g.add_edge(START, "route")
@@ -518,6 +524,8 @@ def compile_query_graph(answer_node):
 
 graph=compile_query_graph(specialist)
 async_graph=compile_query_graph(async_specialist)
+from scripts.async_personal import async_retrieve
+async_full_graph=compile_query_graph(async_specialist,async_retrieve)
 
 @app.get("/api/health")
 def health():
@@ -594,8 +602,14 @@ def query_stream(body: Query, request: Request, authorization: str = Header(defa
     if body.live and os.getenv("RAG_LIVE_PROGRESS_STREAM")!="1":
         raise HTTPException(403,"Live progress streaming disabled")
     _authorize_query(body,authorization)
-    events=(async_stream_events(body,async_graph,_query_result,request.is_disconnected)
-            if body.live and os.getenv("RAG_LIVE_ASYNC_CHAT")=="1" else stream_events(body,graph,_query_result))
+    if body.live and os.getenv("RAG_LIVE_ASYNC_RETRIEVAL")=="1":
+        from scripts.async_personal import validate_configuration
+        try:validate_configuration()
+        except ValueError:raise HTTPException(422,"Async retrieval requires compatible personal PostgreSQL options")
+        events=async_stream_events(body,async_full_graph,_query_result,request.is_disconnected,deadline_seconds=90)
+    elif body.live and os.getenv("RAG_LIVE_ASYNC_CHAT")=="1":
+        events=async_stream_events(body,async_graph,_query_result,request.is_disconnected,deadline_seconds=90)
+    else:events=stream_events(body,graph,_query_result)
     return StreamingResponse(events,
         media_type="text/event-stream",headers={"Cache-Control":"no-store","X-Accel-Buffering":"no"})
 
