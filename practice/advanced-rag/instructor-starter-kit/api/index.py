@@ -37,6 +37,8 @@ class State(TypedDict, total=False):
     evidence: list
     answer: str
     usage: dict
+    cited_source_ids: list[str]
+    answer_status: str
 
 # LIVE execution controls (B03-25). Read at call time so a separate evaluation process can set them.
 #   CHAT_MAX_TOKENS   output-token cap per LLM call (default 800, allowed 1..4000)
@@ -247,9 +249,20 @@ def specialist(s: State):
     import json
     prior = s.get("usage") or {}
     sent = dict(prior.get("http_requests") or {})
-    model = ChatOpenAI(model=os.environ["CHAT_MODEL"], timeout=LIVE_TIMEOUT_CHAT_S, max_retries=0, max_tokens=chat_max_tokens(),
-                       http_client=counted_client(sent, "llm", LIVE_TIMEOUT_CHAT_S))
-    msg = model.invoke(build_messages(s))
+    chain_mode = os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower()
+    if chain_mode not in ("legacy", "lcel"):
+        raise ValueError("invalid RAG_ANSWER_CHAIN")
+    extra = {}
+    with counted_client(sent, "llm", LIVE_TIMEOUT_CHAT_S) as http_client:
+        model = ChatOpenAI(model=os.environ["CHAT_MODEL"], timeout=LIVE_TIMEOUT_CHAT_S, max_retries=0,
+                           max_tokens=chat_max_tokens(), http_client=http_client)
+        if chain_mode == "lcel":
+            from api.rag_lcel import invoke
+            structured = invoke(model, s, build_messages)
+            msg = structured.pop("raw")
+            extra = structured
+        else:
+            msg = model.invoke(build_messages(s))
     meta = getattr(msg, "usage_metadata", None) or {}
     rmeta = getattr(msg, "response_metadata", None) or {}
     finish = rmeta.get("finish_reason")
@@ -257,14 +270,14 @@ def specialist(s: State):
     incomplete = rmeta.get("status") == "incomplete"
     reason = (rmeta.get("incomplete_details") or {}).get("reason") if incomplete else None
     details = meta.get("output_token_details") or {}
-    answer = message_text(msg)
+    answer = extra.get("answer", message_text(msg))
     usage = {**prior, "llm_calls": 1, "http_requests": sent, "max_output_tokens": chat_max_tokens(),
              "input_tokens": meta.get("input_tokens"), "output_tokens": meta.get("output_tokens"),
              "reasoning_tokens": details.get("reasoning"),
              "finish_reason": finish if isinstance(finish, str) else None,
              "incomplete_reason": reason if isinstance(reason, str) else None,
              "truncated": finish == "length" or incomplete, "empty_answer": not answer.strip()}
-    return {"answer": answer, "usage": usage}
+    return {"answer": answer, "usage": usage, **extra}
 
 g = StateGraph(State)
 g.add_node("route", route)
@@ -299,6 +312,9 @@ def query(body: Query, authorization: str = Header(default="")):
                            **({"material":r.get("material")} if "material" in r else {})}
                           for r in evidence],
                "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
+        for field in ("cited_source_ids", "answer_status"):
+            if field in result:
+                out[field] = result[field]
         if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on
             from scripts.evidence import materials
             out["materials"] = materials(evidence)

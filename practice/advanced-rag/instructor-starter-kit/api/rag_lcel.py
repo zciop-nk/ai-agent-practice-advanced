@@ -1,0 +1,70 @@
+"""Chapter 02 LCEL integration; explicitly enabled, no change to the legacy path."""
+from __future__ import annotations
+
+import re
+from typing import Literal
+from pydantic import BaseModel, ConfigDict, model_validator
+from langchain_core.prompts import ChatPromptTemplate
+from langchain_core.runnables import RunnableLambda
+
+ABSTAIN = "검증된 근거가 없어 답변을 보류합니다."
+PROMPT = ChatPromptTemplate.from_messages([("system", "{system}"), ("human", "{payload}")])
+CONTRACT = """
+응답 구조의 decision은 ANSWER/PARTIAL/ABSTAIN 중 하나다.
+ANSWER/PARTIAL은 answer에 근거가 있는 내용만 쓰고 각 사실 뒤에 [출처: id]를 붙인다.
+citations에는 사용한 전체 ID만 중복 없이 넣는다. 없는 ID는 만들지 않는다.
+ABSTAIN은 answer를 빈 문자열로, citations를 빈 배열로 반환한다.
+"""
+
+class RagAnswer(BaseModel):
+    model_config = ConfigDict(strict=True, extra="forbid")
+    decision: Literal["ANSWER", "PARTIAL", "ABSTAIN"]
+    answer: str
+    citations: list[str]
+
+    @model_validator(mode="after")
+    def consistency(self):
+        if self.decision == "ABSTAIN":
+            if self.answer.strip() or self.citations:
+                raise ValueError("invalid abstention")
+        elif not self.answer.strip() or not self.citations:
+            raise ValueError("missing answer or citations")
+        if len(set(self.citations)) != len(self.citations):
+            raise ValueError("duplicate citation")
+        return self
+
+def validate_sources(answer: RagAnswer, allowed: set[str]) -> RagAnswer:
+    inline = set(re.findall(r"\[출처:\s*([^\]\r\n]+?)\s*\]", answer.answer))
+    if not set(answer.citations).issubset(allowed):
+        raise ValueError("unknown evidence ID")
+    if inline != set(answer.citations):
+        raise ValueError("inline citations mismatch")
+    return answer
+
+def answer_chain(model, build_messages):
+    def build(s):
+        messages = build_messages(s)
+        return {"system": messages[0][1] + CONTRACT, "payload": messages[1][1]}
+
+    def parse(out):
+        if out.get("parsing_error") is not None or out.get("parsed") is None:
+            raise ValueError("structured response parsing failed")
+        raw = out.get("raw")
+        ans = RagAnswer.model_validate(out["parsed"])
+        return {"parsed": ans, "raw": raw}
+
+    structured = model.with_structured_output(
+        RagAnswer, method="json_schema", strict=True, include_raw=True)
+    return (RunnableLambda(build) | PROMPT | structured | RunnableLambda(parse)).with_config(
+        run_name="chapter02-rag-lcel")
+
+def invoke(model, state, build_messages):
+    """One model call. Validate only the current request's actual evidence IDs."""
+    if not state.get("evidence"):
+        return {"answer": ABSTAIN, "cited_source_ids": [], "answer_status": "ABSTAIN",
+                "raw": None}
+    result = answer_chain(model, build_messages).invoke(state)
+    answer = validate_sources(result["parsed"], {str(e["id"]) for e in state["evidence"]})
+    return {"answer": ABSTAIN if answer.decision == "ABSTAIN" else answer.answer,
+            "cited_source_ids": answer.citations, "answer_status": answer.decision,
+            "raw": result["raw"]}

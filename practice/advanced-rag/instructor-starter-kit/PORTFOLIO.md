@@ -38,3 +38,10 @@
 ## Chapter 02 기초 실습 연결
 
 STEP 01–04 로컬 검증: Python 3.12.10, langchain-core 1.9.0, pydantic 2.14.4, langchain-openai 1.8.6, pip check 정상. System/Human 메시지, 프롬프트 변수 치환 및 의도된 누락 변수 KeyError, Fixture 응답 8개/10개/보류 확인. 합성 데이터이며 모델 API 호출 없음. STEP 05 이후 및 B0/B1은 별도 진행.
+
+
+## 후속 실습 확인 (2026-12-10)
+
+- Chapter 01 기존 실제 RAG 자동 Trace의 상태를 재조회하여 `success` 확인. 첫 조회의 상태 불일치는 최종 성공으로 회복되었으며 재조회 과정에서 추가 모델 호출 없음. 브라우저 LIVE UI는 별도 확인 대상.
+- Chapter 02 STEP 01–09, 11–12, B0/B1 로컬 실습 PASS. 기존 12개 unittest PASS. B2 모델은 근거와 수량이 일치하는 완전한 문장을 반환했으나 기존 Exact Match는 FAIL; 좁은 합성 수량 평가를 보완했다.
+- Chapter 02 B5: 기존 API 계약 보호를 위해 `RAG_ANSWER_CHAIN=lcel` 설정에서만 새 LCEL 구조화 응답 경로를 사용. 기존 MOCK·legacy 기본값 유지. 새로운 검증 코드의 실행/CI, B3 반복 측정, B4 Trace, B5/B6 최종 회귀와 Preview 증거는 실행 후 기록한다.
