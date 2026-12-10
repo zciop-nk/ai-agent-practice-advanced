@@ -82,6 +82,17 @@ jobs:
         with:
           name: v9-prompt-report
           path: practice/advanced-rag/instructor-starter-kit/v9-prompt-report.json
+      - name: Historical LIVE baseline shape and v9 retrieval comparison
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: |
+          python -m scripts.eval_v9_baseline > v9-baseline-report.json
+          python -c 'import json; r=json.load(open("v9-baseline-report.json")); print(json.dumps({k:v for k,v in r.items() if k!="sets"},ensure_ascii=False)); print(json.dumps({s:{p:{k:v for k,v in d.items() if k!="items"} for p,d in x.items()} for s,x in r["sets"].items()},ensure_ascii=False))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v9-baseline-report
+          path: practice/advanced-rag/instructor-starter-kit/v9-baseline-report.json
       - name: Chapter 02 offline lab and extension
         working-directory: book/lessons/advanced-rag/chapter02
         env:

@@ -374,8 +374,9 @@ def _retrieve_personal_once(s: State, *, followup=False, supplied_embedding=None
         started = perf_counter()
     timings["db_connection_release"] = round((perf_counter()-started)*1000,2)
     started = perf_counter()
-    final_k=evidence_budget(queries if composite else queries[:1],adaptive,
-                            question_policy=os.getenv("RAG_ADAPTIVE_ANSWER")=="1")
+    question_policy=(os.getenv("RAG_ANSWER_CHAIN","legacy").strip().lower()=="lcel" and
+                     os.getenv("RAG_COMPACT_ANSWER")=="1" and os.getenv("RAG_ADAPTIVE_ANSWER")=="1")
+    final_k=evidence_budget(queries if composite else queries[:1],adaptive,question_policy=question_policy)
     evidence = select_personal(rows, queries, ranking, k=final_k,
                                reranker=reranker,exact_filter=exact_filter,strict_filter=strict_filter,variants=variants,
                                relevance_options=relevance_options)

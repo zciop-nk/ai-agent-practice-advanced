@@ -14,7 +14,7 @@ from scripts.eval_v6_challenge import CASES as CHALLENGE,corpus
 
 POLICIES=("vector","full_hybrid","strict_rewrite","adaptive","adaptive_strict","linked_hop")
 
-def search(backend,emb,question,policy,followup=False):
+def search(backend,emb,question,policy,followup=False,*,question_policy=False):
     hybrid=policy!="vector"
     rewrite=policy in ("strict_rewrite","adaptive_strict","linked_hop") and not followup
     strict=policy in ("strict_rewrite","adaptive_strict","linked_hop")
@@ -25,7 +25,7 @@ def search(backend,emb,question,policy,followup=False):
         if hybrid:
             rows.extend({**d,"query_index":i,"channel":"keyword","rank":j,"similarity":None,"keyword_score":score}
                 for j,(score,d) in enumerate(personal_bm25(personal_terms(q),backend.docs)[:8],1))
-    k=evidence_budget(queries if composite else queries[:1],policy in ("adaptive","adaptive_strict","linked_hop"))
+    k=evidence_budget(queries if composite else queries[:1],policy in ("adaptive","adaptive_strict","linked_hop"),question_policy=question_policy)
     chosen=select_personal(rows,queries,"full_hybrid" if hybrid else "vector",k=k,strict_filter=strict,
                            exact_filter=followup,variants=rewrite and not composite and len(queries)>1)
     return {"evidence":chosen,"usage":{"retrieval":{"final_k":k,"db_search_queries":len(queries),"vector_searches":len(queries),"keyword_searches":len(queries) if hybrid else 0},

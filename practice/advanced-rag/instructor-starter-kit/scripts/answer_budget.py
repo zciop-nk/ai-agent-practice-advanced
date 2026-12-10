@@ -57,7 +57,10 @@ def prepare(state,cap):
             if linked:return {**state,"evidence":[],"answer_policy":p},p["max_output_tokens"],{"kind":p["kind"],"context_limit":True}
             continue
         chosen.append({**row,"content":text});used+=len(text)
-    if linked and len(chosen)!=len(originals):
+    # Composite subquestion coverage must not silently disappear under a context cap.
+    parts={r.get("query_index") for r in originals if type(r.get("query_index")) is int and r["query_index"]>0}
+    remaining_parts={r.get("query_index") for r in chosen if type(r.get("query_index")) is int and r["query_index"]>0}
+    if (linked and len(chosen)!=len(originals)) or (p["kind"]=="complex" and not parts<=remaining_parts):
         chosen=[];used=0
     # No forced k reduction at the answer stage; per-part coverage is decided during retrieval.
     stats={"kind":p["kind"],"context_chars_before":sum(len(r["content"]) for r in originals),
