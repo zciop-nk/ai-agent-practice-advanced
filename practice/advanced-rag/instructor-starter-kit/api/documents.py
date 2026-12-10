@@ -57,7 +57,10 @@ _state: dict = {}
 
 
 def mode() -> str:
-    return (os.getenv("ONLINE_INGEST_MODE") or "off").strip().lower()
+    mode = (os.getenv("ONLINE_INGEST_MODE") or "off").strip().lower()
+    if (os.getenv("RAG_DB_BACKEND") or "").strip().lower() == "postgres" and mode == "supabase":
+        return "off"
+    return mode
 
 
 def state() -> dict:

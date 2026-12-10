@@ -3,11 +3,13 @@ on:
   pull_request:
     paths:
       - 'practice/advanced-rag/instructor-starter-kit/**'
+      - 'book/lessons/advanced-rag/chapter02/**'
       - '.github/workflows/starter-kit-regression.yml'
   push:
     branches: [main]
     paths:
       - 'practice/advanced-rag/instructor-starter-kit/**'
+      - 'book/lessons/advanced-rag/chapter02/**'
       - '.github/workflows/starter-kit-regression.yml'
 permissions:
   contents: read
@@ -33,6 +35,22 @@ jobs:
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m pip check
       - run: python -m pytest -q
+      - name: Offline retrieval comparison
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: python -m scripts.eval_v5_retrieval --report v5-retrieval-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v5-retrieval-report
+          path: practice/advanced-rag/instructor-starter-kit/v5-retrieval-report.json
+      - name: Chapter 02 offline lab and extension
+        working-directory: book/lessons/advanced-rag/chapter02
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGSMITH_TRACING: 'false'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: python -m unittest -v test_lesson17_lab test_lesson17_extension
   frontend:
     runs-on: ubuntu-latest
     timeout-minutes: 10

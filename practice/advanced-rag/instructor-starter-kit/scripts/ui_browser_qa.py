@@ -32,7 +32,32 @@ def exercise(page,width,theme):
         if path=="/api/query":
             if state["query"]=="error":return reply({"detail":"fixture refused"},403)
             if state["query"]=="network":return route.abort()
+            if state["query"]=="structured":
+                return reply({"mode":"LIVE","route":"prevention","answer_status":"PARTIAL",
+                    "answer":"**강조** *기울임* ~~삭제~~\n\n### 제목\n\n- 목록 [출처: fixture-cite-1]\n- 다른 항목\n\n| 항목 | 상태 |\n| --- | --- |\n| 확인 | 완료 |\n\n> 인용문\n\n`code`",
+                    "sources":[{"id":"fixture-cite-1","source":"fixture.pdf","page":1,"source_excerpt":"검토용 근거 텍스트"},
+                               {"id":"fixture-cite-2","source":"fixture.pdf","page":2}],
+                    "cited_source_ids":["fixture-cite-1"],"usage":{"embedding_calls":1,"llm_calls":1}})
+            if state["query"]=="incomplete":
+                return reply({"mode":"LIVE","route":"prevention","answer":"미완성 문구","sources":[],
+                              "usage":{"truncated":True,"embedding_calls":1,"llm_calls":1}})
+            if state["query"]=="abstain":
+                return reply({"mode":"LIVE","route":"regulation","answer":"검증된 근거가 없어 답변을 보류합니다.",
+                              "answer_status":"ABSTAIN","sources":[{"id":"candidate","source":"fixture.pdf","page":2}],
+                              "cited_source_ids":[],"usage":{"embedding_calls":1,"llm_calls":1}})
             return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
+        if path=="/api/quality/evaluate":
+            b={"case":"test","question":"합성 질문","expected":"ANSWER","actual":"ABSTAIN","passed":False,"context_chars":10,"elapsed_ms":2}
+            h={**b,"actual":"ANSWER","passed":True}
+            return reply({"baseline":{"correct":0,"total":1,"passed":False,"cases":[b]},"hybrid":{"correct":1,"total":1,"passed":True,"cases":[h]},"external_calls":0})
+        if path=="/api/quality/documents":
+            return reply({"mode":"OFFLINE","documents":[{"id":"fixture-doc","source":"합성 문서","chunks":2}]})
+        if path=="/api/quality/documents/fixture-doc":
+            return reply({"document":{"source":"합성 문서","pages":[1]},"chunks":[{"id":"c1","page":1,"content":"합성 문서 원문"}]})
+        if path=="/api/quality/query":
+            data=route.request.post_data_json
+            assert data["strategy"]=="hybrid" and data["document_ids"]==["fixture-doc"]
+            return reply({"mode":"OFFLINE","decision":"PARTIAL","tasks":[{"query":"첫 질문","status":"SUPPORTED_EXCERPT","excerpt":"합성 문서의 원문","source_id":"fixture-1"},{"query":"두번째 질문","status":"NO_MATCH","excerpt":None,"source_id":None}],"sources":[{"id":"fixture-1","source":"합성 문서","page":1,"text":"문맥 앞. 합성 문서의 원문. 문맥 뒤."}],"verification":{"passed":True,"semantic_verified":False},"stages":[{"stage":"plan","ms":1},{"stage":"retrieve","ms":2},{"stage":"extract","ms":1},{"stage":"verify","ms":1}],"usage":{"embedding_calls":0,"llm_calls":0,"search_calls":2,"context_chars":20,"elapsed_ms":5}})
         if path=="/api/documents/policy":return reply({"upload":"request-body","mode":"mock"})
         if path=="/api/documents":
             status=state["pdf"]
@@ -133,6 +158,80 @@ def exercise(page,width,theme):
         if scenario=="mock":
             expect(page.locator("#rag-answer")).to_have_text("검증된 근거가 없어 답변을 보류합니다.")
         overflow(page)
+    # Exercise real Markdown parsing and citation navigation with intercepted LIVE fixtures only.
+    checkbox.check()
+    page.locator("#rag-token").fill("fixture-only")
+    state["query"]="structured"
+    run.click()
+    expect(page.locator("#status")).to_contain_text("일부 답변 확보")
+    expect(page.locator("#rag-answer strong")).to_have_text("강조")
+    expect(page.locator("#rag-answer em")).to_have_text("기울임")
+    expect(page.locator("#rag-answer del")).to_have_text("삭제")
+    expect(page.locator("#rag-answer table")).to_be_visible()
+    expect(page.locator("#rag-answer ul li")).to_have_count(2)
+    expect(page.locator("#rag-answer blockquote")).to_be_visible()
+    expect(page.locator("#rag-answer code")).to_have_text("code")
+    expect(page.locator("#query .source-list li").first).to_contain_text("답변에 인용됨")
+    expect(page.locator("#query .source-list li").last).to_contain_text("검색 후보")
+    page.locator("#rag-answer .answer-citation").click()
+    expect(page.locator("#rag-source-1")).to_be_focused()
+    expect(page.locator("#rag-source-1 details")).to_have_attribute("open","")
+    expect(page.locator("#rag-source-1 .source-preview-body")).to_have_text("검토용 근거 텍스트")
+    overflow(page)
+    snap(page,f"{width}-{theme}-structured-citation")
+    state["query"]="incomplete";run.click()
+    expect(page.locator("#status")).to_contain_text("답변 생성 미완료")
+    expect(page.locator("#rag-answer")).to_have_count(0)
+    state["query"]="abstain";run.click()
+    expect(page.locator("#status")).to_contain_text("답변 보류")
+    expect(page.locator("#status")).to_have_attribute("data-tone","warning")
+    expect(page.locator("#query .source-list li")).to_have_count(1)
+    checkbox.uncheck()
+    state["query"]="mock"
+    mode=page.locator("#rag-quality-mode")
+    mode.focus()
+    page.keyboard.press("Space")
+    expect(mode).to_have_attribute("aria-expanded","true")
+    expect(page.get_by_role("listbox")).to_be_visible()
+    expect(page.get_by_role("option",name="MOCK · 연결 확인")).to_have_attribute("aria-selected","true")
+    assert page.get_by_role("listbox").evaluate("(e)=>getComputedStyle(e).backgroundColor")==("rgb(32, 36, 43)" if theme=="dark" else "rgb(255, 255, 255)")
+    overflow(page)
+    snap(page,f"{width}-{theme}-dropdown-mode-open")
+    page.keyboard.press("ArrowDown")
+    expect(page.get_by_role("option",name="OFFLINE · 합성 문서 검색")).to_have_attribute("data-active","true")
+    page.keyboard.press("Enter")
+    expect(mode).to_have_attribute("aria-expanded","false")
+    expect(mode).to_contain_text("OFFLINE")
+    expect(page.locator("#quality-document")).to_be_enabled()
+    strategy=page.locator("#quality-strategy")
+    strategy.click()
+    expect(page.get_by_role("option",name="Hybrid · 벡터 + 키워드")).to_have_attribute("aria-selected","true")
+    snap(page,f"{width}-{theme}-dropdown-strategy-open")
+    page.keyboard.press("Escape")
+    expect(strategy).to_have_attribute("aria-expanded","false")
+    expect(strategy).to_be_focused()
+    doc=page.locator("#quality-document")
+    doc.click()
+    expect(page.get_by_role("option",name="전체 합성 문서")).to_have_attribute("aria-selected","true")
+    snap(page,f"{width}-{theme}-dropdown-document-open")
+    page.get_by_role("option",name="합성 문서 (2개)").click()
+    expect(doc).to_contain_text("합성 문서 (2개)")
+    expect(doc).to_have_attribute("aria-expanded","false")
+    page.locator("#rag-question").fill("복합 질문")
+    run.click()
+    expect(page.locator("#status")).to_contain_text("일부 근거 확보")
+    expect(page.locator(".quality-task-list li")).to_have_count(2)
+    expect(page.locator(".quality-task-list")).to_contain_text("근거 미확보")
+    expect(page.locator(".quality-progress")).to_contain_text("의미 검증: 미실행")
+    overflow(page)
+    page.locator(".source-preview summary").click()
+    expect(page.locator(".source-preview mark")).to_have_text("합성 문서의 원문")
+    overflow(page)
+    snap(page,f"{width}-{theme}-quality-partial")
+    mode.click()
+    page.get_by_role("option",name="MOCK · 연결 확인").click()
+    expect(mode).to_contain_text("MOCK")
+    expect(page.locator("#quality-strategy")).to_have_count(0)
     def nav(name):page.get_by_role("navigation",name="주요 기능").get_by_role("link",name=name,exact=True).click()
     nav("Agent 실행")
     geometry("agent")
@@ -160,6 +259,13 @@ def exercise(page,width,theme):
     idle_geometry("documents")
     snap(page,f"{width}-{theme}-documents-empty")
     expect(page.locator("#documents button.primary")).to_be_disabled()
+    page.get_by_role("button",name="문서 목록 보기").click()
+    expect(page.locator(".library-meta")).to_contain_text("합성 문서")
+    page.locator(".library-chunks summary").click()
+    expect(page.locator(".library-chunks .source-preview-body")).to_be_visible()
+    overflow(page)
+    snap(page,f"{width}-{theme}-synthetic-library")
+    page.get_by_role("button",name="목록 닫기").click()
     page.locator("#document-file").set_input_files({"name":"산업안전_"+"X"*180+".pdf","mimeType":"application/pdf","buffer":b"%PDF-fixture"})
     page.locator("#document-token").fill("fixture-only")
     overflow(page)
@@ -183,6 +289,10 @@ def exercise(page,width,theme):
     assert page.locator(".crud-row").evaluate("(e)=>getComputedStyle(e).borderBottomWidth")=="0px"
     overflow(page)
     snap(page,f"{width}-{theme}-crud")
+    page.locator("#crud-filter").fill("no-match")
+    expect(page.locator(".crud-row")).to_have_count(0)
+    page.locator("#crud-filter").fill("")
+    expect(page.locator(".crud-row")).to_have_count(1)
     page.locator(".crud-row").get_by_role("button",name="수정",exact=True).click()
     expect(page.locator("#crud-content")).to_be_focused()
     page.locator("#crud-content").fill("updated")
@@ -201,6 +311,15 @@ def exercise(page,width,theme):
     expect(page.locator(".crud-row")).to_have_count(0)
     expect(page.locator(".delete-confirm")).to_have_count(0)
     expect(page.locator(".crud-list-head button")).to_be_focused()
+    nav("품질 평가")
+    geometry("quality")
+    page.get_by_role("button",name="평가 실행하기").click()
+    expect(page.locator(".quality-comparison")).to_be_visible()
+    expect(page.locator(".quality-case-list li")).to_have_count(1)
+    page.get_by_role("button",name="불일치",exact=True).click()
+    expect(page.locator(".quality-case-list li")).to_have_count(1)
+    overflow(page)
+    snap(page,f"{width}-{theme}-quality-evaluation")
     assert not errors, errors
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
 try:

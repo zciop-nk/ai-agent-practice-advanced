@@ -196,10 +196,19 @@ def guard(ctx: RunCtx, s: State):
     return {"status": "RUNNING"}
 
 
+def planned_parts(ctx: RunCtx, question: str) -> list[str]:
+    """Use the v4 planner for deterministic MOCK. LIVE planner remains unchanged until its own evaluation."""
+    if ctx.model is None:
+        from rag_quality_v4.planning import plan
+        tasks = plan(question, MAX_PARTS)
+        return [t.query for t in tasks] if len(tasks) > 1 else []
+    return decompose(question)
+
+
 def classify_question(ctx: RunCtx, s: State):
     conv = s.get("conversation_id") or s["thread_id"]
     history = ctx.store.list_memory(ctx.owner, conv, "turn", 4)
-    parts = decompose(s["question"]) if ctx.multi else []
+    parts = planned_parts(ctx, s["question"]) if ctx.multi else []
     return {"qtype": "composite" if parts else "simple", "history": history}
 
 
@@ -209,7 +218,7 @@ def planner(ctx: RunCtx, s: State):
     if s.get("replan_for"):
         new = [{"id": f"{tid}-r", "query": q, "replan_of": tid, "terms": keyword_terms(q)} for tid in s["replan_for"]]
         return {"plan": s["plan"] + new, "pending": [t["id"] for t in new], "replans": s.get("replans", 0) + 1, "replan_for": []}
-    parts = decompose(q) if (ctx.multi and s.get("qtype") == "composite") else []
+    parts = planned_parts(ctx, q) if (ctx.multi and s.get("qtype") == "composite") else []
     tasks = [{"id": f"t{i + 1}", "query": p, "terms": keyword_terms(p)} for i, p in enumerate(parts or [q])]
     ctx.vectors([q] + parts)                       # ONE embedding request for the question and its parts
     return {"plan": tasks, "pending": [t["id"] for t in tasks], "replans": 0}

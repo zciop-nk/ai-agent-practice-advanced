@@ -72,23 +72,22 @@ def answer_chain(model) -> Runnable:
 
 
 class ExtractiveAnswerer:
-    """MOCK engine: picks, for each sub-question, the evidence sentence with the most query terms (verbatim)."""
+    """MOCK engine: conservative, verbatim evidence per task; missing tasks remain unanswered."""
 
     def invoke(self, inp: dict) -> dict:
-        from agentic.retrieval import keyword_terms
+        from rag_quality_v4.support import excerpt
         data = json.loads(inp["payload"])
         parts, cites, missing = [], [], []
         for q in data["sub_questions"] or [data["question"]]:
-            terms = keyword_terms(q)
             best = None
             for it in data["context"]:
-                for s in re.split(r"(?<=[.!?。])\s+|\n+", it["content"]):
-                    hits = sum(t in s for t in terms)
-                    if hits and (best is None or hits > best[0]):
-                        best = (hits, s.strip(), it["id"])
+                sentence = excerpt(q, it)
+                if sentence:
+                    best = (sentence, it["id"])
+                    break
             if best:
-                parts.append(f"{best[1]} [출처: {best[2]}]")
-                cites.append(best[2])
+                parts.append(f"{best[0]} [출처: {best[1]}]")
+                cites.append(best[1])
             else:
                 missing.append(q)
         decision = "ABSTAIN" if not parts else ("PARTIAL" if missing else "ANSWER")
