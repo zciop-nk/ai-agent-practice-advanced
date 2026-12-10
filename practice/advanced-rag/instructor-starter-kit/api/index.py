@@ -373,7 +373,8 @@ def _retrieve_personal_once(s: State, *, followup=False, supplied_embedding=None
         started = perf_counter()
     timings["db_connection_release"] = round((perf_counter()-started)*1000,2)
     started = perf_counter()
-    final_k=evidence_budget(queries if composite else queries[:1],adaptive)
+    final_k=evidence_budget(queries if composite else queries[:1],adaptive,
+                            question_policy=os.getenv("RAG_ADAPTIVE_ANSWER")=="1")
     evidence = select_personal(rows, queries, ranking, k=final_k,
                                reranker=reranker,exact_filter=exact_filter,strict_filter=strict_filter,variants=variants,
                                relevance_options=relevance_options)
@@ -423,6 +424,21 @@ def _build_messages(s: State) -> list:
                "source_materials": materials(s["evidence"])}
     return [("system", HYBRID_SYSTEM), ("human", json.dumps(payload, ensure_ascii=False))]
 
+def answer_execution(s):
+    from scripts.answer_budget import prepare,reasoning_kwargs
+    cap=chat_max_tokens()
+    if os.getenv("RAG_ANSWER_CHAIN","legacy").strip().lower()!="lcel":
+        return s,cap,{},{}
+    prepared,cap,stats=prepare(s,cap)
+    kwargs=reasoning_kwargs(prepared.get("answer_policy"))
+    if kwargs:stats["reasoning_effort"]=kwargs["reasoning_effort"]
+    return prepared,cap,stats,kwargs
+
+def budget_abstention(s,stats):
+    return {"answer":"검증된 근거가 없어 답변을 보류합니다.","answer_status":"ABSTAIN",
+            "cited_source_ids":[],"verification_status":"NOT_APPLICABLE",
+            "usage":{**(s.get("usage") or {}),"answer_policy":stats}}
+
 def specialist(s: State):
     if not s["live"] or not s.get("evidence"):
         result = {"answer": "검증된 근거가 없어 답변을 보류합니다."}
@@ -436,12 +452,14 @@ def specialist(s: State):
     chain_mode = os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower()
     if chain_mode not in ("legacy", "lcel"):
         raise ValueError("invalid RAG_ANSWER_CHAIN")
+    s,cap,policy_stats,model_kwargs=answer_execution(s)
+    if not s.get("evidence"):return budget_abstention(s,policy_stats)
     from time import perf_counter
     started = perf_counter()
     extra = {}
     with counted_client(sent, "llm", LIVE_TIMEOUT_CHAT_S) as http_client:
         model = ChatOpenAI(model=os.environ["CHAT_MODEL"], timeout=LIVE_TIMEOUT_CHAT_S, max_retries=0,
-                           max_tokens=chat_max_tokens(), http_client=http_client)
+                           max_tokens=cap, http_client=http_client,**model_kwargs)
         if chain_mode == "lcel":
             from api.rag_lcel import invoke
             structured = invoke(model, s, build_messages)
@@ -449,7 +467,8 @@ def specialist(s: State):
             extra = structured
         else:
             msg = model.invoke(build_messages(s))
-    return _finish_specialist(prior,sent,extra,msg,started)
+    if policy_stats:extra["execution_policy"]=policy_stats
+    return _finish_specialist(prior,sent,extra,msg,started,max_output_tokens=cap)
 
 async def async_specialist(s: State):
     if not s["live"] or not s.get("evidence"):
@@ -464,6 +483,8 @@ async def async_specialist(s: State):
     chain_mode = os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower()
     if chain_mode not in ("legacy", "lcel"):
         raise ValueError("invalid RAG_ANSWER_CHAIN")
+    s,cap,policy_stats,model_kwargs=answer_execution(s)
+    if not s.get("evidence"):return budget_abstention(s,policy_stats)
     from time import perf_counter
     started = perf_counter()
     extra = {}
@@ -472,7 +493,7 @@ async def async_specialist(s: State):
         sent["llm"]=sent.get("llm",0)+1
     async with httpx.AsyncClient(timeout=httpx.Timeout(LIVE_TIMEOUT_CHAT_S),transport=httpx.AsyncHTTPTransport(retries=0),event_hooks={"request":[count]}) as http_client:
         model = ChatOpenAI(model=os.environ["CHAT_MODEL"], timeout=LIVE_TIMEOUT_CHAT_S, max_retries=0,
-                           max_tokens=chat_max_tokens(), http_async_client=http_client)
+                           max_tokens=cap, http_async_client=http_client,**model_kwargs)
         if chain_mode == "lcel":
             from api.rag_lcel import ainvoke
             structured = await ainvoke(model, s, build_messages)
@@ -480,9 +501,10 @@ async def async_specialist(s: State):
             extra = structured
         else:
             msg = await model.ainvoke(build_messages(s))
-    return _finish_specialist(prior,sent,extra,msg,started)
+    if policy_stats:extra["execution_policy"]=policy_stats
+    return _finish_specialist(prior,sent,extra,msg,started,max_output_tokens=cap)
 
-def _finish_specialist(prior,sent,extra,msg,started):
+def _finish_specialist(prior,sent,extra,msg,started,*,max_output_tokens=None):
     from time import perf_counter
     meta = getattr(msg, "usage_metadata", None) or {}
     rmeta = getattr(msg, "response_metadata", None) or {}
@@ -494,7 +516,9 @@ def _finish_specialist(prior,sent,extra,msg,started):
     answer = extra.get("answer", message_text(msg))
     input_details=meta.get("input_token_details") or {}
     prompt_metrics=extra.pop("prompt_metrics",None)
-    usage = {**prior, "llm_calls": prior.get("llm_calls",0)+1, "http_requests": sent, "max_output_tokens": chat_max_tokens(),
+    execution_policy=extra.pop("execution_policy",None)
+    usage = {**prior, "llm_calls": prior.get("llm_calls",0)+1, "http_requests": sent, "max_output_tokens": max_output_tokens or chat_max_tokens(),
+             **({"answer_policy":execution_policy} if execution_policy is not None else {}),
              **({"prompt_regions":prompt_metrics,"cached_input_tokens":input_details.get("cache_read"),
                  "cache_creation_input_tokens":input_details.get("cache_creation")} if prompt_metrics is not None else {}),
              "input_tokens": meta.get("input_tokens"), "output_tokens": meta.get("output_tokens"),

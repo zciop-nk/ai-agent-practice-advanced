@@ -3,9 +3,12 @@ from scripts.personal_lexical import exact_terms, count_term, TERM
 from scripts.evidence import strip_notice
 import math
 
-def evidence_budget(queries, adaptive=False):
+def evidence_budget(queries, adaptive=False, *, question_policy=False):
     if not queries or len(queries)>3:
         raise ValueError("invalid query count")
+    if question_policy:
+        from scripts.answer_budget import policy
+        return max(6 if len(queries)>1 else 2,policy(queries[0],4000)["final_k"])
     if not adaptive:
         return 4
     if len(queries)>1:
