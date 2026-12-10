@@ -23,7 +23,7 @@ def config():
         raise ValueError("TLS required")
     return schema,dict(host=os.environ["DB_HOST"],port=int(os.environ["DB_PORT"]),
         dbname=os.environ["DB_NAME"],user=user,password=os.environ["DB_PASSWORD"],
-        sslmode=sslmode,connect_timeout=10,options="-c statement_timeout=15000")
+        sslmode=sslmode,connect_timeout=10)
 
 def validate_mode():
     if (os.getenv("RAG_DATA_MODE") or "legacy").strip().lower()!="legacy":
@@ -41,6 +41,7 @@ def connection():
     schema,kwargs=config()
     with psycopg.connect(**kwargs) as conn:
         with conn.cursor() as cur:
+            cur.execute("SET LOCAL statement_timeout = '15s'")
             cur.execute("SELECT current_user")
             if cur.fetchone()[0]!=schema+"_user":
                 raise ValueError("Connected role mismatch")
