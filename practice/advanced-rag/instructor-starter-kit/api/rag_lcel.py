@@ -79,6 +79,21 @@ def answer_chain(model, build_messages):
     return (RunnableLambda(build) | PROMPT | structured | RunnableLambda(parse)).with_config(
         run_name="chapter02-rag-lcel")
 
+def compact_chain(model,mode,state):
+    from scripts.compact_answer import CompactAnswer,compact_messages,decode,region_metrics
+    messages=compact_messages(state,extractive=mode=="extractive")
+    metrics=region_metrics(messages,CompactAnswer)
+    def build(_):
+        return {"system":messages[0][1],"payload":messages[1][1]}
+    def parse(out):
+        raw=out.get("raw")
+        if out.get("parsing_error") is not None or out.get("parsed") is None:raise StructuredOutputError(raw)
+        try:answer=decode(out["parsed"],state)
+        except ValueError as exc:raise StructuredOutputError(raw) from exc
+        return {"parsed":answer,"raw":raw}
+    structured=model.with_structured_output(CompactAnswer,method="json_schema",strict=True,include_raw=True)
+    return (RunnableLambda(build)|PROMPT|structured|RunnableLambda(parse)).with_config(run_name="chapter02-rag-lcel-compact"),metrics
+
 def _prepare(model,build_messages):
     mode=os.getenv("RAG_GROUNDING_MODE","rules").strip().lower()
     failure=os.getenv("RAG_GROUNDING_FAILURE","error").strip().lower()
@@ -104,24 +119,45 @@ def invoke(model,state,build_messages):
     """동기 실행은 기존 계약과 호출 수를 유지한다."""
     if not state.get("evidence"):
         return {"answer":ABSTAIN,"cited_source_ids":[],"answer_status":"ABSTAIN","raw":None}
-    chain,mode,failure,nli=_prepare(model,build_messages)
+    chain,mode,failure,nli=_prepare(model,build_messages) if os.getenv("RAG_COMPACT_ANSWER")!="1" else _compact_prepare(model,state)
+    metrics=None
+    if isinstance(chain,tuple):chain,metrics=chain
     recovery=None
     try:result=chain.invoke(state)
     except StructuredOutputError as exc:
         result=_parse_failure(exc,failure);recovery="PARSE_REJECTED"
-    return _finish(result,state,mode,failure,nli,recovery)
+    out=_finish(result,state,mode,failure,nli,recovery)
+    if metrics is not None:out["prompt_metrics"]=metrics
+    return out
 
 async def ainvoke(model,state,build_messages):
     """비동기 모델 요청은 연결 중단 시 로컬 await를 취소할 수 있다."""
     import asyncio
     if not state.get("evidence"):
         return {"answer":ABSTAIN,"cited_source_ids":[],"answer_status":"ABSTAIN","raw":None}
-    chain,mode,failure,nli=await asyncio.to_thread(_prepare,model,build_messages)
+    if os.getenv("RAG_COMPACT_ANSWER")=="1":
+        chain,mode,failure,nli=await asyncio.to_thread(_compact_prepare,model,state)
+    else:chain,mode,failure,nli=await asyncio.to_thread(_prepare,model,build_messages)
+    metrics=None
+    if isinstance(chain,tuple):chain,metrics=chain
     recovery=None
     try:result=await chain.ainvoke(state)
     except StructuredOutputError as exc:
         result=_parse_failure(exc,failure);recovery="PARSE_REJECTED"
-    return await asyncio.to_thread(_finish,result,state,mode,failure,nli,recovery)
+    out=await asyncio.to_thread(_finish,result,state,mode,failure,nli,recovery)
+    if metrics is not None:out["prompt_metrics"]=metrics
+    return out
+
+def _compact_prepare(model,state):
+    mode=os.getenv("RAG_GROUNDING_MODE","rules").strip().lower()
+    failure=os.getenv("RAG_GROUNDING_FAILURE","error").strip().lower()
+    if mode not in ("rules","extractive","local_nli") or failure not in ("error","abstain"):raise ValueError("invalid grounding policy")
+    nli=None
+    if mode=="local_nli":
+        from scripts.local_pair_model import load_nli
+        nli=load_nli(os.environ["RAG_LOCAL_NLI_DIR"])
+    chain,metrics=compact_chain(model,mode,state)
+    return (chain,metrics),mode,failure,nli
 
 def _finish(result,state,mode,failure,nli,recovery):
     verification_metrics={}

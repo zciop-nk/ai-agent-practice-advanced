@@ -52,6 +52,8 @@ class State(TypedDict, total=False):
     verification_status: str
     verification_metrics: dict
     recovery_status: str
+    answer_policy: dict
+    prompt_metrics: dict
 
 # LIVE execution controls (B03-25). Read at call time so a separate evaluation process can set them.
 #   CHAT_MAX_TOKENS   output-token cap per LLM call (default 800, allowed 1..4000)
@@ -490,7 +492,11 @@ def _finish_specialist(prior,sent,extra,msg,started):
     reason = (rmeta.get("incomplete_details") or {}).get("reason") if incomplete else None
     details = meta.get("output_token_details") or {}
     answer = extra.get("answer", message_text(msg))
+    input_details=meta.get("input_token_details") or {}
+    prompt_metrics=extra.pop("prompt_metrics",None)
     usage = {**prior, "llm_calls": prior.get("llm_calls",0)+1, "http_requests": sent, "max_output_tokens": chat_max_tokens(),
+             **({"prompt_regions":prompt_metrics,"cached_input_tokens":input_details.get("cache_read"),
+                 "cache_creation_input_tokens":input_details.get("cache_creation")} if prompt_metrics is not None else {}),
              "input_tokens": meta.get("input_tokens"), "output_tokens": meta.get("output_tokens"),
              "reasoning_tokens": details.get("reasoning"),
              "finish_reason": finish if isinstance(finish, str) else None,
