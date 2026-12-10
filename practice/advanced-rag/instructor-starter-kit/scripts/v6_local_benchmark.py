@@ -1,0 +1,139 @@
+"""Bounded local API benchmark. Default MOCK; --live explicitly permits paid calls.
+
+Reports counts/status/timings only. Never prints tokens, answer text, questions,
+source IDs, provider error bodies or private document names. No retries/redirects.
+"""
+import argparse
+import json
+import os
+import re
+import time
+import urllib.request
+import urllib.error
+from pathlib import Path
+from statistics import mean
+from dotenv import dotenv_values
+
+DEFAULT=[
+    {"id":"regulation","question":"법령","expected_status":"ABSTAIN"},
+    {"id":"supported","question":"안전대 사용 시 주의사항은 무엇인가요?","expected_status":"ANSWER"},
+]
+class NoRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self,*args,**kwargs):
+        return None
+
+def load_cases(path):
+    cases=json.loads(path.read_text(encoding="utf-8")) if path else DEFAULT
+    if not isinstance(cases,list) or not 1<=len(cases)<=4:
+        raise ValueError("case list must contain 1..4 items")
+    seen=set()
+    for case in cases:
+        if not isinstance(case,dict) or set(case)-{"id","question","expected_status"}:
+            raise ValueError("invalid case fields")
+        ident=case.get("id")
+        q=case.get("question")
+        if not isinstance(ident,str) or not re.fullmatch(r"[a-zA-Z0-9_-]{1,40}",ident) or ident in seen:
+            raise ValueError("invalid case identifier")
+        if not isinstance(q,str) or not 1<=len(q.strip())<=1000:
+            raise ValueError("invalid question length")
+        if case.get("expected_status") not in (None,"ANSWER","PARTIAL","ABSTAIN"):
+            raise ValueError("invalid expected status")
+        seen.add(ident)
+    return cases
+
+def number(value):
+    return value if type(value) in (int,float) and 0<=value<1e12 else None
+
+def summarize(body,case,live):
+    usage=body.get("usage") or {}
+    sources=body.get("sources") or []
+    cited=body.get("cited_source_ids")
+    status=body.get("answer_status")
+    allowed={s.get("id") for s in sources if isinstance(s,dict) and isinstance(s.get("id"),str)}
+    valid=(all(isinstance(x,str) and x in allowed for x in cited) and len(cited)==len(set(cited))) if isinstance(cited,list) else None
+    expected=case.get("expected_status") if live else None
+    return {"mode":body.get("mode") if body.get("mode") in ("LIVE","MOCK","OFFLINE") else None,
+            "answer_status":status if status in ("ANSWER","PARTIAL","ABSTAIN") else None,
+            "expected_status":expected,"expected_match":status==expected if expected else None,
+            "answer_present":isinstance(body.get("answer"),str) and bool(body["answer"].strip()),
+            "source_count":len(sources),"citation_count":len(cited) if isinstance(cited,list) else None,
+            "citations_valid":valid,"truncated":usage.get("truncated") is True,
+            "server_elapsed_ms":number(usage.get("elapsed_ms")),
+            "timings_ms":{key:number((usage.get("timings_ms") or {}).get(key)) for key in
+                          ("db_preflight","embedding","db_search","db_connection_release","evidence_selection","llm")},
+            "embedding_calls":number(usage.get("embedding_calls")),"llm_calls":number(usage.get("llm_calls")),
+            "input_tokens":number(usage.get("input_tokens")),"output_tokens":number(usage.get("output_tokens")),
+            "reasoning_tokens":number(usage.get("reasoning_tokens"))}
+
+def run(cases,live=False,repeat=1,port=8000,token=None,opener=None):
+    if not 1<=repeat<=3 or len(cases)*repeat>12 or not 1<=port<=65535:
+        raise ValueError("invalid request budget or port")
+    if live and not token:raise ValueError("local POC_TOKEN required")
+    opener=opener or urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
+    results=[]
+    for i in range(repeat):
+        for case in cases:
+            item={"case":case["id"],"repeat":i+1}
+            headers={"Content-Type":"application/json"}
+            if live:headers["Authorization"]="Bearer "+token
+            req=urllib.request.Request(f"http://127.0.0.1:{port}/api/query",
+                data=json.dumps({"question":case["question"],"live":live},ensure_ascii=False).encode("utf-8"),
+                headers=headers,method="POST")
+            started=time.perf_counter()
+            try:
+                with opener.open(req,timeout=120) as response:
+                    item["http"]=response.status
+                    raw=response.read(1024*1024+1)
+                    if len(raw)>1024*1024:raise ValueError("oversized response")
+                    body=json.loads(raw)
+                    item.update(summarize(body,case,live))
+            except urllib.error.HTTPError as e:
+                item["http"]=e.code
+                item["error"]="HTTP_ERROR"
+            except Exception:
+                item["error"]="REQUEST_OR_RESPONSE_ERROR"
+            item["client_elapsed_ms"]=round((time.perf_counter()-started)*1000,2)
+            results.append(item)
+    return {"scope":"local authorized API; no semantic correctness claim","live":live,"requests":len(results),"results":results}
+
+def compare(base,current):
+    if base.get("live")!=current.get("live"):
+        raise ValueError("cannot compare different modes")
+    ids={r["case"] for r in current["results"]}
+    if ids!={r["case"] for r in base["results"]}:raise ValueError("case set mismatch")
+    result={}
+    for cid in sorted(ids):
+        def vals(report):
+            return [r["client_elapsed_ms"] for r in report["results"] if r["case"]==cid and r.get("http")==200 and "error" not in r]
+        old,new=vals(base),vals(current)
+        result[cid]={"baseline_successes":len(old),"current_successes":len(new),
+                     "baseline_mean_ms":round(mean(old),2) if old else None,
+                     "current_mean_ms":round(mean(new),2) if new else None,
+                     "delta_ms":round(mean(new)-mean(old),2) if old and new else None}
+    return result
+
+def main():
+    p=argparse.ArgumentParser(description=__doc__)
+    p.add_argument("--live",action="store_true",help="explicitly permit authorized paid requests")
+    p.add_argument("--repeat",type=int,default=1)
+    p.add_argument("--port",type=int,default=8000)
+    p.add_argument("--case-file",type=Path)
+    p.add_argument("--report",type=Path)
+    p.add_argument("--compare",type=Path)
+    a=p.parse_args()
+    if a.report and (a.report.suffix.lower()!=".json" or a.report.exists()):
+        p.error("report must be a new .json path")
+    try:
+        cases=load_cases(a.case_file)
+        token=(os.getenv("POC_TOKEN") or dotenv_values(".env").get("POC_TOKEN")) if a.live else None
+        result=run(cases,a.live,a.repeat,a.port,token)
+        if a.compare:result["comparison"]=compare(json.loads(a.compare.read_text(encoding="utf-8")),result)
+        report=json.dumps(result,ensure_ascii=False,indent=2)
+        if a.report:
+            with a.report.open("x",encoding="utf-8") as stream:stream.write(report+"\n")
+        print(report)
+        return int(any(r.get("http")!=200 or "error" in r or r.get("expected_match") is False or r.get("citations_valid") is False or r.get("truncated") or not r.get("answer_present") for r in result["results"]))
+    except Exception:
+        print("BENCHMARK_INPUT_OR_REPORT_ERROR")
+        return 2
+if __name__=="__main__":raise SystemExit(main())

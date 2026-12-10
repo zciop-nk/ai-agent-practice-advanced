@@ -44,6 +44,15 @@ jobs:
         with:
           name: v5-retrieval-report
           path: practice/advanced-rag/instructor-starter-kit/v5-retrieval-report.json
+      - name: Separate synthetic challenge evaluation
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: python -m scripts.eval_v6_challenge --report v6-challenge-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v6-challenge-report
+          path: practice/advanced-rag/instructor-starter-kit/v6-challenge-report.json
       - name: Chapter 02 offline lab and extension
         working-directory: book/lessons/advanced-rag/chapter02
         env:
