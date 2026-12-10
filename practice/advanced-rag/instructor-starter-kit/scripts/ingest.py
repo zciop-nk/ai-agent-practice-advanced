@@ -150,6 +150,12 @@ def run(pdf: Path, *, approved: bool, dry_run: bool = False, strategy: str = "au
     else:
         model, dim = embedder_factory(), embedding_dim
     from scripts import personal_postgres as pg
+    # An injected HTTP transport is a fixture boundary: it cannot cover native libpq.
+    # Fail closed before the PostgreSQL connection or embedding request.
+    if db_factory is default_db and pg.backend() == "postgres" and http_transport is not None:
+        rep.status, rep.stage = FAIL, "db_preflight"
+        rep.message = "Injected HTTP transport cannot authorize a personal PostgreSQL connection"
+        return 4, rep
     if db_factory is default_db and pg.backend() == "postgres":
         try:
             pg.preflight()
