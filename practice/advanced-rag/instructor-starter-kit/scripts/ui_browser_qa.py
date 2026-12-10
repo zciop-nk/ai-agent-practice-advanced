@@ -48,7 +48,7 @@ def exercise(page,width,theme):
                     "answer":"**강조** *기울임* ~~삭제~~\n\n### 제목\n\n- 목록 [출처: fixture-cite-1]\n- 다른 항목\n\n| 항목 | 상태 |\n| --- | --- |\n| 확인 | 완료 |\n\n> 인용문\n\n`code`",
                     "sources":[{"id":"fixture-cite-1","source":"fixture.pdf","page":1,"source_excerpt":"검토용 근거 텍스트"},
                                {"id":"fixture-cite-2","source":"fixture.pdf","page":2}],
-                    "cited_source_ids":["fixture-cite-1"],"usage":{"embedding_calls":1,"llm_calls":1}})
+                    "cited_source_ids":["fixture-cite-1"],"usage":{"embedding_calls":1,"llm_calls":1,"input_tokens":500,"output_tokens":300,"reasoning_tokens":80,"elapsed_ms":2100}})
             if state["query"]=="incomplete":
                 return reply({"mode":"LIVE","route":"prevention","answer":"미완성 문구","sources":[],
                               "usage":{"truncated":True,"embedding_calls":1,"llm_calls":1}})
@@ -206,6 +206,9 @@ def exercise(page,width,theme):
     expect(page.locator("#rag-source-1 details")).to_have_attribute("open","")
     expect(page.locator("#rag-source-1 .source-preview-body")).to_have_text("검토용 근거 텍스트")
     overflow(page)
+    perf=page.get_by_role("region",name="실제 실행 성능")
+    expect(perf).to_contain_text("800 이하")
+    expect(perf).to_contain_text("2.10초")
     snap(page,f"{width}-{theme}-structured-citation")
     context=page.get_by_role("checkbox",name="이전 질문의 대상과 조건 이어받기")
     expect(context).to_be_visible()
@@ -400,6 +403,19 @@ def exercise(page,width,theme):
     expect(answer).to_contain_text("잘못된 보류 1건")
     expect(answer).to_contain_text("재검토 필요")
     overflow(page)
+    perf=page.get_by_role("region",name="LIVE 성능 비교")
+    expect(perf).to_contain_text("2,921")
+    expect(perf).to_contain_text("미측정")
+    perf.get_by_label("로컬 LIVE 비교 보고서").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"{}"})
+    expect(perf.get_by_role("alert")).to_be_visible()
+    group={"requests":1,"baseline":{"correct":1,"chat_tokens":{"median":1000},"server_ms":{"median":3000}},"candidate":{"correct":1,"chat_tokens":{"median":700},"server_ms":{"median":2000}}}
+    report={"promotion_allowed":False,"historical_comparison_status":"NOT_COMPARABLE","comparison_status":"COMPARABLE","positive":group,"abstain":group,"total_token_target":{"limit_chat_tokens":800,"requests":2,"quality_and_budget_pass":2,"status":"PASS"}}
+    perf.get_by_label("로컬 LIVE 비교 보고서").set_input_files({"name":"report.json","mimeType":"application/json","buffer":json.dumps(report).encode()})
+    expect(perf.get_by_role("status")).to_contain_text("2/2건")
+    overflow(page)
+    snap(page,f"{width}-{theme}-performance-comparison")
+    perf.get_by_role("button",name="보고서 지우기").click()
+    expect(perf).to_contain_text("미측정")
     snap(page,f"{width}-{theme}-answer-evaluation")
     assert not errors, errors
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")

@@ -457,3 +457,36 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .answer-eval h4{margin:0 0 8px}
 .answer-eval .quality-comparison{margin-top:16px}
 @media(max-width:600px){.workflow-guide ol{grid-template-columns:1fr;gap:8px}}
+
+/* v12 shared control, type, spacing and feedback system. Preserve existing pane geometry. */
+:root{--control-height:44px;--control-compact:36px;--icon-size:18px;--icon-stroke:1.65;--type-caption:12px;--type-body:14px;--type-section:18px;--feedback-radius:8px}
+.lab-panel :is(.field-group,.mode-field,.select-field,.context-option){gap:var(--space-2)}
+.lab-panel .pane-heading{gap:var(--space-1);margin-bottom:var(--space-5)}
+.lab-panel .field-label{font-size:var(--type-body);line-height:20px}
+.lab-panel :is(.field-hint,.quality-footnote,.version-state){font-size:var(--type-caption);line-height:1.6}
+.lab-panel .pane-heading :is(h2,h3){font-size:var(--type-section)}
+.lab-panel .result-content{gap:var(--space-5)}
+.lab-panel :is(button.primary,button.select-trigger,input:not([type=checkbox]):not([type=file])){min-height:var(--control-height)}
+.lab-panel :is(.agent-actions,.crud-row .actions,.diagnosis-filter) button{min-height:var(--control-compact)}
+.lab-panel :is(button,a,label) > svg[aria-hidden=true]{flex-shrink:0;stroke-width:var(--icon-stroke)}
+.lab-panel :is(button:not(.select-trigger),a) > svg[aria-hidden=true]{width:var(--icon-size);height:var(--icon-size)}
+.lab-panel :is(input,textarea,select)[aria-invalid=true]{border-color:var(--bad)}
+.lab-panel :is(button,input,textarea,select,a,summary):focus-visible{outline:2px solid var(--focus);outline-offset:3px}
+.lab-panel :is(button,input,textarea,select):disabled{cursor:not-allowed}
+.lab-panel :is(input,textarea):disabled{color:var(--disabled-ink)}
+.panel-body :is([role=alert],[role=status][data-tone],[role=note]){border-radius:var(--feedback-radius);padding:var(--space-3);line-height:1.6}
+.panel-body .working{gap:var(--space-2);min-height:var(--control-height)}
+.execution-steps li[data-state=done]{color:var(--ink)}
+.performance-panel{display:grid;gap:var(--space-2);min-width:0;border-top:1px solid var(--line);padding-top:var(--space-4);margin-top:var(--space-3)}
+.performance-panel h4,.performance-panel h5{margin:0;color:var(--ink)}
+.performance-panel h5{font-size:14px;font-weight:650}
+.performance-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:var(--space-2);margin:0}
+.performance-grid>div{min-width:0;padding:var(--space-3);border:1px solid var(--line);border-radius:var(--radius)}
+.performance-grid dt,.performance-grid small{font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
+.performance-grid dd{margin:4px 0 0;font-size:16px;font-weight:650;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.performance-file{display:grid;gap:var(--space-2);font-size:var(--type-body);font-weight:600;min-width:0}
+.performance-file input{max-width:100%;min-width:0;font-size:13px}
+.performance-file input::file-selector-button{font:inherit;padding:8px 12px;min-height:36px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);cursor:pointer;margin-right:8px}
+.performance-group{display:grid;gap:var(--space-2)}
+@media(max-width:480px){.performance-grid{grid-template-columns:1fr}}
+@media(forced-colors:active){.lab-panel :is(button,input,textarea,select,a,summary):focus-visible{outline-color:Highlight}}

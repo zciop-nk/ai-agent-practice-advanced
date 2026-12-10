@@ -2,6 +2,7 @@ import AnswerMarkdown from "./AnswerMarkdown.jsx";
 import CrudPanel from './CrudPanel.jsx';
 import SelectField from './SelectField.jsx';
 import QualityPanel from './QualityPanel.jsx';
+import {LivePerformance} from './PerformancePanel.jsx';
 import SyntheticLibrary from './SyntheticLibrary.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import SourcePdfAccess from './SourcePdfAccess.jsx';
@@ -554,6 +555,7 @@ function App() {
           {!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} citedIds={result.body.cited_source_ids} anchorPrefix="rag"/></div>}
           {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources} anchorPrefix="rag" citedIds={result.body?.cited_source_ids} label={result.body?.mode==="LIVE"?"검색된 자료":"참고 근거"}/>}
           {result.ok&&result.body?.mode==='LIVE'&&<SourcePdfAccess sources={result.body.sources}/>}
+          {result.ok&&!queryIncomplete(result)&&<LivePerformance body={result.body}/>}
           <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],
 ['DB 사전 검사 (ms)',result.body?.usage?.timings_ms?.db_preflight],
 ['질문 분석 및 임베딩 (ms)',result.body?.usage?.timings_ms?.embedding],

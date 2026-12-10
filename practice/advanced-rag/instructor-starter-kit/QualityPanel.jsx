@@ -1,3 +1,4 @@
+import {PerformanceComparison} from './PerformancePanel.jsx';
 import React,{useState,useRef,useEffect} from 'react';
 import {diagnoseCase,diagnosticLabels} from './retrieval-diagnostics.mjs';
 import CombinationEvaluation from './CombinationEvaluation.jsx';
@@ -73,6 +74,7 @@ export default function QualityPanel(){
    <RetrievalEvaluation/>
    <CombinationEvaluation/>
    <AnswerEvaluation/>
+   <PerformanceComparison/>
   </div>
  </div></section>
 }

@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "test": "node --test answer-citations.test.mjs source-pdf.test.mjs query-progress.test.mjs",
+    "test": "node --test answer-citations.test.mjs source-pdf.test.mjs query-progress.test.mjs performance-summary.test.mjs",
     "prebuild": "npm test"
   },
   "dependencies": {
