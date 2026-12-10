@@ -23,3 +23,22 @@ def test_all_policies_fixture_evaluation_is_offline():
         assert len(item["cases"])==report["case_count"]
         assert all(0<=value<=1 for value in item["metrics"].values())
         assert 0<=item["negative_return_rate"]<=1
+
+
+def test_promotion_gate_rejects_quality_regression():
+    from scripts.eval_v5_retrieval import promotion_gate
+    base={'metrics':dict(hit=1,recall=1,mrr=.8,ndcg=.8),'negative_return_rate':0}
+    worse={'metrics':dict(hit=1,recall=.8,mrr=.8,ndcg=.8),'negative_return_rate':1}
+    result=promotion_gate({'policies':{'vector':base,'candidate_hybrid':worse}})['candidate_hybrid']
+    assert result['eligible_on_development_fixtures'] is False
+    assert 'regressed_recall' in result['reasons']
+    assert 'negative_return_regression_or_missing' in result['reasons']
+    assert result['live_promotion_allowed'] is False
+
+
+def test_promotion_gate_never_automatically_enables_live():
+    from scripts.eval_v5_retrieval import promotion_gate
+    base={'metrics':dict(hit=1,recall=1,mrr=.8,ndcg=.8),'negative_return_rate':0}
+    result=promotion_gate({'policies':{'vector':base,'full_hybrid':base}})['full_hybrid']
+    assert result['eligible_on_development_fixtures'] is True
+    assert result['live_promotion_allowed'] is False

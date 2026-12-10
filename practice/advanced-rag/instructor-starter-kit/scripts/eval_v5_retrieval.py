@@ -31,7 +31,8 @@ CASES=[
 ]
 
 def metrics(ranked, gold, k=4):
-    # Deduplicate ranked page IDs while retaining order.
+    # Top-k chunk budget, then collapse duplicate source/page hits in first-seen order.
+    # Precision denominator remains k; duplicate chunks consume retrieval slots.
     ranked=list(dict.fromkeys(ranked[:k]))
     gold=set(gold)
     if not gold:
@@ -53,7 +54,8 @@ def evaluate(rows=None, cases=None):
     emb=LocalHashEmbeddings()
     backend=LocalSearchBackend(rows,emb)
     out={"scope":"offline local-hash development comparison; not LIVE accuracy",
-         "external_calls":0,"k":4,"case_count":len(cases),"policies":{}}
+         "external_calls":0,"k":4,"case_count":len(cases),"policies":{},
+         "metric_definition":"top-k chunks, deduplicate source/page, precision denominator k; negative retrieval return is not answer abstention"}
     for mode in MODES:
         results=[]
         for cid,q,gold in cases:
@@ -80,7 +82,32 @@ def evaluate(rows=None, cases=None):
                                        for key in ("hit","recall","precision","mrr","ndcg")},
                                 "negative_return_rate":mean(x["returned_any"] for x in negative) if negative else None,
                                 "cases":results}
+    out["promotion_gate"]=promotion_gate(out)
     return out
+
+def promotion_gate(report):
+    """Compare to unchanged vector reference on the same labeled cases.
+    Candidate regression blocks promotion, not shipping disabled experimental modes.
+    """
+    policies=report["policies"]
+    baseline=policies["vector"]
+    result={}
+    for mode,item in policies.items():
+        if mode=="vector":
+            continue
+        reasons=[]
+        for key in ("hit","recall","mrr","ndcg"):
+            a,b=item["metrics"][key],baseline["metrics"][key]
+            if a is None or b is None:
+                reasons.append("missing_"+key)
+            elif a+1e-12<b:
+                reasons.append("regressed_"+key)
+        a,b=item["negative_return_rate"],baseline["negative_return_rate"]
+        if a is None or b is None or a>b:
+            reasons.append("negative_return_regression_or_missing")
+        result[mode]={"eligible_on_development_fixtures":not reasons,"reasons":reasons,
+                      "live_promotion_allowed":False}
+    return result
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
