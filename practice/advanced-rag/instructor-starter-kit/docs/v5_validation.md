@@ -55,3 +55,7 @@ Node citation tests are at the Starter Kit root rather than tests/, because the 
 ## Batch 8 — independent personal lexical retrieval
 - New opt-in full_hybrid/full_hybrid_filtered modes run parameterized BM25 across the authorized personal legacy table independently of dense candidates and fuse channels with fixed query-dependent RRF weights. No DDL or shared schema changes; vector remains default.
 - SQL lexical matching uses lowercase substring term frequency and the existing 15s statement timeout. No Korean morphological analysis, FTS index, cross-encoder or proven optimal weights. SQL unit tests mock cursor; actual PostgreSQL execution plan, equivalence and latency still require personal-environment testing.
+
+## Batch 9 — retrieval evaluation
+- Offline development benchmark compares all five policies over labeled source/page pairs, including a multi-part case and negative query. Reports Hit@4, Recall@4, Precision@4, MRR@4, nDCG@4 and negative retrieval return rate. Run python -m scripts.eval_v5_retrieval.
+- Uses local hash embeddings and in-memory BM25; results are not production DB or provider performance, held-out evaluation, or answer correctness. No automatic policy promotion.
