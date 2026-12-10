@@ -401,45 +401,54 @@ graph = g.compile()
 def health():
     return {"status":"ok","mode":"instructor-poc"}
 
-@app.post("/api/query")
-def query(body: Query, authorization: str = Header(default="")):
+def _authorize_query(body,authorization):
     if body.live:
         token = os.getenv("POC_TOKEN", "")
         if os.getenv("LIVE_ENABLED") != "1" or not token or not secrets.compare_digest(authorization, "Bearer " + token):
             raise HTTPException(403, "Live disabled or unauthorized")
         if not take_live_slot():  # checked after authorization, before any provider call
             raise HTTPException(429, "LIVE request limit for this process reached (LIVE_MAX_REQUESTS)")
+
+
+def _query_result(body,result,started):
+    from time import perf_counter
+    evidence = result.get("evidence", [])
+    out = {"mode":"LIVE" if body.live else "MOCK","route":result["route"],"answer":result["answer"],
+           "sources":[{"id":r["id"],"source":r["source"],"page":r["page"],"similarity":r.get("similarity"),
+                       **({"document_id":r.get("document_id"),"version":r.get("version")} if "document_id" in r else {}),
+                       **({"material":r.get("material")} if "material" in r else {})}
+                      for r in evidence],
+           "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
+    if body.live and os.getenv("RAG_INCLUDE_SOURCE_TEXT") == "1":
+        from scripts.personal_postgres import backend
+        if backend() == "postgres":
+            # Authorized request-scoped retrieval only, not arbitrary file access.
+            for source, row in zip(out["sources"], evidence):
+                content = row.get("content")
+                if isinstance(content, str) and content:
+                    source["source_excerpt"] = content[:1600]
+                    source["source_excerpt_truncated"] = len(content) > 1600
+    if body.live and os.getenv("RAG_PROFILE") == "1":
+        out["usage"]["elapsed_ms"] = round(
+            (perf_counter() - started) * 1000, 2
+        )
+    for field in ("cited_source_ids", "answer_status", "verification_status"):
+        if field in result:
+            out[field] = result[field]
+    if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on
+        from scripts.evidence import materials
+        out["materials"] = materials(evidence)
+    return out
+
+
+@app.post("/api/query")
+def query(body: Query, authorization: str = Header(default="")):
+    _authorize_query(body,authorization)
     try:
         from time import perf_counter
-        started = perf_counter()
-        result = graph.invoke({"question":body.question,"live":body.live}, config={"recursion_limit":8})
-        evidence = result.get("evidence", [])
-        out = {"mode":"LIVE" if body.live else "MOCK","route":result["route"],"answer":result["answer"],
-               "sources":[{"id":r["id"],"source":r["source"],"page":r["page"],"similarity":r.get("similarity"),
-                           **({"document_id":r.get("document_id"),"version":r.get("version")} if "document_id" in r else {}),
-                           **({"material":r.get("material")} if "material" in r else {})}
-                          for r in evidence],
-               "usage":result.get("usage") or {"embedding_calls":0,"llm_calls":0}}
-        if body.live and os.getenv("RAG_INCLUDE_SOURCE_TEXT") == "1":
-            from scripts.personal_postgres import backend
-            if backend() == "postgres":
-                # Authorized request-scoped retrieval only, not arbitrary file access.
-                for source, row in zip(out["sources"], evidence):
-                    content = row.get("content")
-                    if isinstance(content, str) and content:
-                        source["source_excerpt"] = content[:1600]
-                        source["source_excerpt_truncated"] = len(content) > 1600
-        if body.live and os.getenv("RAG_PROFILE") == "1":
-            out["usage"]["elapsed_ms"] = round(
-                (perf_counter() - started) * 1000, 2
-            )
-        for field in ("cited_source_ids", "answer_status", "verification_status"):
-            if field in result:
-                out[field] = result[field]
-        if any("material" in r for r in evidence):  # hybrid: tell the user what kind of material the answer rests on
-            from scripts.evidence import materials
-            out["materials"] = materials(evidence)
-        return out
+        started=perf_counter()
+        result=graph.invoke({"question":body.question,"live":body.live}, config={"recursion_limit":8})
+        return _query_result(body,result,started)
     except Exception as exc:
         trace_id = uuid.uuid4().hex
         # Record only the error type and code location: exception messages from providers can
@@ -452,6 +461,18 @@ def query(body: Query, authorization: str = Header(default="")):
                   trace_id, "LIVE" if body.live else "MOCK", type(exc).__name__, where)
         raise HTTPException(503, f"PoC execution failed; inspect protected server logs (trace_id={trace_id})",
                             headers={"X-Trace-Id": trace_id})
+
+
+@app.post("/api/query/stream")
+def query_stream(body: Query, authorization: str = Header(default="")):
+    """Progress SSE, final validated answer only. No unverified model token streaming."""
+    from fastapi.responses import StreamingResponse
+    from scripts.query_stream import stream_events
+    if body.live and os.getenv("RAG_LIVE_PROGRESS_STREAM")!="1":
+        raise HTTPException(403,"Live progress streaming disabled")
+    _authorize_query(body,authorization)
+    return StreamingResponse(stream_events(body,graph,_query_result),
+        media_type="text/event-stream",headers={"Cache-Control":"no-store","X-Accel-Buffering":"no"})
 
 # Gate C / C-1: online small-PDF registration (MOCK ONLY, off unless ONLINE_INGEST_MODE=mock). Imported defensively:
 # if the ingest modules cannot load in a deployment, /api/query keeps working and registration answers 503.
