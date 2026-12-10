@@ -53,19 +53,20 @@ def load(path):
 
 def norm(text):return re.sub(r"[\W_]+","",text.casefold())
 
-def outcomes(rows,score):
+def outcomes(rows,score,*,verify=None):
     items=[]
     for r in rows:
         pred=score(r["question"],r["context"])
         if pred and pred["text"]!=r["context"][pred["start"]:pred["end"]]:raise ValueError("nonverbatim span")
         gold={norm(a) for a in answer_texts(r) if norm(a)}
         items.append({"negative":bool(r["is_impossible"]),"margin":pred["margin"] if pred else None,
-                      "exact":bool(pred and norm(pred["text"]) in gold)})
+                      "exact":bool(pred and norm(pred["text"]) in gold),
+                      "verification":verify(r,pred) if verify and pred else None})
     return items
 
-def metrics(items,threshold):
+def metrics(items,threshold,*,verified=False):
     pos=[i for i in items if not i["negative"]];neg=[i for i in items if i["negative"]]
-    accepted=lambda i:i["margin"] is not None and i["margin"]>=threshold
+    accepted=lambda i:i["margin"] is not None and i["margin"]>=threshold and (not verified or i.get("verification") is True)
     return {"threshold":threshold,"positive_cases":len(pos),"negative_cases":len(neg),
             "normalized_exact_match":mean(accepted(i) and i["exact"] for i in pos),
             "false_abstention_rate":mean(not accepted(i) for i in pos),
@@ -85,14 +86,32 @@ def main():
     used={r["guid"] for r in cal}
     hold=sample([r for r in rows if r["guid"] not in used],"is_impossible",24,[False,True])
     path=snapshot_download(repo_id=MODEL["repo"],revision=MODEL["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","spm.model","sentencepiece.bpe.model","model.safetensors","added_tokens.json"],token=False)
+    from scripts.eval_v8_public import MODELS
+    verifier_info=MODELS["nli_deberta"]
+    verifier_path=snapshot_download(repo_id=verifier_info["repo"],revision=verifier_info["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","spm.model","sentencepiece.bpe.model","model.safetensors","added_tokens.json"],token=False)
     os.environ["HF_HUB_OFFLINE"]="1"
     scorer=load(path);t=perf_counter()
     cal_out=outcomes(cal,scorer);hold_out=outcomes(hold,scorer)
+    # Evaluate a separate QA+NLI candidate, never claim a fragment establishes question answerability.
+    # NLI hypothesis is the question and proposed answer; this format is not a calibrated assertion.
+    from scripts.local_pair_model import load_nli
+    nli=load_nli(verifier_path)
+    def verify(row,pred):
+        text=row["context"]
+        lo=max(0,pred["start"]-350);hi=min(len(text),pred["end"]+350)
+        premise=text[lo:hi]
+        hypothesis="질문: "+row["question"]+" 답: "+pred["text"]
+        if len(hypothesis)>1000:return False
+        s=nli([(premise,hypothesis)])[0]
+        return s["entailment"]>=.90 and s["contradiction"]<=.20
+    # Reuse actual offsets and span results; extra QA pass only for this independent comparison.
+    verified_hold=outcomes(hold,scorer,verify=verify)
     grid=[metrics(cal_out,x) for x in (-5,0,2,4,6,8,10)]
     best=min(grid,key=lambda x:(x["negative_answer_rate"],x["wrong_answer_rate"],-x["normalized_exact_match"],x["threshold"]))
     report={"scope":"public KLUE MRC oracle context, extractive model candidate only","model":MODEL,"data_revision":DATA_REV,
             "calibration_cases":len(cal),"independent_cases":len(hold),"calibration":grid,
             "heldout_default":metrics(hold_out,0),"heldout_candidate":metrics(hold_out,best["threshold"]),
+            "qa_nli_experimental":metrics(verified_hold,0,verified=True),"qa_nli_model":verifier_info,
             "inference_ms":round((perf_counter()-t)*1000,2),"promotion_allowed":False}
     with args.output.open("x",encoding="utf-8") as f:json.dump(report,f,indent=2)
     print(json.dumps(report,indent=2))

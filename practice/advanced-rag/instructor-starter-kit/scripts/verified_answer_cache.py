@@ -62,5 +62,5 @@ def cached_result(key,prior,sent,cap,stats):
 def store_result(key,result):
     if key is not None:
         CACHE.put(key,result)
-        result["usage"]["answer_cache_hit"]=False
+    result["usage"]["answer_cache_hit"]=False
     return result

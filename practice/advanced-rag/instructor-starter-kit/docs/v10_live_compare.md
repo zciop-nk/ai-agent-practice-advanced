@@ -12,3 +12,6 @@
 - 동일 문항 ID/반복 횟수, rubric 항목 수(정답 가능: 필수 사실·출처 페이지 각 1개 이상; 보류: 금지 사실 1개 이상, 필수 사실·출처 0개), HTTP/LIVE/정답 상태/검증/출처, 답변 캐시 미사용, provider 사용량 및 양쪽 지연이 확인되어야 COMPARABLE. 비교 조건 확인 플래그는 사용자 확인이며 원문 동등성을 자동 증명하지 않는다.
 - 실패 요청을 분모에서 제외하지 않는다. 정답 가능/보류를 분리하고 chat+planner 토큰 및 서버/클라이언트 지연의 평균·중앙값·최댓값을 기록한다. 추론 토큰 중복 합산 없음. 임베딩 토큰 제외. 미측정은 null, 역사 기준과 직접 비교 불가. 자동 승격 없음.
 - 단일 반복의 결과는 신뢰구간이나 안정적인 P95를 의미하지 않는다. 실제 답변과 원문 대조가 최종 품질 판단에 필요하다.
+
+## v15 identity gate
+New LIVE reports include a keyed HMAC fingerprint of exact question and rubric, generated locally with the existing authorization token. Both reports must use the same case file and local token. Old reports without the fingerprint are HOLD, not directly comparable. No raw case content is exported. The fingerprint is not an authentication signature for the entire report; same-conditions attestation and independent labels are still required.

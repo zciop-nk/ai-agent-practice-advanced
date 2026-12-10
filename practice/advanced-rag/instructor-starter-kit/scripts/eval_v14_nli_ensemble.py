@@ -25,10 +25,14 @@ def evaluate(rows,a,b):
     gold=[LABELS[r["label"]] for r in rows]
     avg=[{k:(x[k]+y[k])/2 for k in LABELS} for x,y in zip(a,b)]
     # Fixed policies, not calibrated on this independent sample.
+    # Fast rejection only: never bypass expensive verifier for an accepted answer.
+    selected=[x["contradiction"]<=.20 and x["entailment"]>=.30 for x in a]
+    cascade=[use and supported(y) for use,y in zip(selected,b)]
     return {"minilm":{"accuracy":mean(max(s,key=s.get)==g for s,g in zip(a,gold)),**metrics(gold,[supported(x) for x in a])},
             "mdeberta":{"accuracy":mean(max(s,key=s.get)==g for s,g in zip(b,gold)),**metrics(gold,[supported(x) for x in b])},
             "mean_scores":{"accuracy":mean(max(s,key=s.get)==g for s,g in zip(avg,gold)),**metrics(gold,[supported(x) for x in avg])},
             "both_support":metrics(gold,[supported(x) and supported(y) for x,y in zip(a,b)]),
+            "cascade_reject_only":{**metrics(gold,cascade),"strong_model_fraction":mean(selected),"fast_rejected":sum(not x for x in selected)},
             "promotion_allowed":False}
 
 def main():

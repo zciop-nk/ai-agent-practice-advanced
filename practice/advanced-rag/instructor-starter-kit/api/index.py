@@ -449,13 +449,14 @@ def budget_abstention(s,stats):
     exceeded=(stats.get("chat_budget") or {}).get("status")=="ESTIMATE_EXCEEDS"
     return {"answer":"토큰 예산을 초과할 것으로 예상되어 모델 호출을 중단했습니다." if exceeded else "검증된 근거가 없어 답변을 보류합니다.","answer_status":"ABSTAIN",
             "cited_source_ids":[],"verification_status":"NOT_APPLICABLE",
-            "usage":{**(s.get("usage") or {}),"answer_policy":stats}}
+            "usage":{**(s.get("usage") or {}),"answer_policy":stats,"answer_cache_hit":False,"truncated":False,"empty_answer":False}}
 
 def specialist(s: State):
     if not s["live"] or not s.get("evidence"):
         result = {"answer": "검증된 근거가 없어 답변을 보류합니다."}
         if s["live"] and os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower() == "lcel":
-            result.update(answer_status="ABSTAIN", cited_source_ids=[])
+            result.update(answer_status="ABSTAIN", cited_source_ids=[],verification_status="NOT_APPLICABLE",
+                usage={**(s.get("usage") or {}),"answer_cache_hit":False,"truncated":False,"empty_answer":False})
         return result
     from scripts.direct_excerpt import lookup
     direct=lookup(s)
@@ -493,7 +494,8 @@ async def async_specialist(s: State):
     if not s["live"] or not s.get("evidence"):
         result = {"answer": "검증된 근거가 없어 답변을 보류합니다."}
         if s["live"] and os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower() == "lcel":
-            result.update(answer_status="ABSTAIN", cited_source_ids=[])
+            result.update(answer_status="ABSTAIN", cited_source_ids=[],verification_status="NOT_APPLICABLE",
+                usage={**(s.get("usage") or {}),"answer_cache_hit":False,"truncated":False,"empty_answer":False})
         return result
     from scripts.direct_excerpt import lookup
     direct=lookup(s)

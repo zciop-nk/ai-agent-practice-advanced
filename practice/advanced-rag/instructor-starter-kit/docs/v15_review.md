@@ -4,3 +4,5 @@ P1 comparison integrity: previous comparator only checked same case IDs and rubr
 P1 missing usage: missing cache flag and truncation not assumed false for generation; require integer token counts and consistent planner usage. Budget holds/cached results cannot show target achieved. Cache rejects incomplete responses.
 P1 context safety: partial overlap old IDs may pollute new explicit target; preserve comparative references. Protect English conditional/negative terms in budget window. New tests.
 No shared DB, paid provider, deployment changes. Draft remains unmerged.
+
+- Explicit cache/truncation flags now emitted for no-evidence and budget abstentions and cold generation even when caching disabled; otherwise strict comparator would hold every cold result. No-paid call flags preserved. NLI independent reject-only cascade and QA+NLI experimental Q/A hypothesis comparison added (no production promotion; hypothesis format uncalibrated).
