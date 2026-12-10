@@ -1,0 +1,11 @@
+# v6 document / agent / UX scope
+
+Implemented in this batch:
+- Experimental chunk offsets now distinguish raw window vs exact trimmed content; page coverage report detects missing non-whitespace characters.
+- Unique contiguous native PDF line matches, separate boxes, ambiguous/parallel matches withheld. No full table reconstruction or image interpretation.
+- Local byte hash verification against source manifest, not storage existence.
+- Agent uses shared signed quantity/condition checks; truncated structured model output rejected. Existing ledger, cancellation and resume retained.
+- Read-only fixed synthetic five-policy retrieval evaluation endpoint and responsive UI cards, development-only eligibility, explicit cancel-wait semantics, no server cancellation claim.
+- Dropdown viewport clamping, synthetic library retry dependency, browser regression extension.
+
+Not done: actual private PDF parsing/geometry and provenance upload, full PDF viewer with authenticated original bytes, table/cell reconstruction, Agent live failure/latency tests, visual inspection of all menus, true semantic verification, actual DB benchmarking, production deployment. Existing original 124-item checklist has not been recovered; these are implementation batches, not a claim of 124/124 completion.

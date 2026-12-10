@@ -85,6 +85,14 @@ def verify(ans, evidence: list[dict], *, existing_ids: set[str] | None = None) -
             numbers += 1
             if number_key(n) not in supported_numbers:
                 add("UNSUPPORTED_NUMBER", n)
+        # Shared signed-number/comparator rules, without changing Agent's
+        # existing disclosure and abstention policy.
+        if ids and NUM.search(seg):
+            from scripts.answer_guard import check_signed_constraints
+            try:
+                check_signed_constraints(seg,support)
+            except ValueError:
+                add("UNSUPPORTED_CONSTRAINT","signed number, range or comparison mismatch")
         supported_measures = measured_pairs(support)
         for n, unit in sorted(measured_pairs(seg)):
             if n in supported_numbers and (n, unit) not in supported_measures:

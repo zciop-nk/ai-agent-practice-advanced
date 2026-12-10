@@ -93,3 +93,29 @@ def review_geometry(page):
             "possible_parallel_lines":pairs,"possible_separated_columns":pairs>=2,
             "reading_order_backtracks":page.get("backtracks"),
             "limitations":"geometry-only; column/table/image associations require review"}
+
+def matched_excerpt_regions(excerpt, regions, max_lines=8):
+    """Unique contiguous native-line match; return individual line boxes.
+    Never interpolate a partial line or join unrelated column regions.
+    """
+    if not 1<=max_lines<=16:
+        raise ValueError("invalid region window")
+    def norm(text):return re.sub(r"\s+","",text)
+    target=norm(excerpt)
+    if not target:return None
+    matches=[]
+    for i in range(len(regions)):
+        text=""
+        for j in range(i,min(i+max_lines,len(regions))):
+            text+=norm(regions[j]["text"])
+            if not target.startswith(text):
+                break
+            if text==target:
+                matches.append(regions[i:j+1])
+                break
+    if len(matches)!=1:return None
+    selected=matches[0]
+    # Overlapping horizontal line boxes may represent unrelated columns.
+    if len(selected)>1 and review_geometry({"status":"OK","regions":selected,"backtracks":0})["possible_parallel_lines"]:
+        return None
+    return [r["bbox_pdf"] for r in selected]

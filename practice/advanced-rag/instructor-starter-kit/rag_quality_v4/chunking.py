@@ -68,9 +68,13 @@ def build_chunks(pages, digest: str, source: str, *, size: int, overlap: int, st
             parents[parent_id] = {'id': parent_id, 'source': source, 'page': page,
                                   'content': text.strip()}
         for span in spans(text, size, overlap, boundary=strategy != 'fixed'):
+            raw=text[span.start:span.end]
+            left=len(raw)-len(raw.lstrip())
+            right=len(raw.rstrip())
             row = {'id': f'{prefix}:{page}:{span.start}', 'source': source,
-                   'page': page, 'content': text[span.start:span.end].strip(),
-                   'start': span.start, 'end': span.end}
+                   'page': page, 'content': raw.strip(),
+                   'start': span.start, 'end': span.end,
+                   'content_start':span.start+left, 'content_end':span.start+right}
             if strategy == 'parent_child':
                 row['parent_id'] = parent_id
             rows.append(row)
@@ -107,3 +111,29 @@ def contained_tails(rows):
     return sum(any(a['page'] == b['page'] and len(a['content']) < len(b['content'])
                    and a['content'] in b['content'] for b in rows)
                for a in rows)
+
+def validate_alignment(row, page_text):
+    start,end=row.get("content_start"),row.get("content_end")
+    return (type(start) is int and type(end) is int and
+            0<=start<end<=len(page_text) and
+            page_text[start:end]==row.get("content"))
+
+def coverage_report(rows,pages):
+    """Exact non-whitespace coverage for each native page; no fabricated geometry."""
+    grouped={}
+    for row in rows:
+        grouped.setdefault(row["page"],[]).append(row)
+    results=[]
+    for page,text in pages:
+        spans=grouped.get(page,[])
+        covered=bytearray(len(text))
+        valid=all(validate_alignment(r,text) for r in spans)
+        for row in spans:
+            if validate_alignment(row,text):
+                for i in range(row["content_start"],row["content_end"]):
+                    covered[i]=1
+        total=sum(not c.isspace() for c in text)
+        count=sum(not c.isspace() and bool(covered[i]) for i,c in enumerate(text))
+        results.append({"page":page,"aligned":valid,"nonspace_total":total,
+                        "nonspace_covered":count,"coverage":count/total if total else 1.0})
+    return results

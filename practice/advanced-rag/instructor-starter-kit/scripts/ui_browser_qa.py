@@ -46,6 +46,12 @@ def exercise(page,width,theme):
                               "answer_status":"ABSTAIN","sources":[{"id":"candidate","source":"fixture.pdf","page":2}],
                               "cited_source_ids":[],"usage":{"embedding_calls":1,"llm_calls":1}})
             return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
+        if path=="/api/quality/retrieval-evaluate":
+            metric={"recall":1,"mrr":.8,"ndcg":.9}
+            modes=("vector","candidate_hybrid","candidate_hybrid_filtered","full_hybrid","full_hybrid_filtered")
+            return reply({"mode":"OFFLINE","case_count":8,"external_calls":0,
+                "policies":{m:{"metrics":metric,"negative_return_rate":1} for m in modes},
+                "promotion_gate":{m:{"eligible_on_development_fixtures":True} for m in modes if m!="vector"}})
         if path=="/api/quality/evaluate":
             b={"case":"test","question":"합성 질문","expected":"ANSWER","actual":"ABSTAIN","passed":False,"context_chars":10,"elapsed_ms":2}
             h={**b,"actual":"ANSWER","passed":True}
@@ -320,6 +326,11 @@ def exercise(page,width,theme):
     expect(page.locator(".quality-case-list li")).to_have_count(1)
     overflow(page)
     snap(page,f"{width}-{theme}-quality-evaluation")
+    page.get_by_role("button",name="검색 순위 평가하기").click()
+    expect(page.locator(".retrieval-policy-card")).to_have_count(5)
+    expect(page.locator(".retrieval-evaluation")).to_contain_text("개발 질문 8개")
+    overflow(page)
+    snap(page,f"{width}-{theme}-retrieval-evaluation")
     assert not errors, errors
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
 try:
