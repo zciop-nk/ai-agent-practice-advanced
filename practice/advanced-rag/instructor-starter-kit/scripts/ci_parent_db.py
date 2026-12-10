@@ -1,6 +1,10 @@
 
 """Disposable CI PostgreSQL only, never reads dotenv or user DB config."""
 import os
+import json
+from statistics import median
+from time import perf_counter
+from pathlib import Path
 import psycopg
 from scripts.personal_parents import migrate_on,replace_on,read_on
 def main():
@@ -35,5 +39,35 @@ def main():
         with conn.cursor() as c:
             c.execute("DELETE FROM ax2_ci.poc_chunks WHERE id=%s",(b["id"],))
         assert read_on(conn,"ax2_ci",[a["id"]])==[]
+    # Run on the disposable service only. Same child IDs; no provider or personal DB.
+    def once(conn):
+        with conn.cursor() as c:
+            c.execute("SET LOCAL ROLE ax2_ci_user")
+        return read_on(conn,"ax2_ci",[a["id"]])
+    with psycopg.connect(**args) as conn:
+        with conn.cursor() as c:
+            c.execute("SET ROLE ax2_ci_user")
+            c.execute("INSERT INTO ax2_ci.poc_chunks VALUES (%s,%s,%s,%s)",tuple(b[k] for k in ("id","source","page","content")))
+        replace_on(conn,"ax2_ci",[a,b])
+    cold=[];reused=[]
+    for _ in range(5):
+        t=perf_counter()
+        with psycopg.connect(**args) as conn:assert once(conn)==[b]
+        cold.append((perf_counter()-t)*1000)
+    with psycopg.connect(**args) as conn:
+        for _ in range(5):
+            t=perf_counter()
+            with conn.transaction():assert once(conn)==[b]
+            reused.append((perf_counter()-t)*1000)
+        with conn.cursor() as c:
+            c.execute("SET LOCAL ROLE ax2_ci_user")
+            c.execute("EXPLAIN (FORMAT JSON) SELECT parent_id FROM ax2_ci.poc_parent_links_v8 WHERE child_id=%s",(a["id"],))
+            plan=c.fetchone()[0][0]["Plan"]
+    report={"scope":"disposable PostgreSQL parent lookup only; not production vector retrieval, network or LIVE latency",
+            "repeats":5,"fresh_connection_ms_median":round(median(cold),3),
+            "reused_connection_ms_median":round(median(reused),3),"query_plan_node":plan["Node Type"],
+            "same_result":True,"promotion_allowed":False}
+    print(json.dumps(report))
+    Path("ci-parent-performance.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print("CI_PARENT_DB: migration, repeat, links, rollback, delete PASS")
 if __name__=="__main__":main()

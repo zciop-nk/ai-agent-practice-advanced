@@ -159,3 +159,7 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m scripts.ci_parent_db
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-parent-performance
+          path: practice/advanced-rag/instructor-starter-kit/ci-parent-performance.json
