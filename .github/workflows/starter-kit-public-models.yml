@@ -1,0 +1,45 @@
+name: Starter Kit public model evaluation
+on:
+  pull_request:
+    paths:
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v8_public.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/local_pair_model.py'
+      - '.github/workflows/starter-kit-public-models.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [cross, nli]
+    defaults:
+      run:
+        working-directory: practice/advanced-rag/instructor-starter-kit
+    env:
+      PUBLIC_MODEL_EVAL: '1'
+      PYTHON_DOTENV_DISABLED: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      LANGSMITH_TRACING: 'false'
+      LANGCHAIN_TRACING_V2: 'false'
+      LIVE_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install transformers==4.51.3 pyarrow==20.0.0 sentencepiece==0.2.0
+      - run: python -m pip check
+      - run: python -m scripts.eval_v8_public --kind ${{ matrix.kind }} --output public-${{ matrix.kind }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-model-${{ matrix.kind }}
+          path: practice/advanced-rag/instructor-starter-kit/public-${{ matrix.kind }}.json
