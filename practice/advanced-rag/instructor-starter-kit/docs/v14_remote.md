@@ -12,3 +12,5 @@
 
 - Local NLI agreement adapter is opt-in and requires two distinct local checkpoint paths; min entailment/max contradiction with no download or auto promotion.
 - Public extractive QA candidate: MIT SQuAD2-trained mDeBERTa, fixed commit 08d6e89, KLUE 24 calibration + 48 disjoint heldout cases. Exact offset spans, null margin, no generated answer and no production integration.
+
+- Optional lean common metadata packing: exact reconstruction before choosing smaller UTF-8 serialization; preserves full evidence text and source fields. Default OFF. Actual o200k_base public tokenizer string counts on same-size synthetic fixture, excluding framing/reasoning; no paid provider calls.

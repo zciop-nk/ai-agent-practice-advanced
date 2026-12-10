@@ -28,7 +28,7 @@ def sizes(state):
     total=lambda x:x["message_utf8_bytes"]+x["schema_utf8_bytes"]
     return {"before_bytes":total(a),"after_bytes":total(b),"reduction":1-total(b)/total(a)}
 
-def shape():
+def shape_fixture():
     # Match historical context length and count only. Content is fictional, not a replay of private evidence.
     statements=["청색 기록표 확인 요일은 수요일이다.","청색 기록표 보관 위치는 동쪽 서랍이다.","청색 기록표 확인 담당은 교육 관리자이다."]
     filler="별도의 가상 기록은 교육용 예시로 사용한다. "
@@ -41,6 +41,11 @@ def shape():
     assert sum(len(r["content"]) for r in rows)==1521
     state={"live":True,"route":"prevention","question":"청색 기록표의 확인 요일과 보관 위치와 담당은?","evidence":rows}
     reference={"decision":"ANSWER","sentences":[{"text":s,"sources":[f"S{i}"]} for i,s in enumerate(statements,1)]}
+    return state,reference
+
+def shape():
+    state,reference=shape_fixture()
+    rows=state["evidence"]
     decoded=decode(reference,state)
     validate_sources(decoded,{r["id"] for r in rows});check_quantities(decoded.answer,rows)
     from scripts.lean_answer import LeanAnswer,messages as lean_messages,decode_lean
