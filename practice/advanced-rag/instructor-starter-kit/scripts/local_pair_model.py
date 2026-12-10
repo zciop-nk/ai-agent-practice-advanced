@@ -36,3 +36,40 @@ def load_cross_encoder(model_dir):
                 result.extend(logits[:,0].tolist())
         return result
     return score
+
+@lru_cache(maxsize=1)
+def load_nli(model_dir):
+    """Use a reviewed local 3-way NLI checkpoint with explicit semantic labels.
+    No weight download, pickle weights, remote model code or implicit label order.
+    """
+    path=Path(model_dir).expanduser().resolve()
+    if not path.is_dir() or not (path/"config.json").is_file():
+        raise ValueError("local NLI checkpoint required")
+    import torch
+    from transformers import AutoTokenizer, AutoModelForSequenceClassification
+    tokenizer=AutoTokenizer.from_pretrained(str(path),local_files_only=True,trust_remote_code=False)
+    model=AutoModelForSequenceClassification.from_pretrained(
+        str(path),local_files_only=True,trust_remote_code=False,use_safetensors=True)
+    labels={int(k):str(v).strip().lower() for k,v in model.config.id2label.items()}
+    if set(labels)!={0,1,2} or set(labels.values())!={"entailment","neutral","contradiction"}:
+        raise ValueError("NLI checkpoint must expose explicit 3-way semantic labels")
+    model.eval()
+    lock=Lock()
+    def score(pairs):
+        if not 1<=len(pairs)<=48:
+            raise ValueError("NLI batch exceeds bound")
+        result=[]
+        with lock,torch.inference_mode():
+            for premise,hypothesis in pairs:
+                if len(premise)>12000 or len(hypothesis)>1000:
+                    raise ValueError("NLI input exceeds bound")
+                inputs=tokenizer(premise,hypothesis,truncation=False,return_tensors="pt")
+                if inputs["input_ids"].shape[-1]>min(512,int(getattr(model.config,"max_position_embeddings",512))):
+                    raise ValueError("NLI input exceeds token budget; no silent truncation")
+                logits=model(**inputs).logits
+                if tuple(logits.shape)!=(1,3):
+                    raise ValueError("invalid NLI output")
+                probabilities=torch.softmax(logits,dim=-1)[0].tolist()
+                result.append({labels[i]:p for i,p in enumerate(probabilities)})
+        return result
+    return score

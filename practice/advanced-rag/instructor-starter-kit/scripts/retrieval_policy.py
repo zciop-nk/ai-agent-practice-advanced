@@ -1,5 +1,5 @@
 """Bounded, opt-in retrieval policy; no network, no learned calibration."""
-from scripts.personal_lexical import exact_terms, count_term
+from scripts.personal_lexical import exact_terms, count_term, TERM
 from scripts.evidence import strip_notice
 import math
 
@@ -18,8 +18,9 @@ def exact_match_required(rows,query):
     terms=exact_terms(query)
     if not terms:
         return rows
+    valid=[t for t in terms if len(t)<=100 and TERM.fullmatch(t)]
     return [r for r in rows if any(count_term(t,strip_notice(r.get("content") or "",r.get("notice")))>0
-                                    for t in terms if len(t)<=100)]
+                                    for t in valid)]
 
 def rerank_candidates(rows, query, scorer, limit=16):
     """Use a cross-encoder scorer on bounded query/document pairs, not embedding similarity.

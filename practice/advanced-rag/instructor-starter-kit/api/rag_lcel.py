@@ -72,8 +72,12 @@ def invoke(model, state, build_messages):
                 "raw": None}
     mode=os.getenv("RAG_GROUNDING_MODE","rules").strip().lower()
     failure=os.getenv("RAG_GROUNDING_FAILURE","error").strip().lower()
-    if mode not in ("rules","extractive") or failure not in ("error","abstain"):
+    if mode not in ("rules","extractive","local_nli") or failure not in ("error","abstain"):
         raise ValueError("invalid grounding policy")
+    nli=None
+    if mode=="local_nli":
+        from scripts.local_pair_model import load_nli
+        nli=load_nli(os.environ["RAG_LOCAL_NLI_DIR"])
     def messages(s):
         built=build_messages(s)
         if mode=="extractive":
@@ -87,6 +91,9 @@ def invoke(model, state, build_messages):
             if mode=="extractive":
                 from scripts.grounding_policy import check_extractive
                 check_extractive(answer.answer,state["evidence"])
+            if mode=="local_nli":
+                from scripts.grounding_policy import check_nli
+                check_nli(answer.answer,state["evidence"],nli)
     except ValueError:
         if failure=="abstain":
             # Keep raw usage but never release rejected answer text or citations.

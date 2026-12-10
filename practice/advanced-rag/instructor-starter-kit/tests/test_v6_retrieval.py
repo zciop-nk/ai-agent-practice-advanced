@@ -41,3 +41,25 @@ def test_local_checkpoint_not_downloaded(tmp_path):
     from scripts.local_pair_model import load_cross_encoder
     with pytest.raises(ValueError,match="local cross-encoder"):
         load_cross_encoder(str(tmp_path/"not-downloaded"))
+
+def test_exact_filter_invalid_code_does_not_raise_or_match_wrong_code():
+    from scripts.retrieval_policy import exact_match_required
+    assert exact_match_required([row("a","VPN-01")],"VPN-01-")==[]
+
+def test_nli_requires_entailment_without_conflicting_cited_source():
+    from scripts.grounding_policy import check_nli
+    e=[{"id":"a","content":"점검을 실시한다."},{"id":"b","content":"점검하지 않는다."}]
+    good={"entailment":.95,"neutral":.03,"contradiction":.02}
+    bad={"entailment":.02,"neutral":.03,"contradiction":.95}
+    score=Mock(return_value=[good])
+    check_nli("점검한다. [출처: a]",e,score)
+    assert score.call_args.args[0]==[("점검을 실시한다.","점검한다.")]
+    with pytest.raises(ValueError,match="NLI grounding rejected"):
+        check_nli("점검한다. [출처: a] [출처: b]",e,lambda p:[good,bad])
+    with pytest.raises(ValueError,match="NLI grounding rejected"):
+        check_nli("점검한다. [출처: a]",e,lambda p:[{"entailment":.3,"neutral":.6,"contradiction":.1}])
+
+def test_nli_checkpoint_missing_fails_before_import(tmp_path):
+    from scripts.local_pair_model import load_nli
+    with pytest.raises(ValueError,match="local NLI checkpoint"):
+        load_nli(str(tmp_path/"missing"))
