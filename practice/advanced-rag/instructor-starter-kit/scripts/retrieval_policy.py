@@ -2,6 +2,7 @@
 from scripts.personal_lexical import exact_terms, count_term, TERM
 from scripts.evidence import strip_notice
 import math
+import os
 
 def evidence_budget(queries, adaptive=False, *, question_policy=False):
     if not queries or len(queries)>3:
@@ -27,7 +28,7 @@ def exact_match_required(rows,query):
     return [r for r in rows if all(count_term(t,strip_notice(r.get("content") or "",r.get("notice")))>0
                                     for t in valid)]
 
-def rerank_candidates(rows, query, scorer, limit=16):
+def rerank_candidates(rows, query, scorer, limit=16, *, final_k=None):
     """Use a cross-encoder scorer on bounded query/document pairs, not embedding similarity.
     Scores determine order only; never assert calibrated relevance or override filters.
     """
@@ -35,6 +36,8 @@ def rerank_candidates(rows, query, scorer, limit=16):
         raise ValueError("invalid rerank limit")
     if scorer is None or not rows:
         return rows
+    if os.getenv("RAG_RERANK_SKIP_SMALL")=="1" and final_k is not None and len(rows)<=final_k:
+        return rows  # Candidate set unchanged; ordering and answer quality still require comparison.
     first=rows[:limit]
     pairs=[(query,strip_notice(r["content"],r.get("notice"))[:4000]) for r in first]
     scores=list(scorer(pairs))

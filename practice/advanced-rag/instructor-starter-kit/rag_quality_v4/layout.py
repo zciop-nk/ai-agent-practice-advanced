@@ -261,6 +261,7 @@ def layout_details(page, rulings, images):
     from .structure_v8 import ruled_cells,column_candidate
     result["merged_cell_candidate"]=ruled_cells(page,rulings)
     result["reading_order_candidate"]=column_candidate(page) if not rulings else None
+    proposals=[]
     for image in images:
         l,b,r,t=image
         matches=[]
@@ -269,5 +270,9 @@ def layout_details(page, rulings, images):
             x,y,X,Y=reg["bbox_pdf"]
             if 0<=b-Y<=40 and max(0,min(r,X)-max(l,x))>=.5*min(r-l,X-x):
                 matches.append(i)
-        if len(matches)==1:result["image_caption_candidates"].append({"image_bbox_pdf":image,"caption_region_index":matches[0]})
+        if len(matches)==1:proposals.append({"image_bbox_pdf":image,"caption_region_index":matches[0]})
+    # The same caption cannot be uniquely assigned to two adjacent images.
+    from collections import Counter
+    counts=Counter(p["caption_region_index"] for p in proposals)
+    result["image_caption_candidates"]=[p for p in proposals if counts[p["caption_region_index"]]==1]
     return result

@@ -26,19 +26,22 @@ def load_cross_encoder(model_dir):
     def score(pairs):
         if not 1<=len(pairs)<=16:
             raise ValueError("invalid pair batch")
-        result=[]
+        result=[None]*len(pairs)
         cap=min(512,int(getattr(model.config,"max_position_embeddings",512)))
         wait=perf_counter()
         with lock, torch.inference_mode():
             started=perf_counter()
-            for i in range(0,len(pairs),4):
-                batch=pairs[i:i+4]
+            # Similar lengths share a batch, reducing padding. Restore the original score order.
+            order=sorted(range(len(pairs)),key=lambda i:len(pairs[i][0])+len(pairs[i][1]))
+            for i in range(0,len(order),4):
+                indices=order[i:i+4]
+                batch=[pairs[j] for j in indices]
                 inputs=tokenizer([q for q,_ in batch],[d for _,d in batch],
                                  padding=True,truncation="only_second",max_length=min(512,int(getattr(model.config,"max_position_embeddings",512))),return_tensors="pt")
                 logits=model(**inputs).logits
                 if tuple(logits.shape)!=(len(batch),1):
                     raise ValueError("invalid cross-encoder output")
-                result.extend(logits[:,0].tolist())
+                for j,value in zip(indices,logits[:,0].tolist()):result[j]=value
         return MeasuredScores(result,measurements(wait,started,len(pairs),len(pairs),cap))
     return score
 

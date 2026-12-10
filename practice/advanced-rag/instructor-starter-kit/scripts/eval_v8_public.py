@@ -8,6 +8,7 @@ from pathlib import Path
 
 DATA_REV="349481ec73fff722f88e0453ca05c77a447d967c"
 MODELS={
+    "nli_deberta":{"repo":"MoritzLaurer/mDeBERTa-v3-base-mnli-xnli","revision":"704310ca0bb8eb15bca150fc1e11083cd423dd02","license":"MIT"},
     "cross":{"repo":"cross-encoder/mmarco-mMiniLMv2-L12-H384-v1","revision":"1427fd652930e4ba29e8149678df786c240d8825","license":"Apache-2.0"},
     "nli":{"repo":"MoritzLaurer/multilingual-MiniLMv2-L6-mnli-xnli","revision":"0a71e92a985b6e1ad1828cf67ce9c459639c1dca","license":"MIT"}}
 LABELS=("entailment","neutral","contradiction")
@@ -128,7 +129,7 @@ def mrc_metrics(rows,scorer):
 def main():
     import argparse
     p=argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--kind",choices=["cross","nli"],required=True)
+    p.add_argument("--kind",choices=["cross","nli","nli_deberta"],required=True)
     p.add_argument("--output",type=Path,required=True)
     a=p.parse_args()
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("PUBLIC_MODEL_EVAL")!="1":raise RuntimeError("explicit CI evaluation only")
@@ -138,13 +139,13 @@ def main():
     from scripts.local_pair_model import load_cross_encoder,load_nli
     import torch
     torch.set_num_threads(2)
-    model=MODELS[a.kind];config="nli" if a.kind=="nli" else "mrc"
+    model=MODELS[a.kind];config="nli" if a.kind.startswith("nli") else "mrc"
     data=hf_hub_download(repo_id="klue/klue",repo_type="dataset",revision=DATA_REV,filename=config+"/validation-00000-of-00001.parquet",token=False)
     rows=pq.read_table(data).to_pylist()
-    path=snapshot_download(repo_id=model["repo"],revision=model["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","sentencepiece.bpe.model","model.safetensors","added_tokens.json"],token=False)
+    path=snapshot_download(repo_id=model["repo"],revision=model["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","sentencepiece.bpe.model","spm.model","model.safetensors","added_tokens.json"],token=False)
     os.environ["HF_HUB_OFFLINE"]="1"
     t=perf_counter()
-    if a.kind=="nli":
+    if a.kind.startswith("nli"):
         picked=sample(rows,"label",20,[0,1,2]);result=nli_metrics(picked,load_nli(path))
     else:
         picked=sample(rows,"is_impossible",12,[False,True]);result=mrc_metrics(picked,load_cross_encoder(path))

@@ -18,7 +18,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [cross, nli]
+        kind: [cross, nli, nli_deberta]
     defaults:
       run:
         working-directory: practice/advanced-rag/instructor-starter-kit
