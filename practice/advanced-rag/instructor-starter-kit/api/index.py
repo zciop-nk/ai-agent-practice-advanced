@@ -225,7 +225,7 @@ def retrieve_personal(s: State):
     from scripts import personal_postgres as pg
     from scripts.evidence import CANDIDATES
     from scripts.personal_ranking import select_personal, MODES, FULL_MODES
-    from agentic.retrieval import keyword_terms
+    from scripts.personal_lexical import personal_terms
     from rag_quality_v4.planning import plan
     from langchain_openai import OpenAIEmbeddings
     from contextlib import nullcontext
@@ -253,6 +253,7 @@ def retrieve_personal(s: State):
         started = perf_counter()
         parts = plan(s["question"], max_parts=2)
         queries = [s["question"]] + ([p.query for p in parts] if len(parts)>1 else [])
+        term_lists=[personal_terms(q) for q in queries] if ranking in FULL_MODES else []
         def fetch_vectors(texts):
             with counted_client(sent, "embedding", LIVE_TIMEOUT_EMBED_S) as client:
                 embedder = OpenAIEmbeddings(model="text-embedding-3-small", request_timeout=LIVE_TIMEOUT_EMBED_S,
@@ -270,7 +271,6 @@ def retrieve_personal(s: State):
         started = perf_counter()
         lexical_queries=0
         if ranking in FULL_MODES:
-            term_lists=[keyword_terms(q) for q in queries]
             lexical_queries=sum(bool(terms) for terms in term_lists)
             rows=(pg.search_hybrid_on(conn,schema,vectors,term_lists,CANDIDATES) if reuse
                   else pg.search_hybrid(vectors,term_lists,CANDIDATES))

@@ -65,6 +65,7 @@ def check_quantities(text, evidence):
             raise ValueError("unsupported number in cited segment")
         if not measured_pairs(segment).issubset(measured_pairs(support)):
             raise ValueError("unsupported unit in cited segment")
+        check_signed_constraints(segment,support)
         normalized = re.sub(r"\s+","",support)
         for ref in LEGAL_REF.findall(segment):
             if re.sub(r"\s+","",ref) not in normalized:
@@ -74,3 +75,75 @@ def check_quantities(text, evidence):
         raise ValueError("uncited numeric claim")
     if LEGAL_REF.search(text[pos:]):
         raise ValueError("uncited explicit legal reference")
+
+# Explicitly preserve signed values, recognized measurement comparators and ranges.
+# Conservative textual matching only; cannot prove semantic entailment.
+from agentic.verify import NUMBER_PATTERN, MEASURE, UNIT_EQUIV
+SIGNED_PATTERN = r"(?<!\d)[+\-−]?" + NUMBER_PATTERN
+SIGNED = re.compile(SIGNED_PATTERN)
+SIGNED_MEASURE = re.compile(MEASURE.pattern.replace(NUMBER_PATTERN, SIGNED_PATTERN))
+COMPARATORS = {"이하":"le","이내":"le","최대":"le","미만":"lt",
+               "이상":"ge","최소":"ge","초과":"gt"}
+RANGE = re.compile(r"("+SIGNED_PATTERN+r")\s*(?:~|～|–|—|부터|(?<=\d)-(?=\d))\s*("+SIGNED_PATTERN+r")")
+def signed_key(value):
+    return number_key(value).replace("−","-").lstrip("+")
+def range_normalized(text):
+    return re.sub(r"(?<=\d)-(?=\d)", "~", text)
+def constraints(text):
+    text=range_normalized(text)
+    result=set()
+    for m in SIGNED_MEASURE.finditer(text):
+        before=re.search(r"(최대|최소)\s*$",text[:m.start()])
+        after=re.match(r"\s*(이하|이내|미만|이상|초과)",text[m.end():])
+        cmp=after or before
+        result.add((signed_key(m.group("number")),UNIT_EQUIV.get(m.group("unit"),m.group("unit")),
+                    COMPARATORS[cmp.group(1)] if cmp else "eq"))
+    return result
+def ranges(text):
+    return {(signed_key(m.group(1)),signed_key(m.group(2))) for m in RANGE.finditer(range_normalized(text))}
+def check_signed_constraints(segment,support):
+    left=range_normalized(segment)
+    right=range_normalized(support)
+    if not {signed_key(n) for n in SIGNED.findall(left)}.issubset({signed_key(n) for n in SIGNED.findall(right)}):
+        raise ValueError("unsupported signed number")
+    if not constraints(left).issubset(constraints(right)):
+        raise ValueError("unsupported measurement comparison")
+    if not ranges(left).issubset(ranges(right)):
+        raise ValueError("unsupported range")
+
+def validate_coverage(text):
+    """Require cited prose on every factual line/table row; no code in LCEL answers.
+    Headings and table headers are structural, not evidence. Not semantic verification.
+    """
+    if re.search(r"[\x60]|(?m:^\s*(?:>\s*)*~{3,})",text):
+        raise ValueError("code not supported in structured answer")
+    lines=text.splitlines()
+    body_count=0
+    group=re.compile(r"(?:[ \t]*\[출처:[^\]\r\n]+\])+")
+    divider=re.compile(r"^\s*\|?[\s:|-]+\|?\s*$")
+    for i,line in enumerate(lines):
+        if not line.strip() or divider.fullmatch(line):
+            continue
+        if re.match(r"^\s*#{1,6}\s+\S",line) and not CITE.search(line):
+            if NUM.search(line) or LEGAL_REF.search(line):
+                raise ValueError("uncited factual heading")
+            continue
+        if "|" in line and i+1<len(lines) and divider.fullmatch(lines[i+1]) and "-" in lines[i+1]:
+            if NUM.search(line) or LEGAL_REF.search(line):
+                raise ValueError("uncited factual table header")
+            continue
+        pos=0
+        for m in group.finditer(line):
+            segment=line[pos:m.start()]
+            segment=re.sub(r"^\s*(?:>\s*)?(?:[-+*]|\d+[.)])\s+","",segment)
+            if not re.search(r"[가-힣A-Za-z0-9]",segment):
+                raise ValueError("citation without body")
+            # Separate sentences must each carry a citation; table rows use row-level coverage.
+            if "|" not in line and re.search(r"(?<=[.!?。])\s+[가-힣A-Za-z0-9]",segment):
+                raise ValueError("uncited sentence before citation")
+            body_count+=1
+            pos=m.end()
+        if re.search(r"[가-힣A-Za-z0-9]",line[pos:]):
+            raise ValueError("uncited answer text")
+    if not body_count:
+        raise ValueError("missing cited body")

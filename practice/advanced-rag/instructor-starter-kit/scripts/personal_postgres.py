@@ -136,10 +136,10 @@ def _lexical_on(conn, schema, term_lists, k):
     """
     if not 1<=k<=10 or not 1<=len(term_lists)<=4:
         raise ValueError("Invalid lexical search bounds")
-    if any(len(terms)>8 or any(not isinstance(t,str) or not 1<=len(t)<=100
-            or not re.fullmatch(r"[가-힣a-z0-9]+",t) for t in terms)
-           for terms in term_lists):
+    from scripts.personal_lexical import term_pattern
+    if any(len(terms)>8 for terms in term_lists):
         raise ValueError("Invalid lexical search terms")
+    patterns=[[term_pattern(t) for t in terms] for terms in term_lists]
     query=sql.SQL("""
         WITH docs AS MATERIALIZED (
             SELECT id, lower(content) AS body,
@@ -150,11 +150,13 @@ def _lexical_on(conn, schema, term_lists, k):
         ), stats AS (
             SELECT count(*)::double precision AS n, avg(dl) AS av FROM docs
         ), freqs AS MATERIALIZED (
-            SELECT d.id,d.dl,t.term,
-                   ((char_length(d.body)-char_length(replace(d.body,t.term,'')))
-                    /char_length(t.term))::double precision AS tf
+            SELECT d.id,d.dl,t.term,m.tf
             FROM docs d CROSS JOIN terms t
-            WHERE strpos(d.body,t.term)>0
+            CROSS JOIN LATERAL (
+                SELECT count(*)::double precision AS tf
+                FROM regexp_matches(d.body,t.term,'g')
+            ) m
+            WHERE m.tf>0
         ), dfs AS (
             SELECT term,count(*)::double precision AS df FROM freqs GROUP BY term
         ), scores AS (
@@ -168,7 +170,7 @@ def _lexical_on(conn, schema, term_lists, k):
     """).format(sql.Identifier(schema),sql.Identifier(schema))
     rows=[]
     with conn.cursor(row_factory=dict_row) as cur:
-        for i,terms in enumerate(term_lists):
+        for i,terms in enumerate(patterns):
             if not terms:
                 continue
             cur.execute(query,(list(terms),k))

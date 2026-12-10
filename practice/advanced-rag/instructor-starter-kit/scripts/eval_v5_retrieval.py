@@ -10,7 +10,8 @@ from pathlib import Path
 from statistics import mean
 from time import perf_counter
 
-from agentic.retrieval import LocalHashEmbeddings, LocalSearchBackend, keyword_terms
+from agentic.retrieval import LocalHashEmbeddings, LocalSearchBackend
+from scripts.personal_lexical import personal_terms, personal_bm25
 from scripts.personal_ranking import MODES, FULL_MODES, select_personal
 from scripts.evidence import CANDIDATES
 from rag_quality_v4.planning import plan
@@ -62,7 +63,13 @@ def evaluate(rows=None, cases=None):
             candidates=[]
             for i,query in enumerate(queries):
                 candidates.extend({**row,"query_index":i} for row in backend.search(
-                    emb.embed_query(query),keyword_terms(query),CANDIDATES,keyword=mode in FULL_MODES))
+                    emb.embed_query(query),[],CANDIDATES,keyword=False))
+                if mode in FULL_MODES:
+                    # Same lexical term/match semantics as the personal SQL path.
+                    candidates.extend({**row,"query_index":i,"channel":"keyword","rank":j,
+                                       "keyword_score":score,"similarity":None}
+                                      for j,(score,row) in enumerate(
+                                          personal_bm25(personal_terms(query),backend.docs)[:CANDIDATES],1))
             ranked=select_personal(candidates,queries,mode)
             pages=[(x["source"],x["page"]) for x in ranked]
             results.append({"case":cid,"metrics":metrics(pages,gold),

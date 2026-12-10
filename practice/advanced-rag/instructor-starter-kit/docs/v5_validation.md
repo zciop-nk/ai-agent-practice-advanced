@@ -59,3 +59,8 @@ Node citation tests are at the Starter Kit root rather than tests/, because the 
 ## Batch 9 — retrieval evaluation
 - Offline development benchmark compares all five policies over labeled source/page pairs, including a multi-part case and negative query. Reports Hit@4, Recall@4, Precision@4, MRR@4, nDCG@4 and negative retrieval return rate. Run python -m scripts.eval_v5_retrieval.
 - Uses local hash embeddings and in-memory BM25; results are not production DB or provider performance, held-out evaluation, or answer correctness. No automatic policy promotion.
+
+## Batch 10 — final review scope
+- Signed numbers, recognized measurement comparison and numeric range checks; line/row citation coverage and nonempty cited body. LCEL forbids code markup to avoid nested hidden citation ambiguity; the generic UI Markdown renderer still supports code. These conservative checks can reject valid prose and are not semantic entailment, full legal verification, or safety certification.
+- Personal-only keyword normalization retains bounded exact code/article terms; case-insensitive regex matching shared by Python and parameterized SQL. Existing Agent keyword algorithm and default vector path unchanged. PostgreSQL regex/latency parity still needs live testing.
+- Offline evaluator uses personal lexical matcher for full-hybrid candidates. No automatic promotion. Remaining feature work moves to a separate PR after this baseline is integrated.
