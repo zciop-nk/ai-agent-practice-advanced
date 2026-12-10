@@ -173,10 +173,11 @@ jobs:
       - run: python -m scripts.ci_parent_db
       - run: python -m scripts.ci_vector_db
       - run: python -m scripts.ci_vector_scale
+      - run: python -m scripts.ci_vector_scale --dimensions 1536
       - uses: actions/upload-artifact@v4
         with:
           name: ci-vector-scale
-          path: practice/advanced-rag/instructor-starter-kit/ci-vector-scale.json
+          path: practice/advanced-rag/instructor-starter-kit/ci-vector-scale*.json
       - uses: actions/upload-artifact@v4
         with:
           name: ci-vector-performance

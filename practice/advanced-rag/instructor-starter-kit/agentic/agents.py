@@ -316,8 +316,14 @@ def answer_agent(ctx: RunCtx, s: State):
         raise ValueError("working memory reference not found for this owner")
     items = json.loads(raw)
     tasks = [t["query"] for t in s["plan"] if not t.get("replan_of")]
+    missing=[]
+    feedback=list(s.get("feedback") or [])
+    if os.getenv("AGENT_TARGETED_RECOVERY")=="1":
+        from agentic.recovery import missing_original_queries
+        missing=missing_original_queries(s["plan"],s.get("part_results",[]))
+        if missing:feedback.append("일부 하위 검색에서 근거를 확보하지 못했습니다. 해당 질문을 완전 답변으로 표시하지 말고 미확인 부분을 명시하세요.")
     p = payload(s["question"], tasks if len(tasks) > 1 else [], items, materials_of(s["evidence"]), s.get("history") or [],
-                s.get("feedback"))
+                feedback)
     attempt = s.get("attempts", 0)
     if ctx.model is None:
         out = ExtractiveAnswerer().invoke({"payload": p})
@@ -331,6 +337,8 @@ def answer_agent(ctx: RunCtx, s: State):
                        decode=lambda d: {"answer": AgentAnswer.model_validate(d["answer"]), "usage": d["usage"]})
         ctx.harness.record_llm(out["usage"].get("input_tokens"), out["usage"].get("output_tokens"))
     a = out["answer"]
+    if missing and a.decision!="ABSTAIN":
+        a=a.model_copy(update={"decision":"PARTIAL","unanswered":list(dict.fromkeys([*a.unanswered,*missing]))})
     if a.decision == "ANSWER" and a.unanswered:
         a = a.model_copy(update={"decision": "PARTIAL"})
     return {"answer": a.model_dump(), "attempts": attempt + 1, "answer_usage": [out["usage"]]}

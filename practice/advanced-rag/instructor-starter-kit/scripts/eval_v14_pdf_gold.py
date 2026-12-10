@@ -28,6 +28,8 @@ def fixture(path):
           text(240,200,"Right second"),text(40,170,"Left third")])
     page(["q 100 0 0 80 60 200 cm /Im1 Do Q",text(65,180,"Figure 1 sample")],True)
     page(["q 100 0 0 80 60 200 cm /Im1 Do Q","q 100 0 0 80 65 205 cm /Im1 Do Q",text(65,180,"Figure 2 ambiguous")],True)
+    # Image-only page must not fabricate text or captions.
+    page(["q 100 0 0 80 60 200 cm /Im1 Do Q"],True)
     with path.open("wb") as f:w.write(f)
 
 def iou(a,b):
@@ -38,7 +40,7 @@ def iou(a,b):
 def evaluate(path):
     fixture(path)
     pages=pdf_line_regions(path);lines=native_ruling_lines(path);images=native_image_regions(path)
-    assert len(pages)==4
+    assert len(pages)==5
     details=[layout_details(p,lines[p["page"]],images[p["page"]]) for p in pages]
     table=(details[0]["merged_cell_candidate"] or {}).get("cells",[])
     expected=[(1,1,1,2,[40,200,360,300]),(2,1,1,1,[40,100,200,200]),(2,2,1,1,[200,100,360,200])]
@@ -54,6 +56,8 @@ def evaluate(path):
             "table_cells_expected":3,"table_cells_matched":table_matches,"table_cells_returned":len(table),
             "reading_order_exact":got_order==expected_order,"reading_order_regions":len(got_order),
             "caption_correct":caption_match,"ambiguous_caption_rejected":not details[3]["image_caption_candidates"],
+            "image_only_no_native_text":not pages[4]["regions"],
+            "image_only_no_fabricated_caption":not details[4]["image_caption_candidates"],
             "native_pages_ok":sum(p["status"]=="OK" for p in pages),"promotion_allowed":False}
     return result
 

@@ -10,7 +10,7 @@ Starting head 715905c; all 11 jobs queued at first inspection. No provider reque
 | R04 | 과도한 보류 | OPEN |
 | R05 | Dense/BM25/Hybrid | CI_PENDING |
 | R06 | Top-K | CI_PENDING |
-| R07 | 선택적 rerank | OPEN |
+| R07 | 선택적 rerank | CI_PENDING |
 | R08 | 복합 전체 근거 | CI_PENDING |
 | R09 | Multi-Hop | PARTIAL |
 | R10 | 재작성 | CI_PENDING |
@@ -32,9 +32,9 @@ Starting head 715905c; all 11 jobs queued at first inspection. No provider reque
 | A06 | 주제 전환 | CI_PENDING |
 | A07 | 복수 대상 | PARTIAL |
 | A08 | 저장 재개 취소 | PARTIAL |
-| D01 | scale 결과 | CI_PENDING |
+| D01 | scale 결과 | PARTIAL |
 | D02 | ef sweep | CI_PENDING |
-| D03 | 1536-d scale | OPEN |
+| D03 | 1536-d scale | CI_PENDING |
 | D04 | 동시 연결 | CI_PENDING |
 | D05 | cache 동시성 | CI_PENDING |
 | D06 | 갱신 삭제 | CI_PENDING |
@@ -42,10 +42,10 @@ Starting head 715905c; all 11 jobs queued at first inspection. No provider reque
 | D08 | 등록 parent | PARTIAL |
 | P01 | 청킹 비교 | CI_PENDING |
 | P02 | size overlap | CI_PENDING |
-| P03 | 공개 다단 | OPEN |
+| P03 | 공개 다단 | CI_PENDING |
 | P04 | 표 | PARTIAL |
 | P05 | 캡션 | PARTIAL |
-| P06 | 스캔 실패 | OPEN |
+| P06 | 스캔 실패 | CI_PENDING |
 | U01 | 여백 | CI_PENDING |
 | U02 | 타입 | PARTIAL |
 | U03 | controls | PARTIAL |
@@ -66,3 +66,5 @@ Starting head 715905c; all 11 jobs queued at first inspection. No provider reque
 | Q06 | 문서 | PARTIAL |
 
 New evidence paths: v16-policy-grid.json (32 policies × 2 synthetic sets; 24 chunking combinations; 3 repeats per retrieval case), public-wire-tokens.json (8 added context variants), ci-vector-scale.json (ef_search 20/40/80/160 and 1/4/8 workers), browser quality navigation, cache mutation/deletion and overlapping embeddings tests. These are not production performance claims. Existing 124-item ledger remains historical; reconcile only after final CI results.
+
+Prior 715905c parent-db PASS: 256-d 1k exact/HNSW 0.401/0.398 ms, recall 1.0; 10k 1.023/1.025 ms, recall .9167; no speed advantage, do not promote. Add 1536-d same fixed disposable table, exact-vs-HNSW and sweep. Add public pinned PDF smoke for Federal Register, figure/image structure, rotated annotation; generated fifth image-only page. Reranker evaluator now includes positive cases with no gold chunk and measures candidate skip without promotion. Agent targeted recovery preserves unresolved questions; avoid borrowing code from a separate task, nonfinite harness limit fails closed. Latest verification pending.

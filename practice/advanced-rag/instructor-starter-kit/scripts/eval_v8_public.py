@@ -86,7 +86,7 @@ def mrc_metrics(rows,scorer):
         windows.append({"negative":is_negative,"returned":bool(candidate),"gold":bool(candidate and not is_negative and any(a and a in candidate["excerpt"] for a in gold))})
         if not is_negative:
             wanted={d["id"] for d in source if any(a and a in d["content"] for a in gold)}
-            if not wanted:continue
+            # Missing gold in all chunks remains a miss, not an excluded positive.
             dense=backend.search(emb.embed_query(q),[],8,keyword=False)
             sparse=[{**d,"channel":"keyword","rank":i,"similarity":None,"keyword_score":v} for i,(v,d) in enumerate(personal_bm25(personal_terms(q),backend.docs)[:8],1)]
             candidates=select_personal([{**d,"query_index":0} for d in dense+sparse],[q],"full_hybrid",k=8)
@@ -111,7 +111,14 @@ def mrc_metrics(rows,scorer):
                     "max_abs_score_delta":max(abs(x-y) for x,y in zip(outputs[True],outputs[False])),
                     "same_top4":ranked_indices(outputs[True])[:4]==ranked_indices(outputs[False])[:4]})
             expanded_ranked=[d for _,d in sorted(zip(expanded_scores,expanded),key=lambda x:(-x[0],x[1]["id"]))]
-            rr.append({"candidate_hit8":hit(candidates,8),"baseline_hit4":hit(candidates,4),"reranked_hit4":hit(reranked,4),"rerank_ms":ms,
+            from scripts.personal_lexical import exact_terms,count_term
+            anchors=exact_terms(q)
+            # Offline candidate: skip only if all candidates fit or exact-code evidence uniquely dominates the final set.
+            skip=len(expanded)<=4 or bool(anchors and expanded and all(all(count_term(t,d["content"]) for t in anchors) for d in expanded[:4]) and not any(all(count_term(t,d["content"]) for t in anchors) for d in expanded[4:]))
+            rr.append({"gold_missing_in_chunks":not wanted,"selective_skip":skip,
+                       "selective_hit4":hit(expanded if skip else expanded_ranked,4),
+                       "selective_pairs":0 if skip else len(expanded),
+                       "candidate_hit8":hit(candidates,8),"baseline_hit4":hit(candidates,4),"reranked_hit4":hit(reranked,4),"rerank_ms":ms,
                        "expanded_hit16":hit(expanded,16),"expanded_rank_only_hit4":hit(expanded,4),"expanded_reranked_hit4":hit(expanded_ranked,4),"expanded_rerank_ms":expanded_ms,
                        "expanded_pairs":len(expanded),"candidate_pairs":len(candidates)})
         # No source text or generated excerpts in the result artifacts.
@@ -141,6 +148,9 @@ def mrc_metrics(rows,scorer):
             "review_window_calibration":grid,"review_window_heldout":sweep_metrics(holdout,best["threshold"]),
             "review_window_only":{"gold_span_rate":mean(x["gold"] for x in windows if not x["negative"]),
                "negative_candidate_rate":mean(x["returned"] for x in windows if x["negative"]),"promotion_allowed":False},
+            "gold_missing_in_chunks":sum(x["gold_missing_in_chunks"] for x in rr),
+            "selective_rerank_candidate":{"hit4":mean(x["selective_hit4"] for x in rr),"skipped_cases":sum(x["selective_skip"] for x in rr),
+                  "mean_pairs":mean(x["selective_pairs"] for x in rr),"promotion_allowed":False},
             "expanded_rank_only_hit4":mean(x["expanded_rank_only_hit4"] for x in rr),
             "mean_expanded_pairs":mean(x["expanded_pairs"] for x in rr),"mean_candidate_pairs":mean(x["candidate_pairs"] for x in rr),
             "rerank_cases":len(rr),"candidate_hit8":mean(x["candidate_hit8"] for x in rr),

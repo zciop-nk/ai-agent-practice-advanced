@@ -1,6 +1,6 @@
 """Disposable CI scale comparison, 1k/10k 256-dimensional synthetic vectors.
 Not an operational migration or actual embedding benchmark."""
-import json,os,random
+import argparse,json,os,random
 from pathlib import Path
 from statistics import mean,median
 from concurrent.futures import ThreadPoolExecutor
@@ -31,13 +31,16 @@ def explain(conn,v,exact):
         return plan_nodes(c.fetchone()[0][0]["Plan"])
 def main():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("PARENT_CI_DB")!="1":raise RuntimeError("disposable CI only")
-    rng=random.Random(14015);vectors=[vector([rng.uniform(-1,1) for _ in range(256)]) for _ in range(10000)]
-    qs=[vector([rng.uniform(-1,1) for _ in range(256)]) for _ in range(12)]
+    parser=argparse.ArgumentParser();parser.add_argument("--dimensions",type=int,choices=(256,1536),default=256);args=parser.parse_args()
+    dims=args.dimensions
+    rng=random.Random(14015);vectors=[vector([rng.uniform(-1,1) for _ in range(dims)]) for _ in range(10000)]
+    qs=[vector([rng.uniform(-1,1) for _ in range(dims)]) for _ in range(12)]
     reports=[]
     with psycopg.connect(**ARGS) as conn:
         with conn.cursor() as c:
-            c.execute("CREATE SCHEMA ax2_scale_ci")
-            c.execute("CREATE TABLE ax2_scale_ci.vectors(id integer PRIMARY KEY,embedding extensions.vector(256))")
+            c.execute("CREATE SCHEMA IF NOT EXISTS ax2_scale_ci")
+            c.execute("DROP TABLE IF EXISTS ax2_scale_ci.vectors") # fixed disposable CI table only
+            c.execute(f"CREATE TABLE ax2_scale_ci.vectors(id integer PRIMARY KEY,embedding extensions.vector({dims}))")
         conn.commit()
         inserted=0
         for n in (1000,10000):
@@ -77,13 +80,13 @@ def main():
                 assert all(count==10 for count,_ in sample)
                 concurrency.append({"workers":workers,"requests":len(sample),"wall_ms":(perf_counter()-start)*1000,"median_ms":median(ms for _,ms in sample)})
             assert all(count==10 for count,_ in parallel)
-            reports.append({"documents":n,"dimensions":256,"queries":len(qs),"exact_ms_median":median(x["exact_ms"] for x in results),
+            reports.append({"documents":n,"dimensions":dims,"queries":len(qs),"exact_ms_median":median(x["exact_ms"] for x in results),
                 "hnsw_ms_median":median(x["hnsw_ms"] for x in results),"hnsw_recall_at10":mean(x["recall"] for x in results),
                 "ef_search_sweep":{str(ef):{"recall_at10":mean(x[0] for x in items),"median_ms":median(x[1] for x in items)} for ef,items in sweep.items()},
                 "concurrency_sweep":concurrency,"index_build_ms":build_ms,"exact_plan":exact_plan,"hnsw_plan":hnsw_plan,
                 "parallel_workers":4,"parallel_requests":len(parallel),"parallel_wall_ms":(perf_counter()-t)*1000,
                 "parallel_fresh_connection_ms_median":median(ms for _,ms in parallel)})
-    report={"scope":"isolated synthetic scale/ANN comparison; 256 dims, not operational 1536-d embeddings or Supabase","results":reports,"promotion_allowed":False}
-    Path("ci-vector-scale.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
+    report={"scope":"isolated synthetic scale/ANN comparison, not real embeddings or Supabase","results":reports,"promotion_allowed":False}
+    Path("ci-vector-scale.json" if dims==256 else "ci-vector-scale-1536.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(json.dumps(report,indent=2))
 if __name__=="__main__":main()
