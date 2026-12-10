@@ -74,7 +74,7 @@ def mrc_metrics(rows,scorer):
     pool=[d for group in docs.values() for d in group]
     emb=LocalHashEmbeddings();backend=LocalSearchBackend(pool,emb)
     from rag_quality_v4.review_candidates import review_window
-    rr=[];ans=[];windows=[];window_sweep=[]
+    rr=[];ans=[];windows=[];window_sweep=[];batch_comparison=[]
     for row in rows:
         q=row["question"];gold=answer_texts(row)
         is_negative=bool(row["is_impossible"])
@@ -99,6 +99,17 @@ def mrc_metrics(rows,scorer):
             t=perf_counter()
             expanded_scores=scorer([(q,d["content"]) for d in expanded]) if expanded else []
             expanded_ms=(perf_counter()-t)*1000
+            if expanded and getattr(expanded_scores,"metrics",None) is not None:
+                # Same actual model and identical pairs. Alternating order counters warm-up bias.
+                pairs=[(q,d["content"]) for d in expanded]
+                times={};outputs={}
+                for sort_lengths in ((True,False) if len(rr)%2 else (False,True)):
+                    start=perf_counter();out=scorer(pairs,sort_lengths=sort_lengths)
+                    times[sort_lengths]=(perf_counter()-start)*1000;outputs[sort_lengths]=list(out)
+                ranked_indices=lambda values:sorted(range(len(values)),key=lambda i:(-values[i],expanded[i]["id"]))
+                batch_comparison.append({"sorted_ms":times[True],"original_ms":times[False],
+                    "max_abs_score_delta":max(abs(x-y) for x,y in zip(outputs[True],outputs[False])),
+                    "same_top4":ranked_indices(outputs[True])[:4]==ranked_indices(outputs[False])[:4]})
             expanded_ranked=[d for _,d in sorted(zip(expanded_scores,expanded),key=lambda x:(-x[0],x[1]["id"]))]
             rr.append({"candidate_hit8":hit(candidates,8),"baseline_hit4":hit(candidates,4),"reranked_hit4":hit(reranked,4),"rerank_ms":ms,
                        "expanded_hit16":hit(expanded,16),"expanded_rank_only_hit4":hit(expanded,4),"expanded_reranked_hit4":hit(expanded_ranked,4),"expanded_rerank_ms":expanded_ms,
@@ -122,7 +133,12 @@ def mrc_metrics(rows,scorer):
     holdout=[x for x in window_sweep if x["case"] not in calibration_ids]
     grid=[sweep_metrics(calibration,t) for t in (.20,.35,.50,.65,.80)]
     best=min(grid,key=lambda x:(x["negative_candidate_rate"],-x["gold_span_rate"],-x["threshold"]))
-    return {"review_window_calibration":grid,"review_window_heldout":sweep_metrics(holdout,best["threshold"]),
+    return {"paired_batch_comparison":{"cases":len(batch_comparison),
+                "mean_sorted_ms":mean(x["sorted_ms"] for x in batch_comparison) if batch_comparison else None,
+                "mean_original_ms":mean(x["original_ms"] for x in batch_comparison) if batch_comparison else None,
+                "same_top4_rate":mean(x["same_top4"] for x in batch_comparison) if batch_comparison else None,
+                "max_abs_score_delta":max((x["max_abs_score_delta"] for x in batch_comparison),default=None)},
+            "review_window_calibration":grid,"review_window_heldout":sweep_metrics(holdout,best["threshold"]),
             "review_window_only":{"gold_span_rate":mean(x["gold"] for x in windows if not x["negative"]),
                "negative_candidate_rate":mean(x["returned"] for x in windows if x["negative"]),"promotion_allowed":False},
             "expanded_rank_only_hit4":mean(x["expanded_rank_only_hit4"] for x in rr),

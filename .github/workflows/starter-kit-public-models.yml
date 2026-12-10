@@ -6,6 +6,7 @@ on:
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_nli_ensemble.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/local_pair_model.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v8_pdf_public.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_pdf_gold.py'
       - 'practice/advanced-rag/instructor-starter-kit/rag_quality_v4/layout.py'
       - 'practice/advanced-rag/instructor-starter-kit/rag_quality_v4/structure_v8.py'
       - '.github/workflows/starter-kit-public-models.yml'
@@ -66,6 +67,11 @@ jobs:
           python-version: '3.12'
       - run: python -m pip install -r requirements-dev.txt
       - run: python -m scripts.eval_v8_pdf_public
+      - run: python -m scripts.eval_v14_pdf_gold
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annotated-pdf-report
+          path: practice/advanced-rag/instructor-starter-kit/annotated-pdf-report.json
       - uses: actions/upload-artifact@v4
         with:
           name: public-pdf

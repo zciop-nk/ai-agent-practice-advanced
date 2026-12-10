@@ -23,7 +23,7 @@ def load_cross_encoder(model_dir):
         raise ValueError("cross-encoder must have one relevance logit")
     model.eval()
     lock=Lock()
-    def score(pairs):
+    def score(pairs, *, sort_lengths=True):
         if not 1<=len(pairs)<=16:
             raise ValueError("invalid pair batch")
         result=[None]*len(pairs)
@@ -32,7 +32,7 @@ def load_cross_encoder(model_dir):
         with lock, torch.inference_mode():
             started=perf_counter()
             # Similar lengths share a batch, reducing padding. Restore the original score order.
-            order=sorted(range(len(pairs)),key=lambda i:len(pairs[i][0])+len(pairs[i][1]))
+            order=sorted(range(len(pairs)),key=lambda i:len(pairs[i][0])+len(pairs[i][1])) if sort_lengths else list(range(len(pairs)))
             for i in range(0,len(order),4):
                 indices=order[i:i+4]
                 batch=[pairs[j] for j in indices]
