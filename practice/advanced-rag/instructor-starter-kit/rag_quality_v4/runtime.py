@@ -34,7 +34,7 @@ class State(TypedDict,total=False):
     stages:list
     diagnostics:list
 
-def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, retrieval_policy=None):
+def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, retrieval_policy=None, review_candidates=False):
     from langgraph.graph import StateGraph, START, END
     from langsmith import tracing_context
     from agentic.retrieval import LocalHashEmbeddings, LocalSearchBackend, HybridRetriever, doc_to_candidate, select_final
@@ -88,7 +88,12 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, re
                         if key in r:sources[r["id"]][key]=r[key]
                     evidence[r["id"]]=r
                     break
-            results.append(matched or {"query":task["query"],"status":"NO_MATCH","excerpt":None,"source_id":None})
+            item=matched or {"query":task["query"],"status":"NO_MATCH","excerpt":None,"source_id":None}
+            if not matched and review_candidates:
+                from .review_candidates import review_excerpt
+                candidate=review_excerpt(task["query"],task["context"])
+                if candidate:item["review_candidate"]=candidate
+            results.append(item)
         return {"selected":results,"sources":list(sources.values()),"evidence":list(evidence.values()),
                 "stages":s["stages"]+[{"stage":"extract","ms":round((time.perf_counter()-t)*1000,2),
                 "matched":sum(r["status"]=="SUPPORTED_EXCERPT" for r in results)}]}

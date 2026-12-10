@@ -52,7 +52,7 @@ def answer_texts(row):
 
 def mrc_metrics(rows,scorer):
     from agentic.retrieval import LocalHashEmbeddings,LocalSearchBackend
-    from scripts.personal_ranking import select_personal
+    from scripts.personal_ranking import select_personal,rank_full
     from scripts.personal_lexical import personal_bm25,personal_terms
     from rag_quality_v4.runtime import query
     from scripts.pdf_quality import chunk_pages
@@ -82,21 +82,31 @@ def mrc_metrics(rows,scorer):
                 reranked=[d for _,d in sorted(zip(scores,candidates),key=lambda x:(-x[0],x[1]["id"]))]
             else:reranked=[];ms=0
             def hit(docs,k):return int(any(d["id"] in wanted for d in docs[:k]))
-            rr.append({"candidate_hit8":hit(candidates,8),"baseline_hit4":hit(candidates,4),"reranked_hit4":hit(reranked,4),"rerank_ms":ms})
+            expanded=rank_full(dense+sparse,q)[:16]
+            t=perf_counter()
+            expanded_scores=scorer([(q,d["content"]) for d in expanded]) if expanded else []
+            expanded_ms=(perf_counter()-t)*1000
+            expanded_ranked=[d for _,d in sorted(zip(expanded_scores,expanded),key=lambda x:(-x[0],x[1]["id"]))]
+            rr.append({"candidate_hit8":hit(candidates,8),"baseline_hit4":hit(candidates,4),"reranked_hit4":hit(reranked,4),"rerank_ms":ms,
+                       "expanded_hit16":hit(expanded,16),"expanded_reranked_hit4":hit(expanded_ranked,4),"expanded_rerank_ms":expanded_ms})
         # No source text or generated excerpts in the result artifacts.
         for policy in ("baseline","hybrid"):
-            out=query(q,source,strategy=policy)
+            out=query(q,source,strategy=policy,review_candidates=True)
             text="\n".join(t.get("excerpt") or "" for t in out["tasks"] if t.get("source_id"))
-            ans.append({"policy":policy,"negative":is_negative,"abstained":out["decision"]=="ABSTAIN",
+            review="\n".join((t.get("review_candidate") or {}).get("excerpt","") for t in out["tasks"])
+            ans.append({"review_candidate":bool(review.strip()),"review_gold_span":not is_negative and any(a and a in review for a in gold),"policy":policy,"negative":is_negative,"abstained":out["decision"]=="ABSTAIN",
                         "gold_span_present":not is_negative and any(a and a in text for a in gold),
                         "elapsed_ms":out["usage"]["elapsed_ms"]})
     if not rr:raise ValueError("no usable answerable cases")
     return {"rerank_cases":len(rr),"candidate_hit8":mean(x["candidate_hit8"] for x in rr),
             "baseline_hit4":mean(x["baseline_hit4"] for x in rr),"reranked_hit4":mean(x["reranked_hit4"] for x in rr),
             "mean_rerank_ms":mean(x["rerank_ms"] for x in rr),
+            "expanded_hit16":mean(x["expanded_hit16"] for x in rr),"expanded_reranked_hit4":mean(x["expanded_reranked_hit4"] for x in rr),"expanded_mean_ms":mean(x["expanded_rerank_ms"] for x in rr),
             "oracle_context_answer":{p:{"answerable":sum(not x["negative"] for x in ans if x["policy"]==p),
               "unanswerable":sum(x["negative"] for x in ans if x["policy"]==p),
               "gold_span_rate":mean(x["gold_span_present"] for x in ans if x["policy"]==p and not x["negative"]),
+              "review_gold_span_rate":mean(x["review_gold_span"] for x in ans if x["policy"]==p and not x["negative"]),
+              "negative_review_candidate_rate":mean(x["review_candidate"] for x in ans if x["policy"]==p and x["negative"]),
               "false_abstention_rate":mean(x["abstained"] for x in ans if x["policy"]==p and not x["negative"]),
               "unanswerable_abstention_rate":mean(x["abstained"] for x in ans if x["policy"]==p and x["negative"])}
               for p in ("baseline","hybrid")},"promotion_allowed":False}
