@@ -11,7 +11,7 @@ export default function SyntheticLibrary(){
   if(!open||!id)return;const c=new AbortController();setBusy(true);setError('');setDetail(null);
   fetch('/api/quality/documents/'+encodeURIComponent(id),{signal:c.signal}).then(r=>{if(!r.ok)throw Error();return r.json()}).then(r=>{if(!c.signal.aborted){if(!Array.isArray(r.chunks))throw Error();setDetail(r)}}).catch(()=>{if(!c.signal.aborted)setError('문서 내용을 가져오지 못했어요.')}).finally(()=>{if(!c.signal.aborted)setBusy(false)});
   return()=>c.abort()
- },[open,id]);
+ },[open,id,retry]);
  return <section className="library-section" aria-label="합성 문서 라이브러리">
   <div className="library-heading"><div><h2>검색용 합성 문서</h2><p>OFFLINE에서 사용하는 읽기 전용 자료를 확인할 수 있어요. 등록한 실제 PDF와 분리됩니다.</p></div><button type="button" aria-expanded={open} aria-controls="synthetic-library-body" onClick={()=>setOpen(x=>!x)}>{open?'목록 닫기':'문서 목록 보기'}</button></div>
   <div id="synthetic-library-body" hidden={!open}>

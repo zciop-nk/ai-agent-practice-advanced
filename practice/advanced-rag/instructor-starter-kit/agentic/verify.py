@@ -46,7 +46,7 @@ def _segments(answer: str) -> list[tuple[str, list[str]]]:
     return out
 
 
-def verify(ans, evidence: list[dict], *, existing_ids: set[str] | None = None) -> dict:
+def verify(ans, evidence: list[dict], *, existing_ids: set[str] | None = None, strict_markup=False) -> dict:
     """ans: AgentAnswer. evidence: selected evidence (full text). existing_ids: ids the store confirmed (None = skip)."""
     v = []
     text = ans.answer or ""
@@ -58,6 +58,16 @@ def verify(ans, evidence: list[dict], *, existing_ids: set[str] | None = None) -
 
     if SECRET.search(text):
         add("SECRET_LEAK")
+    if strict_markup and ans.decision!="ABSTAIN":
+        from scripts.answer_guard import visible_citations
+        try:
+            visible=visible_citations(text)
+            if set(visible)!=set(ans.citations) or len(set(ans.citations))!=len(ans.citations):
+                raise ValueError("citation mismatch")
+            if not re.search(r"[가-힣A-Za-z0-9]",CITE.sub("",text)):
+                raise ValueError("missing cited body")
+        except ValueError:
+            add("UNSAFE_CITATION_MARKUP","use visible prose citations only")
     if ans.decision == "ABSTAIN":
         if text.strip() or inline or ans.citations:
             add("DECISION_INCONSISTENT", "ABSTAIN with answer text or citations")
@@ -85,6 +95,14 @@ def verify(ans, evidence: list[dict], *, existing_ids: set[str] | None = None) -
             numbers += 1
             if number_key(n) not in supported_numbers:
                 add("UNSUPPORTED_NUMBER", n)
+        # Shared signed-number/comparator rules, without changing Agent's
+        # existing disclosure and abstention policy.
+        if ids and NUM.search(seg):
+            from scripts.answer_guard import check_signed_constraints
+            try:
+                check_signed_constraints(seg,support)
+            except ValueError:
+                add("UNSUPPORTED_CONSTRAINT","signed number, range or comparison mismatch")
         supported_measures = measured_pairs(support)
         for n, unit in sorted(measured_pairs(seg)):
             if n in supported_numbers and (n, unit) not in supported_measures:

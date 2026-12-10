@@ -1,5 +1,5 @@
 """Browser verification of built UI with intercepted API fixtures, no actual DB or model."""
-import json, threading
+import json, threading, hashlib, re
 from functools import partial
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -29,9 +29,17 @@ def exercise(page,width,theme):
         path=urlparse(route.request.url).path
         method=route.request.method
         def reply(body,status=200):return route.fulfill(status=status,json=body)
+        if path=="/api/query/stream":
+            events=[("progress",{"stage":"accepted"}),("progress",{"stage":"retrieved"}),("result",{"mode":"MOCK","route":"prevention","answer":"스트리밍 연결 확인","sources":[],"usage":{"embedding_calls":0,"llm_calls":0}})]
+            return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
         if path=="/api/query":
             if state["query"]=="error":return reply({"detail":"fixture refused"},403)
             if state["query"]=="network":return route.abort()
+            if state["query"]=="pdf_source":
+                data=b"%PDF-1.4 fixture"
+                cid=hashlib.sha256(data).hexdigest()+":2:0"
+                return reply({"mode":"LIVE","route":"prevention","answer_status":"ANSWER","answer":"확인 [출처: "+cid+"]",
+                    "sources":[{"id":cid,"source":"fixture.pdf","page":2}],"cited_source_ids":[cid],"usage":{"embedding_calls":1,"llm_calls":1}})
             if state["query"]=="structured":
                 return reply({"mode":"LIVE","route":"prevention","answer_status":"PARTIAL",
                     "answer":"**강조** *기울임* ~~삭제~~\n\n### 제목\n\n- 목록 [출처: fixture-cite-1]\n- 다른 항목\n\n| 항목 | 상태 |\n| --- | --- |\n| 확인 | 완료 |\n\n> 인용문\n\n`code`",
@@ -46,6 +54,13 @@ def exercise(page,width,theme):
                               "answer_status":"ABSTAIN","sources":[{"id":"candidate","source":"fixture.pdf","page":2}],
                               "cited_source_ids":[],"usage":{"embedding_calls":1,"llm_calls":1}})
             return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
+        if path=="/api/quality/retrieval-evaluate":
+            metric={"recall":1,"mrr":.8,"ndcg":.9}
+            cases=[{"case":"negative-fixture","metrics":{"hit":None,"returned_any":True}}]
+            modes=("vector","candidate_hybrid","candidate_hybrid_filtered","full_hybrid","full_hybrid_filtered")
+            return reply({"mode":"OFFLINE","case_count":8,"external_calls":0,
+                "policies":{m:{"metrics":metric,"negative_return_rate":1,"cases":cases} for m in modes},
+                "promotion_gate":{m:{"eligible_on_development_fixtures":True} for m in modes if m!="vector"}})
         if path=="/api/quality/evaluate":
             b={"case":"test","question":"합성 질문","expected":"ANSWER","actual":"ABSTAIN","passed":False,"context_chars":10,"elapsed_ms":2}
             h={**b,"actual":"ANSWER","passed":True}
@@ -158,6 +173,10 @@ def exercise(page,width,theme):
         if scenario=="mock":
             expect(page.locator("#rag-answer")).to_have_text("검증된 근거가 없어 답변을 보류합니다.")
         overflow(page)
+    page.get_by_role("button",name="진행 단계 표시 꺼짐").click()
+    run.click()
+    expect(page.locator("#rag-answer")).to_have_text("스트리밍 연결 확인")
+    page.get_by_role("button",name="진행 단계 표시 켜짐").click()
     # Exercise real Markdown parsing and citation navigation with intercepted LIVE fixtures only.
     checkbox.check()
     page.locator("#rag-token").fill("fixture-only")
@@ -179,6 +198,14 @@ def exercise(page,width,theme):
     expect(page.locator("#rag-source-1 .source-preview-body")).to_have_text("검토용 근거 텍스트")
     overflow(page)
     snap(page,f"{width}-{theme}-structured-citation")
+    state["query"]="pdf_source";run.click()
+    source_pdf=page.locator(".source-pdf-access")
+    expect(source_pdf).to_be_visible()
+    source_pdf.locator("input").set_input_files({"name":"fixture.pdf","mimeType":"application/pdf","buffer":b"%PDF-1.4 wrong"})
+    expect(source_pdf.get_by_role("alert")).to_contain_text("일치하지")
+    source_pdf.locator("input").set_input_files({"name":"fixture.pdf","mimeType":"application/pdf","buffer":b"%PDF-1.4 fixture"})
+    expect(source_pdf.get_by_role("link",name="2페이지 열기")).to_have_attribute("href",re.compile(r"^blob:.*#page=2$"))
+    overflow(page)
     state["query"]="incomplete";run.click()
     expect(page.locator("#status")).to_contain_text("답변 생성 미완료")
     expect(page.locator("#rag-answer")).to_have_count(0)
@@ -320,6 +347,12 @@ def exercise(page,width,theme):
     expect(page.locator(".quality-case-list li")).to_have_count(1)
     overflow(page)
     snap(page,f"{width}-{theme}-quality-evaluation")
+    page.get_by_role("button",name="검색 순위 평가하기").click()
+    expect(page.locator(".retrieval-policy-card")).to_have_count(5)
+    expect(page.locator(".retrieval-evaluation")).to_contain_text("개발 질문 8개")
+    expect(page.locator(".retrieval-diagnosis")).to_contain_text("범위 밖 질문에도 검색 결과 반환")
+    overflow(page)
+    snap(page,f"{width}-{theme}-retrieval-evaluation")
     assert not errors, errors
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
 try:

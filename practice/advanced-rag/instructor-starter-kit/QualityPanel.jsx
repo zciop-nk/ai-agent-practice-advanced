@@ -1,6 +1,44 @@
-import React,{useState} from 'react';
+import React,{useState,useRef,useEffect} from 'react';
+import {diagnoseCase,diagnosticLabels} from './retrieval-diagnostics.mjs';
 const names={ANSWER:'원문 발췌',PARTIAL:'일부 근거',ABSTAIN:'보류'};
 const mean=(rows,key)=>rows.length?Math.round(rows.reduce((n,r)=>n+(r[key]||0),0)/rows.length):null;
+const policyNames={vector:'Vector',candidate_hybrid:'후보 Hybrid',candidate_hybrid_filtered:'후보 Hybrid + 필터',full_hybrid:'전체 Hybrid',full_hybrid_filtered:'전체 Hybrid + 필터'};
+function RetrievalDiagnosis({report}){
+ const [policy,setPolicy]=useState('vector');
+ const selected=report.policies[policy]||report.policies.vector;
+ const cases=(selected.cases||[]).flatMap(c=>diagnoseCase(c).map(code=>({case:c.case,code})));
+ return <section className="retrieval-diagnosis" aria-label="검색 실패 증상">
+  <h5>검색 실패 증상 및 다음 점검</h5>
+  <div className="quality-filter diagnosis-filter" role="group" aria-label="진단할 검색 전략">{Object.keys(report.policies).map(key=><button type="button" key={key} aria-pressed={policy===key} onClick={()=>setPolicy(key)}>{policyNames[key]||key}</button>)}</div>
+  {!Array.isArray(selected.cases)?<p className="field-hint">문항별 진단 데이터가 없어요.</p>:cases.length?<ol className="diagnosis-list">{cases.map((c,i)=><li key={i}><strong>{diagnosticLabels[c.code][0]}</strong><p className="field-hint">{c.case} · {diagnosticLabels[c.code][1]}</p></li>)}</ol>:<p role="status">이 개발셋에서 정의된 검색 실패 증상이 발견되지 않았어요.</p>}
+  <p className="field-hint">관측된 지표에 따른 점검 제안입니다. 실패의 실제 원인을 확정하지 않습니다.</p>
+ </section>
+}
+function RetrievalEvaluation(){
+ const [report,setReport]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState('');
+ const request=useRef(null);
+ useEffect(()=>()=>request.current?.abort(),[]);
+ async function run(){
+  request.current?.abort();
+  const c=new AbortController();request.current=c;setBusy(true);setError('');setReport(null);
+  try{
+   const response=await fetch('/api/quality/retrieval-evaluate',{signal:c.signal});
+   if(!response.ok)throw Error();
+   const data=await response.json();
+   if(data.mode!=='OFFLINE'||!data.policies?.vector?.metrics||!data.promotion_gate)throw Error();
+   if(!c.signal.aborted)setReport(data);
+  }catch{if(!c.signal.aborted)setError('검색 순위 평가를 가져오지 못했어요.');}
+  finally{if(!c.signal.aborted)setBusy(false);}
+ }
+ function cancel(){request.current?.abort();setBusy(false);}
+ const fmt=n=>typeof n==='number'&&Number.isFinite(n)?n.toFixed(3):'—';
+ return <section className="retrieval-evaluation" aria-label="검색 순위 평가" aria-busy={busy}>
+  <h4>검색 순위 평가</h4><p className="field-hint">동일 합성 개발 질문으로 5개 검색 정책을 비교해요. 실제 DB나 모델 호출은 없어요.</p>
+  <div className="actions"><button type="button" disabled={busy} onClick={run}>{busy?'검색 순위 평가 중…':'검색 순위 평가하기'}</button>{busy&&<button type="button" onClick={cancel}>결과 기다리기 중단</button>}</div>
+  {error&&<p role="alert">{error}</p>}
+  {report&&<><p role="status">개발 질문 {report.case_count}개 · 외부 호출 {report.external_calls}회</p><div className="retrieval-policy-grid">{Object.entries(report.policies).map(([key,value])=><section className="retrieval-policy-card" key={key}><h5>{policyNames[key]||key}</h5><dl>{[['Recall@4',value.metrics.recall],['MRR@4',value.metrics.mrr],['nDCG@4',value.metrics.ndcg],['범위 밖 검색 반환율',value.negative_return_rate]].map(([label,n])=><div key={label}><dt>{label}</dt><dd>{fmt(n)}</dd></div>)}</dl><p className="field-hint">{key==='vector'?'비교 기준':report.promotion_gate[key]?.eligible_on_development_fixtures?'개발 비교 기준 충족':'개발 비교 기준 미충족'}</p></section>)}</div><p className="field-hint">검색 반환율은 답변 보류율과 다릅니다. 개발 평가만으로 LIVE 정책을 자동 변경하지 않습니다.</p><RetrievalDiagnosis report={report}/></>}
+ </section>;
+}
 export default function QualityPanel(){
  const [result,setResult]=useState(null),[busy,setBusy]=useState(false),[error,setError]=useState(''),[filter,setFilter]=useState('all');
  async function run(){
@@ -30,6 +68,7 @@ export default function QualityPanel(){
     {visible.length?<ol className="quality-case-list">{visible.map(({h,b})=><li key={h.case}><strong>{h.question||h.case}</strong><p className="field-hint">기대 판정 · {names[h.expected]||h.expected}</p><div className="quality-case-states">{[['Vector',b],['Hybrid',h]].map(([label,r])=><span key={label} data-pass={r?.passed===true}>{label} · {names[r?.actual]||r?.actual||'미실행'} · {r?.passed?'일치':'불일치'}</span>)}</div></li>)}</ol>:<p className="field-hint">선택한 범위에 불일치 문항이 없어요.</p>}</section>
     <p role="note">합성 개발셋의 판정 비교이며, 실제 문서 정답 정확도·의미 검증·LIVE 성능을 보장하지 않습니다.</p>
    </div>}
+   <RetrievalEvaluation/>
   </div>
  </div></section>
 }

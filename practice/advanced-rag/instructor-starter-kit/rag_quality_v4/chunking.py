@@ -68,9 +68,13 @@ def build_chunks(pages, digest: str, source: str, *, size: int, overlap: int, st
             parents[parent_id] = {'id': parent_id, 'source': source, 'page': page,
                                   'content': text.strip()}
         for span in spans(text, size, overlap, boundary=strategy != 'fixed'):
+            raw=text[span.start:span.end]
+            left=len(raw)-len(raw.lstrip())
+            right=len(raw.rstrip())
             row = {'id': f'{prefix}:{page}:{span.start}', 'source': source,
-                   'page': page, 'content': text[span.start:span.end].strip(),
-                   'start': span.start, 'end': span.end}
+                   'page': page, 'content': raw.strip(),
+                   'start': span.start, 'end': span.end,
+                   'content_start':span.start+left, 'content_end':span.start+right}
             if strategy == 'parent_child':
                 row['parent_id'] = parent_id
             rows.append(row)
@@ -107,3 +111,90 @@ def contained_tails(rows):
     return sum(any(a['page'] == b['page'] and len(a['content']) < len(b['content'])
                    and a['content'] in b['content'] for b in rows)
                for a in rows)
+
+def validate_alignment(row, page_text):
+    start,end=row.get("content_start"),row.get("content_end")
+    return (type(start) is int and type(end) is int and
+            0<=start<end<=len(page_text) and
+            page_text[start:end]==row.get("content"))
+
+def coverage_report(rows,pages):
+    """Exact non-whitespace coverage for each native page; no fabricated geometry."""
+    grouped={}
+    for row in rows:
+        grouped.setdefault(row["page"],[]).append(row)
+    results=[]
+    for page,text in pages:
+        spans=grouped.get(page,[])
+        covered=bytearray(len(text))
+        valid=all(validate_alignment(r,text) for r in spans)
+        for row in spans:
+            if validate_alignment(row,text):
+                for i in range(row["content_start"],row["content_end"]):
+                    covered[i]=1
+        total=sum(not c.isspace() for c in text)
+        count=sum(not c.isspace() and bool(covered[i]) for i,c in enumerate(text))
+        results.append({"page":page,"aligned":valid,"nonspace_total":total,
+                        "nonspace_covered":count,"coverage":count/total if total else 1.0})
+    return results
+
+def build_bounded_parents(pages,digest,source,*,size,overlap,parent_size=1600):
+    """Child windows retain exact offsets; parents are bounded same-page windows.
+    Keep v4 ID space separate and do not change production ingestion.
+    """
+    if not 0<=overlap<size<=parent_size<=12000:
+        raise ValueError("invalid parent size")
+    rows,parents={},{}
+    for page,text in pages:
+        children,_=build_chunks([(page,text)],digest,source,size=size,overlap=overlap,strategy="boundary")
+        prefix=f"{digest}-bounded-parent-{size}-{overlap}-{parent_size}:{page}"
+        for child in children:
+            a,b=child["content_start"],child["content_end"]
+            # Reuse parent buckets when they fully contain a child.
+            start=(a//parent_size)*parent_size
+            end=min(len(text),start+parent_size)
+            if b>end:
+                start=max(0,b-parent_size)
+                end=b
+            raw=text[start:end]
+            left=start+len(raw)-len(raw.lstrip())
+            right=start+len(raw.rstrip())
+            pid=f"{prefix}:parent:{left}:{right}"
+            parents[pid]={"id":pid,"source":source,"page":page,"content":text[left:right],
+                          "start":start,"end":end,"content_start":left,"content_end":right}
+            cid=f"{prefix}:child:{child['start']}"
+            rows[cid]={**child,"id":cid,"parent_id":pid}
+    return list(rows.values()),parents
+
+def expand_parents_balanced(selected,indexed,parents,*,max_chars=6000):
+    """Reserve selected child evidence first; expand only with remaining budget.
+    Return child IDs separately when an expanded parent replaces them.
+    """
+    if max_chars<1:raise ValueError("invalid budget")
+    by_id={r["id"]:r for r in indexed}
+    result=[]
+    seen=set()
+    remaining=max_chars
+    for row in selected:
+        child=by_id.get(row["id"])
+        if not child or child["id"] in seen or len(child["content"])>remaining:
+            continue
+        seen.add(child["id"])
+        result.append({**child,"selected_child_ids":[child["id"]]})
+        remaining-=len(child["content"])
+    for i,child in enumerate(result):
+        if child is None:continue
+        parent=parents.get(child.get("parent_id"))
+        if not parent:continue
+        members=[j for j,row in enumerate(result) if row is not None and row.get("parent_id")==parent["id"]]
+        if not members or members[0]!=i:continue
+        if any(result[j]["page"]!=parent["page"] or result[j]["source"]!=parent["source"] or
+               result[j]["content"] not in parent["content"] for j in members):
+            continue
+        cost=len(parent["content"])-sum(len(result[j]["content"]) for j in members)
+        if cost>remaining:continue
+        ids=[result[j]["id"] for j in members]
+        result[i]={**parent,"selected_child_ids":ids}
+        for j in members[1:]:result[j]=None
+        remaining-=cost
+    return [r for r in result if r is not None]

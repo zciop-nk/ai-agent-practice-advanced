@@ -48,3 +48,9 @@ def document_detail(document_id: str):
     if not selected:
         raise HTTPException(404,"Synthetic document not found")
     return {"mode":"OFFLINE","document":catalog(selected)[0],"chunks":[{k:r.get(k) for k in ("id","source","page","content","material","version")} for r in selected]}
+
+@router.get("/retrieval-evaluate")
+def retrieval_evaluation():
+    """Fixed synthetic source/page benchmark; no provider or DB."""
+    from scripts.eval_v5_retrieval import evaluate
+    return {"mode":"OFFLINE",**evaluate()}
