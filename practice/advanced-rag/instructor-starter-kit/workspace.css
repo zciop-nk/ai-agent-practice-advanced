@@ -490,3 +490,9 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .performance-group{display:grid;gap:var(--space-2)}
 @media(max-width:480px){.performance-grid{grid-template-columns:1fr}}
 @media(forced-colors:active){.lab-panel :is(button,input,textarea,select,a,summary):focus-visible{outline-color:Highlight}}
+
+.performance-picker{display:flex;align-items:center;gap:var(--space-2);min-width:0;flex-wrap:wrap;position:relative}
+.performance-picker-trigger{display:inline-flex;align-items:center;justify-content:center;min-height:var(--control-height);padding:8px 14px;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface);color:var(--ink);cursor:pointer;flex:none}
+.performance-picker-trigger:hover{background:var(--soft);border-color:var(--muted)}
+.performance-picker input:focus-visible+.performance-picker-trigger{outline:2px solid var(--focus);outline-offset:3px}
+.performance-picker .field-hint{min-width:0;overflow-wrap:anywhere}

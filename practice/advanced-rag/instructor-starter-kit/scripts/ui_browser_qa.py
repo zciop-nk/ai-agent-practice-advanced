@@ -19,7 +19,12 @@ def overflow(page):
     assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "page horizontal overflow"
     assert page.locator(".task-page:not([hidden])").evaluate("(e)=>e.scrollWidth <= e.clientWidth + 1"), "panel horizontal overflow"
 def snap(page,name):
+    # Full-page screenshots taken mid-scroll can place sticky headers in the middle of the image.
+    # Verify real viewport geometry, then normalize the scroll position for the full-page evidence.
+    y=page.evaluate("window.scrollY")
+    page.evaluate("window.scrollTo(0,0)")
     page.screenshot(path=str(OUT/f"{name}.png"),full_page=True,animations="disabled")
+    page.evaluate("(y)=>window.scrollTo(0,y)",y)
 def exercise(page,width,theme):
     errors=[]
     page.on("pageerror",lambda err:errors.append(str(err)))
@@ -406,12 +411,14 @@ def exercise(page,width,theme):
     perf=page.get_by_role("region",name="LIVE 성능 비교")
     expect(perf).to_contain_text("2,921")
     expect(perf).to_contain_text("미측정")
+    expect(perf).to_contain_text("보고서 선택")
     perf.get_by_label("로컬 LIVE 비교 보고서").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"{}"})
     expect(perf.get_by_role("alert")).to_be_visible()
     group={"requests":1,"baseline":{"correct":1,"chat_tokens":{"median":1000},"server_ms":{"median":3000}},"candidate":{"correct":1,"chat_tokens":{"median":700},"server_ms":{"median":2000}}}
     report={"promotion_allowed":False,"historical_comparison_status":"NOT_COMPARABLE","comparison_status":"COMPARABLE","positive":group,"abstain":group,"total_token_target":{"limit_chat_tokens":800,"requests":2,"quality_and_budget_pass":2,"status":"PASS"}}
     perf.get_by_label("로컬 LIVE 비교 보고서").set_input_files({"name":"report.json","mimeType":"application/json","buffer":json.dumps(report).encode()})
     expect(perf.get_by_role("status")).to_contain_text("2/2건")
+    expect(perf).to_contain_text("report.json")
     overflow(page)
     snap(page,f"{width}-{theme}-performance-comparison")
     perf.get_by_role("button",name="보고서 지우기").click()
