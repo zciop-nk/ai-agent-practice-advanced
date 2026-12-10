@@ -22,3 +22,7 @@ No guarantee of accuracy, real-world safety, or speed improvement until measured
 - Optional personal vector candidate rerank using existing BM25/RRF/coverage functions. Candidate-only, not full-corpus hybrid; filtering is separate, opt-in, and needs real validation. Vector remains default.
 - Query elapsed-time UI, no fabricated processing-stage display.
 - New ranking tests are synthetic and do not assert real-world retrieval quality.
+
+## Batch 3
+- Explicit structured citation IDs constrain the renderer; code and links preserve literal content rather than converting into nested anchors.
+- Persistent Node tests run before the existing build command, including CI. No new dependency.

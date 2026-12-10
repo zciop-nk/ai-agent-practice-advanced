@@ -510,7 +510,7 @@ function App() {
           {queryHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'등록된 문서에서 답변할 근거를 찾지 못했어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
           {queryIncomplete(result)&&<p className="error-explanation">모델의 답변이 완료되지 않았어요. 미완성 내용을 표시하지 않습니다. 실행 상세를 확인하세요.</p>}
-          {!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} anchorPrefix="rag"/></div>}
+          {!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} citedIds={result.body.cited_source_ids} anchorPrefix="rag"/></div>}
           {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources} anchorPrefix="rag" citedIds={result.body?.cited_source_ids} label={result.body?.mode==="LIVE"?"검색된 자료":"참고 근거"}/>}
           <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],
 ['DB 사전 검사 (ms)',result.body?.usage?.timings_ms?.db_preflight],

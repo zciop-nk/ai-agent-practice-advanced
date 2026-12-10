@@ -1,11 +1,12 @@
 
-export function prepareCitations(answer, sources) {
+export function prepareCitations(answer, sources, citedIds) {
   const text = typeof answer === "string" ? answer : "";
   const list = Array.isArray(sources) ? sources : [];
   const ids = new Map();
 
   list.forEach((source, index) => {
-    if (typeof source?.id === "string" && !ids.has(source.id)) {
+    if (typeof source?.id === "string" && !ids.has(source.id) &&
+        (!Array.isArray(citedIds) || citedIds.includes(source.id))) {
       ids.set(source.id, index + 1);
     }
   });
@@ -14,10 +15,11 @@ export function prepareCitations(answer, sources) {
   while (text.includes(prefix)) prefix += "X";
 
   const markers = [];
+  const originals = [];
 
   const markdown = text.replace(
     /\[(?:(?:출처(?:\s*ID)?\s*[:：])\s*([^\]\r\n]+)|([a-fA-F0-9]{32,}:\d+:\d+))\]/g,
-    (_, group, bare) => {
+    (original, group, bare) => {
       const parts = (group || bare).split(/[,，;；]/);
       const tokens = [];
 
@@ -34,11 +36,12 @@ export function prepareCitations(answer, sources) {
 
       const marker = `${prefix}${markers.length}END`;
       markers.push(tokens);
+      originals.push(original);
       return marker;
     }
   );
 
-  return {markdown, prefix, markers};
+  return {markdown, prefix, markers, originals};
 }
 
 export function citationPlugin(prepared, anchorPrefix) {
@@ -48,12 +51,24 @@ export function citationPlugin(prepared, anchorPrefix) {
         `(${prepared.prefix}\\d+END)`, "g"
       );
 
+      // Code and user/model-authored links stay literal. No nested anchors.
+      const literal = value => typeof value === "string" ? value.replace(new RegExp(pattern.source,"g"), part => {
+        const i = Number(part.slice(prepared.prefix.length, -3));
+        return prepared.originals?.[i] ?? part;
+      }) : value;
+      function restore(node) {
+        for (const key of ["value","url","alt","identifier","label","title"]) {
+          if (typeof node[key] === "string") node[key] = literal(node[key]);
+        }
+        for (const child of node.children || []) restore(child);
+      }
       function visit(node) {
         if (!Array.isArray(node.children)) return;
 
         node.children = node.children.flatMap(child => {
           if (child.type !== "text") {
-            visit(child);
+            if (["code","inlineCode","link","linkReference","image","imageReference","definition","html"].includes(child.type)) restore(child);
+            else visit(child);
             return [child];
           }
 

@@ -20,3 +20,16 @@ test("markdown retained and generated anchor maps to exact source",()=>{
 test("duplicate IDs map once",()=>{
   assert.deepEqual(prepareCitations(`[출처: ${id},${id}]`,sources).markers,[[1]]);
 });
+
+test("structured citations only link explicitly verified IDs",()=>{
+  assert.deepEqual(prepareCitations(`[출처: ${id}]`,sources,[]).markers,[[null]]);
+  assert.deepEqual(prepareCitations(`[출처: ${id}]`,sources,[id]).markers,[[1]]);
+});
+test("code literals and existing links remain literal",()=>{
+  const original=`[출처: ${id}]`;
+  const p=prepareCitations(original,sources);
+  const tree={children:[{type:"inlineCode",value:p.markdown},{type:"link",url:"https://example.com",children:[{type:"text",value:p.markdown}]}]};
+  citationPlugin(p,"rag")()(tree);
+  assert.equal(tree.children[0].value,original);
+  assert.equal(tree.children[1].children[0].value,original);
+});

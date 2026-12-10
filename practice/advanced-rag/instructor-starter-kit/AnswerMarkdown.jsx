@@ -5,9 +5,9 @@ import remarkGfm from "remark-gfm";
 import {prepareCitations, citationPlugin} from "./answer-citations.mjs";
 
 export default function AnswerMarkdown({
-  id, answer, sources, anchorPrefix
+  id, answer, sources, anchorPrefix, citedIds
 }) {
-  const prepared = prepareCitations(answer, sources);
+  const prepared = prepareCitations(answer, sources, citedIds);
   const plugin = citationPlugin(prepared, anchorPrefix);
 
   return (
