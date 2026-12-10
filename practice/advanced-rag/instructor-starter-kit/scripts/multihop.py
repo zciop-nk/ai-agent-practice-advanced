@@ -7,6 +7,7 @@ extra query and preserve both evidence hops. Not general multi-hop reasoning.
 import re
 from scripts.personal_lexical import exact_terms,count_term,TERM
 from scripts.evidence import strip_notice
+from rag_quality_v4.support import UNTRUSTED
 
 REFERENCE=re.compile(r"(?:참조|관련\s*코드|연결\s*코드|reference)\s*[:：]\s*([A-Za-z][A-Za-z0-9_-]{1,39}|제\s*\d+\s*조)",re.I)
 INTENT=re.compile(r"참조|관련\s*코드|연결\s*(?:코드|문서|규정)|후속\s*(?:코드|문서|규정)|reference",re.I)
@@ -20,7 +21,7 @@ def bridge_status(question,evidence):
     candidates={}
     for row in evidence:
         text=strip_notice(row.get("content") or "",row.get("notice"))
-        if not all(count_term(t,text)>0 for t in anchors):
+        if UNTRUSTED.search(text) or not all(count_term(t,text)>0 for t in anchors):
             continue
         for match in REFERENCE.finditer(text):
             ids=exact_terms(match.group(1))
@@ -53,6 +54,7 @@ def target_candidates(first,second,link):
             continue
         text=strip_notice(row.get("content") or "",row.get("notice"))
         # A mere reference or heading is not a target description.
+        if UNTRUSTED.search(text):continue
         for part in re.split(r"[\r\n]+|(?<=[.!?。])\s+",text):
             rest=REFERENCE.sub("",part)
             if link.get("kind")=="semantic":

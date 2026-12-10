@@ -30,3 +30,39 @@ def review_excerpt(question,rows):
     if not result:return None
     score,_,_,cid,line=max(result)
     return {"source_id":cid,"excerpt":line,"coverage":score,"status":"REVIEW_ONLY"}
+
+def review_window(question, rows):
+    """Experimental review-only candidate for general MRC. Never returns an answer.
+    Keep an exact sentence plus adjacent context; use lexical and character overlap.
+    No model, no gold answer, no threshold promotion.
+    """
+    if UNTRUSTED.search(question):return None
+    anchors=review_terms(question)
+    if not anchors:return None
+    def grams(s):
+        s=compact(s)
+        return {s[i:i+3] for i in range(len(s)-2)}
+    qgrams=grams(" ".join(anchors))
+    candidates=[]
+    for row in rows:
+        text=row.get("content") or row.get("text") or ""
+        if not isinstance(text,str) or UNTRUSTED.search(text):continue
+        matches=list(re.finditer(r"[^\n.!?。]+(?:[.!?。]|$)",text))
+        for i,m in enumerate(matches):
+            sentence=m.group().strip()
+            if not 8<=len(sentence)<=700:continue
+            if NUMBER_REQUEST.search(question) and not NUMBER.search(sentence):continue
+            unit=UNIT_REQUEST.search(question)
+            if unit and not re.search(r"\d+(?:[.,]\d+)?\s*"+re.escape(unit.group(1)),sentence):continue
+            key=compact(sentence)
+            hits=sum(compact(t) in key for t in anchors)
+            overlap=len(qgrams & grams(sentence))/max(1,len(qgrams))
+            score=.65*hits/len(anchors)+.35*overlap
+            if hits<1 or score<.20:continue
+            lo,hi=max(0,i-1),min(len(matches)-1,i+1)
+            excerpt=text[matches[lo].start():matches[hi].end()].strip()
+            if len(excerpt)>1000:excerpt=sentence
+            candidates.append((score,hits,-len(excerpt),str(row["id"]),excerpt))
+    if not candidates:return None
+    score,_,_,cid,excerpt=max(candidates)
+    return {"source_id":cid,"excerpt":excerpt,"coverage":score,"status":"REVIEW_ONLY"}

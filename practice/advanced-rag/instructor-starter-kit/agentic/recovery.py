@@ -13,6 +13,6 @@ def expand_missing_task(task,original):
     existing=set(exact_terms(task))
     anchors=[x for x in exact_terms(original) if x not in existing]
     result=rewrite(task)
-    if len(anchors)==1 and len(result)+len(anchors[0])+1<=1000:
+    if not existing and len(anchors)==1 and len(result)+len(anchors[0])+1<=1000:
         return anchors[0]+" "+result
     return result

@@ -31,15 +31,21 @@ def nli_metrics(rows,scorer):
             gold=LABELS[row["label"]]
             results.append((gold,s))
     calibration=results[::2];test=results[1::2]
-    def rates(items,ent,contra):
-        decisions=[(g,s["entailment"]>=ent and s["contradiction"]<=contra) for g,s in items]
+    def rates(items,ent,contra,margin=0):
+        decisions=[(g,s["entailment"]>=ent and s["contradiction"]<=contra and s["entailment"]-max(s["neutral"],s["contradiction"])>=margin) for g,s in items]
         pos=[a for g,a in decisions if g=="entailment"]
         neg=[a for g,a in decisions if g!="entailment"]
-        return {"true_support_rate":mean(pos),"false_support_rate":mean(neg)}
+        return {"true_support_rate":mean(pos),"false_support_rate":mean(neg),
+                "contradiction_false_support_rate":mean(a for g,a in decisions if g=="contradiction"),
+                "neutral_false_support_rate":mean(a for g,a in decisions if g=="neutral")}
     grid=[{"entailment":e,"contradiction":c,**rates(calibration,e,c)}
           for e in (.70,.80,.90,.95) for c in (.10,.20)]
     best=min(grid,key=lambda x:(x["false_support_rate"],-x["true_support_rate"],-x["entailment"],x["contradiction"]))
-    return {"cases":len(results),"accuracy":mean(max(s,key=s.get)==g for g,s in results),
+    margin_grid=[{"entailment":e,"contradiction":c,"margin":m,**rates(calibration,e,c,m)}
+                 for e in (.70,.80,.90,.95) for c in (.05,.10,.20) for m in (.4,.6,.8)]
+    margin_best=min(margin_grid,key=lambda x:(x["contradiction_false_support_rate"],x["false_support_rate"],-x["true_support_rate"],-x["entailment"],x["contradiction"],-x["margin"]))
+    return {"margin_candidate":margin_best,"heldout_margin_candidate":rates(test,margin_best["entailment"],margin_best["contradiction"],margin_best["margin"]),
+            "cases":len(results),"accuracy":mean(max(s,key=s.get)==g for g,s in results),
             "confusion":{g:{p:sum(g==y and max(s,key=s.get)==p for y,s in results) for p in LABELS} for g in LABELS},
             "calibration_cases":len(calibration),"heldout_cases":len(test),"calibration_grid":grid,
             "candidate":best,"heldout_candidate":rates(test,best["entailment"],best["contradiction"]),
@@ -66,11 +72,14 @@ def mrc_metrics(rows,scorer):
         by_case[row["guid"]]=docs[digest]
     pool=[d for group in docs.values() for d in group]
     emb=LocalHashEmbeddings();backend=LocalSearchBackend(pool,emb)
-    rr=[];ans=[]
+    from rag_quality_v4.review_candidates import review_window
+    rr=[];ans=[];windows=[]
     for row in rows:
         q=row["question"];gold=answer_texts(row)
         is_negative=bool(row["is_impossible"])
         source=by_case[row["guid"]]
+        candidate=review_window(q,source)
+        windows.append({"negative":is_negative,"returned":bool(candidate),"gold":bool(candidate and not is_negative and any(a and a in candidate["excerpt"] for a in gold))})
         if not is_negative:
             wanted={d["id"] for d in source if any(a and a in d["content"] for a in gold)}
             if not wanted:continue
@@ -88,7 +97,8 @@ def mrc_metrics(rows,scorer):
             expanded_ms=(perf_counter()-t)*1000
             expanded_ranked=[d for _,d in sorted(zip(expanded_scores,expanded),key=lambda x:(-x[0],x[1]["id"]))]
             rr.append({"candidate_hit8":hit(candidates,8),"baseline_hit4":hit(candidates,4),"reranked_hit4":hit(reranked,4),"rerank_ms":ms,
-                       "expanded_hit16":hit(expanded,16),"expanded_reranked_hit4":hit(expanded_ranked,4),"expanded_rerank_ms":expanded_ms})
+                       "expanded_hit16":hit(expanded,16),"expanded_rank_only_hit4":hit(expanded,4),"expanded_reranked_hit4":hit(expanded_ranked,4),"expanded_rerank_ms":expanded_ms,
+                       "expanded_pairs":len(expanded),"candidate_pairs":len(candidates)})
         # No source text or generated excerpts in the result artifacts.
         for policy in ("baseline","hybrid"):
             out=query(q,source,strategy=policy,review_candidates=True)
@@ -98,7 +108,11 @@ def mrc_metrics(rows,scorer):
                         "gold_span_present":not is_negative and any(a and a in text for a in gold),
                         "elapsed_ms":out["usage"]["elapsed_ms"]})
     if not rr:raise ValueError("no usable answerable cases")
-    return {"rerank_cases":len(rr),"candidate_hit8":mean(x["candidate_hit8"] for x in rr),
+    return {"review_window_only":{"gold_span_rate":mean(x["gold"] for x in windows if not x["negative"]),
+               "negative_candidate_rate":mean(x["returned"] for x in windows if x["negative"]),"promotion_allowed":False},
+            "expanded_rank_only_hit4":mean(x["expanded_rank_only_hit4"] for x in rr),
+            "mean_expanded_pairs":mean(x["expanded_pairs"] for x in rr),"mean_candidate_pairs":mean(x["candidate_pairs"] for x in rr),
+            "rerank_cases":len(rr),"candidate_hit8":mean(x["candidate_hit8"] for x in rr),
             "baseline_hit4":mean(x["baseline_hit4"] for x in rr),"reranked_hit4":mean(x["reranked_hit4"] for x in rr),
             "mean_rerank_ms":mean(x["rerank_ms"] for x in rr),
             "expanded_hit16":mean(x["expanded_hit16"] for x in rr),"expanded_reranked_hit4":mean(x["expanded_reranked_hit4"] for x in rr),"expanded_mean_ms":mean(x["expanded_rerank_ms"] for x in rr),
