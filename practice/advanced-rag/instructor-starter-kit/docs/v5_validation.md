@@ -1,0 +1,19 @@
+# RAG v5 validation ledger
+
+## Baseline
+- 4860a1c includes Chapter 02 practice and local Markdown changes.
+- User-reported offline regression: 419 passed; build passed.
+- User-reported LCEL LIVE (2 questions): ABSTAIN, ANSWER; three valid citation IDs; no truncated answers. Server 13.507 / 14.911 s. Mean DB preflight+search 7.940 s.
+- The full historical 124-item checklist is not available; no fabricated completion count.
+
+## Batch 1
+- Optional request-scoped personal PostgreSQL connection reuse, same authorization preflight before provider calls, no schema migration, no cross-request cache, no automatic retry.
+- Explicit structured abstention without evidence, incomplete structured output fails closed, legacy teaching defaults unchanged.
+- UI distinguishes incomplete, partial and withheld results; structured cited IDs distinguish actual citations from retrieved candidates.
+- Theme-aware focus, Markdown and evidence styling. Added offline Python and Node tests.
+- Reuse holds a connection/transaction while embedding is generated; assess actual latency and concurrency before promotion. Do not enable shared deployment changes without approval.
+
+## Local verification after CI
+Run existing offline regression, frontend build, and Node tests; use unique pytest basetemp on Windows.
+For a controlled LIVE comparison set RAG_ANSWER_CHAIN=lcel, CHAT_MAX_TOKENS=2000, RAG_PROFILE=1 in the backend process, then compare RAG_PERSONAL_REUSE_CONNECTION=0 vs 1 with the same authorized two questions. No paid automatic retries. Check usage.timings_ms, source IDs, answer_status and actual evidence.
+No guarantee of accuracy, real-world safety, or speed improvement until measured. Future retrieval, document, agent, and UI work is open.

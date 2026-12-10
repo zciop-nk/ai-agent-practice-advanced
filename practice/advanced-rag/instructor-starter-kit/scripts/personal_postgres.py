@@ -58,11 +58,15 @@ def connection():
                 raise ValueError("Personal table permissions missing")
         yield conn,schema
 
+def preflight_on(conn, schema):
+    """Count only on a connection already validated by connection()."""
+    with conn.cursor() as cur:
+        cur.execute(sql.SQL("SELECT count(*) FROM {}.poc_chunks").format(sql.Identifier(schema)))
+        return cur.fetchone()[0]
+
 def preflight():
     with connection() as (conn,schema):
-        with conn.cursor() as cur:
-            cur.execute(sql.SQL("SELECT count(*) FROM {}.poc_chunks").format(sql.Identifier(schema)))
-            return cur.fetchone()[0]
+        return preflight_on(conn, schema)
 
 def vector_literal(v):
     if len(v)!=1536 or any(isinstance(x,bool) or not isinstance(x,(float,int)) or not math.isfinite(x) for x in v):
@@ -80,14 +84,24 @@ def store(rows):
                 ON CONFLICT(id) DO UPDATE SET source=EXCLUDED.source,page=EXCLUDED.page,
                 content=EXCLUDED.content,embedding=EXCLUDED.embedding""").format(sql.Identifier(schema)),values)
 
-def search(vectors,k=4):
+def _validated_vectors(vectors, k):
     if not 1<=k<=10 or not 1<=len(vectors)<=4:
         raise ValueError("Invalid search bounds")
-    vv=[vector_literal(v) for v in vectors]
+    return [vector_literal(v) for v in vectors]
+
+def _search_on(conn, schema, vv, k):
     rows=[]
-    with connection() as (conn,schema):
-        with conn.cursor(row_factory=dict_row) as cur:
-            for i,v in enumerate(vv):
-                cur.execute(sql.SQL("SELECT * FROM {}.poc_match_chunks(%s::extensions.vector,%s)").format(sql.Identifier(schema)),(v,k))
-                rows.extend({**r,"query_index":i,"rank":j} for j,r in enumerate(cur.fetchall(),1))
+    with conn.cursor(row_factory=dict_row) as cur:
+        for i,v in enumerate(vv):
+            cur.execute(sql.SQL("SELECT * FROM {}.poc_match_chunks(%s::extensions.vector,%s)").format(sql.Identifier(schema)),(v,k))
+            rows.extend({**r,"query_index":i,"rank":j} for j,r in enumerate(cur.fetchall(),1))
     return rows
+
+def search_on(conn, schema, vectors, k=4):
+    """Search within an already verified, request-scoped connection."""
+    return _search_on(conn, schema, _validated_vectors(vectors,k), k)
+
+def search(vectors,k=4):
+    vv=_validated_vectors(vectors,k)
+    with connection() as (conn,schema):
+        return _search_on(conn,schema,vv,k)
