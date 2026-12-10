@@ -96,7 +96,7 @@ def exercise(page,width,theme):
             events=[("start",{"thread_id":"fixture-thread"}),("result",{"status":"ABSTAINED","decision":"ABSTAIN","reason":"NO_EVIDENCE","qtype":"simple","sources":[],"usage":{"llm_calls":0,"embedding_calls":1},"subagents":[{}]})]
             return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
         if path=="/api/agent/runs/stream":
-            events=[("start",{"thread_id":"fixture-thread"}),("node",{"node":"retrieve","status":"DONE"}),("result",{"status":"DONE","decision":"ANSWER","answer":LONG,"sources":SOURCES,"usage":{"llm_calls":0,"embedding_calls":0},"materials":[],"verification":{"passed":True}})]
+            events=[("start",{"thread_id":"fixture-thread"}),("node",{"node":"retrieve","status":"DONE"}),("result",{"status":"DONE","decision":"ANSWER","answer":LONG+"\n[출처: 23]","sources":SOURCES,"usage":{"llm_calls":0,"embedding_calls":0},"materials":[],"verification":{"passed":True}})]
             return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
         if path=="/api/agent/runs/fixture-thread":return reply({"status":"DONE"})
         if path.startswith("/api/crud"):
@@ -172,14 +172,22 @@ def exercise(page,width,theme):
     run.click()
     expect(page.locator("#status")).to_have_attribute("data-http-status","200")
     expect(page.locator("#query .source-list li")).to_have_count(24)
-    summary=page.locator("#query summary").first
+    more=page.locator("#query .more-sources")
+    expect(more).not_to_have_attribute("open","")
+    expect(page.locator("#rag-source-24")).not_to_be_visible()
+    more.locator("summary").focus()
+    page.keyboard.press("Enter")
+    expect(page.locator("#rag-source-24")).to_be_visible()
+    page.keyboard.press("Enter")
+    expect(page.locator("#rag-source-24")).not_to_be_visible()
+    summary=page.locator("#query .technical-summary summary")
     summary.focus()
     page.keyboard.press("Enter")
-    expect(page.locator("#query details")).to_have_attribute("open","")
+    expect(page.locator("#query .technical-summary")).to_have_attribute("open","")
     overflow(page)
     snap(page,f"{width}-{theme}-query-long")
     page.keyboard.press("Enter")
-    expect(page.locator("#query details")).not_to_have_attribute("open","")
+    expect(page.locator("#query .technical-summary")).not_to_have_attribute("open","")
     for scenario in ("mock","error","network"):
         state["query"]=scenario;run.click()
         expect(page.locator("#status")).to_have_attribute("data-http-status",{"mock":"200","error":"403","network":""}[scenario])
@@ -316,6 +324,10 @@ def exercise(page,width,theme):
     page.locator("#agent-run").click()
     expect(page.locator("#agent-status")).to_have_attribute("data-status","DONE")
     expect(page.locator("#agent .source-list li")).to_have_count(24)
+    expect(page.locator("#agent-source-24")).not_to_be_visible()
+    page.locator("#agent-answer a.answer-citation").last.click()
+    expect(page.locator("#agent .more-sources")).to_have_attribute("open","")
+    expect(page.locator("#agent-source-24")).to_be_focused()
     page.locator("#agent").get_by_role("button",name="상태",exact=True).click()
     expect(page.locator(".action-result")).to_contain_text("요청 성공")
     overflow(page)

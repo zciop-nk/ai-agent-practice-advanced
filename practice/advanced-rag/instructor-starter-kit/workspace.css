@@ -498,3 +498,5 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .performance-picker .field-hint{min-width:0;overflow-wrap:anywhere}
 
 .review-candidate{margin-top:var(--space-2)!important}.review-candidate blockquote{margin:0;padding:var(--space-3);border-left:2px solid var(--line);background:var(--soft);overflow-wrap:anywhere}
+
+.more-sources{margin-top:var(--space-2)!important;border:1px solid var(--line);border-radius:var(--radius);background:var(--surface)}.more-sources>summary{min-height:var(--control-height);padding:10px 12px;color:var(--accent);font-size:13px;font-weight:600;cursor:pointer}.more-sources>.source-list{padding:0 8px}.more-sources[open]>summary{border-bottom:1px solid var(--line)}

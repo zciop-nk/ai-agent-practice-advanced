@@ -14,3 +14,5 @@
 - Public extractive QA candidate: MIT SQuAD2-trained mDeBERTa, fixed commit 08d6e89, KLUE 24 calibration + 48 disjoint heldout cases. Exact offset spans, null margin, no generated answer and no production integration.
 
 - Optional lean common metadata packing: exact reconstruction before choosing smaller UTF-8 serialization; preserves full evidence text and source fields. Default OFF. Actual o200k_base public tokenizer string counts on same-size synthetic fixture, excluding framing/reasoning; no paid provider calls.
+
+- Browser artifacts 240 generated. Desktop/mobile visual sampling exposed long evidence lists. Keep first six visible; remaining sources use native accessible disclosure, retain IDs and DOM, auto-open all ancestor details on citation navigation. Keyboard and hidden-target regression added; latest CI required.
