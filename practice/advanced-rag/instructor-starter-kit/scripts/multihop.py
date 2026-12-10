@@ -11,10 +11,12 @@ from scripts.evidence import strip_notice
 REFERENCE=re.compile(r"(?:참조|관련\s*코드|연결\s*코드|reference)\s*[:：]\s*([A-Za-z][A-Za-z0-9_-]{1,39}|제\s*\d+\s*조)",re.I)
 INTENT=re.compile(r"참조|연결|후속|관련\s*코드|reference",re.I)
 
-def bridge(question,evidence):
+def bridge_status(question,evidence):
     anchors=exact_terms(question)
-    if not INTENT.search(question) or not anchors or any(not TERM.fullmatch(t) or len(t)>100 for t in anchors):
-        return None
+    if not INTENT.search(question) or not anchors:
+        return "NOT_REQUESTED",None
+    if any(not TERM.fullmatch(t) or len(t)>100 for t in anchors):
+        return "INVALID_IDENTIFIER",None
     candidates={}
     for row in evidence:
         text=strip_notice(row.get("content") or "",row.get("notice"))
@@ -25,9 +27,18 @@ def bridge(question,evidence):
             if len(ids)==1 and ids[0] not in anchors and TERM.fullmatch(ids[0]):
                 candidates.setdefault(ids[0],row["id"])
     if len(candidates)!=1:
-        return None
+        return ("AMBIGUOUS_REFERENCE" if candidates else "NO_REFERENCE"),None
     target,source_id=next(iter(candidates.items()))
-    return {"query":target,"source_id":source_id}
+    return "LINK_FOUND",{"query":target,"source_id":source_id}
+
+def bridge(question,evidence):
+    return bridge_status(question,evidence)[1]
+
+def withhold_incomplete_link(first,status):
+    usage={**first["usage"],"retrieval":{**first["usage"].get("retrieval",{}),
+              "hop_count":1,"successful_hops":1 if first["evidence"] else 0,"hop_status":status,"selected":0}}
+    if "context_chars" in usage["retrieval"]:usage["retrieval"]["context_chars"]=0
+    return {"evidence":[],"usage":usage}
 
 def merge_hops(first,second,link,k=4):
     if not 2<=k<=8:raise ValueError("invalid hop budget")

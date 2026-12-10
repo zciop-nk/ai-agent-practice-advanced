@@ -222,6 +222,8 @@ def classify(exc: BaseException) -> dict:
     if isinstance(exc, timeout_types):
         # the request may have reached the provider: treat like an uncertain paid call
         return {"status": "UNCERTAIN", "code": "TIMEOUT", "retryable": False, "error_type": name}
+    if name == "GroundingExecutionError":
+        return {"status":"FAILED","code":"VERIFIER_EXECUTION_FAILED","retryable":False,"error_type":name}
     if isinstance(exc, (ValueError, TypeError, KeyError)):
         return {"status": "FAILED", "code": "INVALID_DATA", "retryable": False, "error_type": name}
     return {"status": "FAILED", "code": "ERROR", "retryable": True, "error_type": name}

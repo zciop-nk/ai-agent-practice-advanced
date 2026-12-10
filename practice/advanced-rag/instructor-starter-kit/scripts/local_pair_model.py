@@ -29,7 +29,7 @@ def load_cross_encoder(model_dir):
             for i in range(0,len(pairs),4):
                 batch=pairs[i:i+4]
                 inputs=tokenizer([q for q,_ in batch],[d for _,d in batch],
-                                 padding=True,truncation=True,max_length=512,return_tensors="pt")
+                                 padding=True,truncation="only_second",max_length=min(512,int(getattr(model.config,"max_position_embeddings",512))),return_tensors="pt")
                 logits=model(**inputs).logits
                 if tuple(logits.shape)!=(len(batch),1):
                     raise ValueError("invalid cross-encoder output")
@@ -60,16 +60,17 @@ def load_nli(model_dir):
             raise ValueError("NLI batch exceeds bound")
         result=[]
         with lock,torch.inference_mode():
-            for premise,hypothesis in pairs:
-                if len(premise)>12000 or len(hypothesis)>1000:
+            for i in range(0,len(pairs),4):
+                batch=pairs[i:i+4]
+                if any(len(p)>12000 or len(q)>1000 for p,q in batch):
                     raise ValueError("NLI input exceeds bound")
-                inputs=tokenizer(premise,hypothesis,truncation=False,return_tensors="pt")
+                inputs=tokenizer([p for p,_ in batch],[q for _,q in batch],padding=True,truncation=False,return_tensors="pt")
                 if inputs["input_ids"].shape[-1]>min(512,int(getattr(model.config,"max_position_embeddings",512))):
                     raise ValueError("NLI input exceeds token budget; no silent truncation")
                 logits=model(**inputs).logits
-                if tuple(logits.shape)!=(1,3):
+                if tuple(logits.shape)!=(len(batch),3):
                     raise ValueError("invalid NLI output")
-                probabilities=torch.softmax(logits,dim=-1)[0].tolist()
-                result.append({labels[i]:p for i,p in enumerate(probabilities)})
+                for probabilities in torch.softmax(logits,dim=-1).tolist():
+                    result.append({labels[j]:p for j,p in enumerate(probabilities)})
         return result
     return score

@@ -8,7 +8,7 @@ from scripts.personal_lexical import personal_terms,personal_bm25
 from scripts.personal_ranking import select_personal
 from scripts.query_rewrite import build_queries
 from scripts.retrieval_policy import evidence_budget
-from scripts.multihop import bridge,aggregate
+from scripts.multihop import bridge_status,aggregate,withhold_incomplete_link
 from scripts.eval_v5_retrieval import CASES,metrics,fixture_rows
 from scripts.eval_v6_challenge import CASES as CHALLENGE,corpus
 
@@ -49,9 +49,11 @@ def evaluate_set(rows,cases):
             start=perf_counter()
             got=search(backend,emb,q,policy)
             if policy=="linked_hop":
-                link=bridge(q,got["evidence"])
+                status,link=bridge_status(q,got["evidence"])
                 if link:
                     got=aggregate(got,search(backend,emb,link["query"],policy,True),link)
+                elif status!="NOT_REQUESTED":
+                    got=withhold_incomplete_link(got,status)
             ev=got["evidence"]
             k=got["usage"]["retrieval"]["final_k"]
             m=metrics([(x["source"],x["page"]) for x in ev],gold,k=k)

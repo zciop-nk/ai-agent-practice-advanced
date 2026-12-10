@@ -31,3 +31,20 @@ def test_explicit_threshold_configuration():
 def test_model_failure_not_grounding_rejection():
     with pytest.raises(GroundingExecutionError):
         check_nli("점검한다. [출처: a]",[row("a","점검한다.")],lambda pairs:[])
+
+def test_ambiguous_link_returns_no_evidence(monkeypatch):
+    from api import index
+    from scripts.multihop import bridge_status
+    first={"evidence":[row("a","VPN-01 참조: VPN-02"),row("b","VPN-01 참조: VPN-03")],
+           "usage":{"retrieval":{"final_k":2}}}
+    assert bridge_status("VPN-01 참조 문서",first["evidence"])[0]=="AMBIGUOUS_REFERENCE"
+    monkeypatch.setenv("RAG_PERSONAL_MULTIHOP","1")
+    monkeypatch.setattr(index,"_retrieve_personal_once",lambda s: first)
+    result=index.retrieve_personal({"question":"VPN-01 참조 문서","live":True})
+    assert not result["evidence"]
+    assert result["usage"]["retrieval"]["hop_status"]=="AMBIGUOUS_REFERENCE"
+
+def test_agent_verifier_execution_failure_not_retryable():
+    from agentic.harness import classify
+    assert classify(GroundingExecutionError("private"))["code"]=="VERIFIER_EXECUTION_FAILED"
+    assert not classify(GroundingExecutionError("private"))["retryable"]
