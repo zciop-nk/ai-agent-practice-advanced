@@ -437,3 +437,9 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .crud-filter>button{justify-self:start}
 .retrieval-evaluation .quality-filter{display:flex;flex-wrap:wrap}
 @media(max-width:480px){.lab-panel .actions button{max-width:100%}.agent-next{padding:var(--space-2)}}
+
+.pdf-review-page{display:grid;gap:8px;min-width:0;margin-block:12px}
+.pdf-review-page svg{width:100%;height:auto;background:#fff;border:1px solid var(--line);border-radius:6px}
+.context-option{display:grid;gap:8px;min-width:0}
+.context-option label{display:flex;gap:8px;align-items:flex-start;overflow-wrap:anywhere}
+.context-option p{overflow-wrap:anywhere}
