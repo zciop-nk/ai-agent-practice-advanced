@@ -43,7 +43,14 @@ def shape():
     reference={"decision":"ANSWER","sentences":[{"text":s,"sources":[f"S{i}"]} for i,s in enumerate(statements,1)]}
     decoded=decode(reference,state)
     validate_sources(decoded,{r["id"] for r in rows});check_quantities(decoded.answer,rows)
-    return {**sizes(state),"selected_chunks":3,"context_chars":1521,
+    from scripts.lean_answer import LeanAnswer,messages as lean_messages,decode_lean
+    lean_ref={"d":"A","s":[{"t":x["text"],"r":x["sources"]} for x in reference["sentences"]]}
+    lean_decoded=decode_lean(lean_ref,state)
+    assert lean_decoded==decoded
+    lean=region_metrics(lean_messages(state),LeanAnswer)
+    return {**sizes(state),"lean_input_bytes":lean["message_utf8_bytes"]+lean["schema_utf8_bytes"],
+            "lean_output_bytes":len(dump(lean_ref).encode()),"lean_citation_roundtrip":True,
+            "selected_chunks":3,"context_chars":1521,
             "output_before_bytes":len(dump(decoded.model_dump()).encode()),"output_after_bytes":len(dump(reference).encode()),
             "citation_roundtrip":True,"scope":"synthetic size-matched input only, not same factual content or real provider token count"}
 

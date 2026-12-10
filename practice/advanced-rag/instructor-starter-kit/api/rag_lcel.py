@@ -81,17 +81,21 @@ def answer_chain(model, build_messages):
 
 def compact_chain(model,mode,state):
     from scripts.compact_answer import CompactAnswer,compact_messages,decode,region_metrics
-    messages=compact_messages(state,extractive=mode=="extractive")
-    metrics=region_metrics(messages,CompactAnswer)
+    from scripts.lean_answer import LeanAnswer,enabled,messages as lean_messages,decode_lean
+    lean=enabled()
+    schema=LeanAnswer if lean else CompactAnswer
+    messages=(lean_messages if lean else compact_messages)(state,extractive=mode=="extractive")
+    metrics=region_metrics(messages,schema)
+    metrics["wire_format"]="lean" if lean else "compact"
     def build(_):
         return {"system":messages[0][1],"payload":messages[1][1]}
     def parse(out):
         raw=out.get("raw")
         if out.get("parsing_error") is not None or out.get("parsed") is None:raise StructuredOutputError(raw)
-        try:answer=decode(out["parsed"],state)
+        try:answer=(decode_lean if lean else decode)(out["parsed"],state)
         except ValueError as exc:raise StructuredOutputError(raw) from exc
         return {"parsed":answer,"raw":raw}
-    structured=model.with_structured_output(CompactAnswer,method="json_schema",strict=True,include_raw=True)
+    structured=model.with_structured_output(schema,method="json_schema",strict=True,include_raw=True)
     return (RunnableLambda(build)|PROMPT|structured|RunnableLambda(parse)).with_config(run_name="chapter02-rag-lcel-compact"),metrics
 
 def _prepare(model,build_messages):

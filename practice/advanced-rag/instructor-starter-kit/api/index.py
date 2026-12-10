@@ -428,7 +428,12 @@ def _build_messages(s: State) -> list:
 
 def answer_execution(s):
     from scripts.answer_budget import prepare,reasoning_kwargs
+    from scripts.lean_answer import enabled,output_cap
     cap=chat_max_tokens()
+    if enabled():
+        if os.getenv("RAG_ANSWER_CHAIN","legacy").strip().lower()!="lcel" or os.getenv("RAG_COMPACT_ANSWER")!="1":
+            raise ValueError("lean answer requires compact LCEL")
+        cap=output_cap(cap)
     if os.getenv("RAG_ANSWER_CHAIN","legacy").strip().lower()!="lcel":
         return s,cap,{},{}
     prepared,cap,stats=prepare(s,cap)
