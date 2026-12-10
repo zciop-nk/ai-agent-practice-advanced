@@ -258,6 +258,9 @@ def layout_details(page, rulings, images):
         result["table_cells"]=[{"row":i+1,"column":j+1,**cell} for i,row in enumerate(grid) for j,cell in enumerate(row)]
     elif grid and review_geometry(page)["possible_separated_columns"] and not rulings:
         result["column_order"]=[[row[j]["region_index"] for row in grid] for j in range(len(grid[0]))]
+    from .structure_v8 import ruled_cells,column_candidate
+    result["merged_cell_candidate"]=ruled_cells(page,rulings)
+    result["reading_order_candidate"]=column_candidate(page) if not rulings else None
     for image in images:
         l,b,r,t=image
         matches=[]
