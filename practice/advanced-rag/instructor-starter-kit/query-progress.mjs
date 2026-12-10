@@ -1,6 +1,6 @@
 // 진행 단계만 표시한다. 검증된 최종 결과가 없으면 실패로 처리한다.
-const stages=["accepted","routed","retrieved","answer_validated"];
-export function progressParser(onStage){
+const stages=["accepted","routed","retrieved","answer_ready","answer_validated"];
+export function progressParser(onStage,expectedMode){
  let buffer="",terminal=null,stage=-1;
  return {
   push(chunk){
@@ -20,6 +20,11 @@ export function progressParser(onStage){
      stage=next;onStage(data.stage);
     }else if(name==="result"){
      if(!data||!["MOCK","LIVE"].includes(data.mode)||typeof data.answer!=="string"||!Array.isArray(data.sources)||!data.usage)throw Error("INVALID_RESULT");
+     if(expectedMode&&data.mode!==expectedMode)throw Error("MODE_MISMATCH");
+     if(data.answer_status!=null&&!["ANSWER","PARTIAL","ABSTAIN"].includes(data.answer_status))throw Error("INVALID_STATUS");
+     if(data.usage.truncated===true||!data.answer.trim())throw Error("INCOMPLETE_ANSWER");
+     if(stage===4&&data.verification_status!=="PASSED")throw Error("VERIFICATION_MISMATCH");
+     if(data.verification_status==="REJECTED"&&(data.answer_status!=="ABSTAIN"||data.cited_source_ids?.length))throw Error("VERIFICATION_MISMATCH");
      terminal={kind:"json",status:200,ok:true,body:data};
     }else if(name==="error"){
      const trace=typeof data.trace_id==="string"&&/^[a-f0-9]{32}$/.test(data.trace_id)?data.trace_id:null;
@@ -40,7 +45,7 @@ export async function streamQuery(question,live,token,signal,onStage){
   if(!res.ok)return {kind:"json",status:res.status,ok:false,body:{detail:"스트리밍 요청을 실행하지 못했어요."}};
   if(!res.body||!res.headers.get("content-type")?.includes("text/event-stream"))throw Error("INVALID_CONTENT_TYPE");
   reader=res.body.getReader();
-  const decoder=new TextDecoder(),parser=progressParser(onStage);
+  const decoder=new TextDecoder(),parser=progressParser(onStage,live?"LIVE":"MOCK");
   for(;;){
    const {value,done}=await reader.read();
    if(done)break;

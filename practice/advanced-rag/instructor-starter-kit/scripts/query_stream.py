@@ -25,7 +25,7 @@ def stream_events(body,graph,format_result):
         previous=None
         for state in iterator:
             final=state
-            stage="answer_validated" if "answer" in state else "retrieved" if "evidence" in state else "routed" if "route" in state else None
+            stage=("answer_validated" if state.get("verification_status")=="PASSED" else "answer_ready") if "answer" in state else "retrieved" if "evidence" in state else "routed" if "route" in state else None
             if stage and stage!=previous:
                 previous=stage
                 yield event("progress",{"stage":stage})

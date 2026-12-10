@@ -4,6 +4,10 @@ Each cited line or sentence must be a normalized substring of one of its own
 sources. This intentionally rejects paraphrases and is opt-in.
 """
 import re
+
+class GroundingExecutionError(RuntimeError):
+    """검증기 실행 실패. 근거 불일치와 구분한다."""
+
 from scripts.answer_guard import CITE
 from scripts.evidence import strip_notice
 
@@ -60,17 +64,20 @@ def check_nli(answer,evidence,scorer,*,min_entailment=.90,max_contradiction=.20)
         raise ValueError("invalid NLI thresholds")
     claims=nli_claims(answer,evidence)
     pairs=[(source,claim) for claim,sources in claims for source in sources]
-    scores=list(scorer(pairs))
+    try:
+        scores=list(scorer(pairs))
+    except Exception as exc:
+        raise GroundingExecutionError("NLI execution failed") from exc
     if len(scores)!=len(pairs):
-        raise ValueError("invalid NLI score count")
+        raise GroundingExecutionError("invalid NLI score count")
     pos=0
     for _,sources in claims:
         current=scores[pos:pos+len(sources)]
         pos+=len(sources)
         for s in current:
             if not isinstance(s,dict) or set(s)!={"entailment","neutral","contradiction"}:
-                raise ValueError("invalid NLI labels")
+                raise GroundingExecutionError("invalid NLI labels")
             if not all(type(v) in (float,int) and math.isfinite(v) and 0<=v<=1 for v in s.values()) or abs(sum(s.values())-1)>.01:
-                raise ValueError("invalid NLI probabilities")
+                raise GroundingExecutionError("invalid NLI probabilities")
         if max(s["entailment"] for s in current)<min_entailment or any(s["contradiction"]>max_contradiction for s in current):
             raise ValueError("NLI grounding rejected")

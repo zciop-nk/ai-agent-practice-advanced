@@ -45,15 +45,29 @@ def merge_hops(first,second,link,k=4):
         if len(selected)==k:break
     return selected
 
-def aggregate(first,second,link):
+def aggregate(first,second,link,*,max_chars=None):
     a,b=first["usage"],second["usage"]
     # 근거 개수는 프로파일링 유무와 무관한 실행 정책이다.
     k=a.get("retrieval",{}).get("final_k",4)
     evidence=merge_hops(first["evidence"],second["evidence"],link,k)
+    first_ids={r["id"] for r in first["evidence"]}
+    target_ids={r["id"] for r in second["evidence"]
+                if r["id"] not in first_ids and count_term(link["query"],r["content"])}
+    def complete(rows):
+        ids={r["id"] for r in rows}
+        return link["source_id"] in ids and bool(ids & target_ids)
+    status="COMPLETE" if complete(evidence) else "NO_LINKED_EVIDENCE"
+    if max_chars is not None and status=="COMPLETE":
+        from scripts.retrieval_policy import context_budget
+        evidence=context_budget(evidence,max_chars)
+        if not complete(evidence):
+            status="CONTEXT_LIMIT"
+    if status!="COMPLETE":
+        evidence=[]
     usage={**a,"embedding_calls":a.get("embedding_calls",0)+b.get("embedding_calls",0),
            "http_requests":{key:a.get("http_requests",{}).get(key,0)+b.get("http_requests",{}).get(key,0)
                             for key in set(a.get("http_requests",{}))|set(b.get("http_requests",{}))}}
-    retrieval={**a.get("retrieval",{}),"hop_count":2,"selected":len(evidence)}
+    retrieval={**a.get("retrieval",{}),"hop_count":2,"hop_status":status,"successful_hops":2 if status=="COMPLETE" else 1,"selected":len(evidence)}
     for key in ("db_search_queries","candidates","keyword_search_queries","embedding_cache_hits"):
         if key in a.get("retrieval",{}) or key in b.get("retrieval",{}):
             retrieval[key]=a.get("retrieval",{}).get(key,0)+b.get("retrieval",{}).get(key,0)

@@ -227,26 +227,18 @@ def retrieve_personal(s: State):
     if os.getenv("RAG_PERSONAL_MULTIHOP")!="1":
         return first
     from scripts.multihop import bridge,aggregate
-    from scripts.retrieval_policy import context_budget
     link=bridge(s["question"],first["evidence"])
     if not link:
         return first
     second=_retrieve_personal_once({**s,"question":link["query"]},followup=True)
-    result=aggregate(first,second,link)
-    if os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1":
-        result["evidence"]=context_budget(result["evidence"])
-        details=result["usage"]["retrieval"]
-        details["selected"]=len(result["evidence"])
-        if "context_chars" in details:
-            details["context_chars"]=sum(len(r["content"]) for r in result["evidence"])
-    return result
+    return aggregate(first,second,link,max_chars=12000 if os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1" else None)
 
 def _retrieve_personal_once(s: State, *, followup=False):
     from scripts import personal_postgres as pg
     from scripts.evidence import CANDIDATES
     from scripts.personal_ranking import select_personal, MODES, FULL_MODES
     from scripts.personal_lexical import personal_terms
-    from scripts.retrieval_policy import evidence_budget, context_budget
+    from scripts.retrieval_policy import evidence_budget, context_budget, configured_relevance
     from scripts.query_rewrite import build_queries
     from langchain_openai import OpenAIEmbeddings
     from contextlib import nullcontext
@@ -269,6 +261,7 @@ def _retrieve_personal_once(s: State, *, followup=False):
     bounded_context=os.getenv("RAG_PERSONAL_CONTEXT_BUDGET")=="1"
     rewrite_enabled=not followup and os.getenv("RAG_PERSONAL_QUERY_REWRITE")=="1"
     strict_filter=os.getenv("RAG_PERSONAL_STRICT_RELEVANCE")=="1"
+    relevance_options=configured_relevance(os.environ) if strict_filter else None
     timings = {}
     sent = {}
     cache_enabled = os.getenv("RAG_PERSONAL_EMBED_CACHE") == "1"
@@ -315,7 +308,8 @@ def _retrieve_personal_once(s: State, *, followup=False):
     started = perf_counter()
     final_k=evidence_budget(queries if composite else queries[:1],adaptive)
     evidence = select_personal(rows, queries, ranking, k=final_k,
-                               reranker=reranker,exact_filter=exact_filter,strict_filter=strict_filter,variants=variants)
+                               reranker=reranker,exact_filter=exact_filter,strict_filter=strict_filter,variants=variants,
+                               relevance_options=relevance_options)
     if bounded_context:
         evidence=context_budget(evidence)
     timings["evidence_selection"] = round((perf_counter()-started)*1000,2)
@@ -328,7 +322,8 @@ def _retrieve_personal_once(s: State, *, followup=False):
             "keyword_search_queries":lexical_queries,
             "adaptive_k":adaptive,"reranker":reranker_mode,
             "exact_filter":exact_filter,"query_variants":len(queries)-1 if variants else 0,
-            "strict_relevance":strict_filter,"context_chars":sum(len(e["content"]) for e in evidence),
+            "strict_relevance":strict_filter,"relevance_options":relevance_options,
+            "context_chars":sum(len(e["content"]) for e in evidence),
             "fast_preflight":os.getenv("RAG_PERSONAL_FAST_PREFLIGHT")=="1",
             "embedding_cache_enabled":cache_enabled,"embedding_cache_hits":cache_hits} if profile else {})}}}
 

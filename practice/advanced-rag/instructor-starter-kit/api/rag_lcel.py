@@ -102,4 +102,5 @@ def invoke(model, state, build_messages):
         raise
     return {"answer": ABSTAIN if answer.decision == "ABSTAIN" else answer.answer,
             "cited_source_ids": answer.citations, "answer_status": answer.decision,
+            "verification_status":"NOT_APPLICABLE" if answer.decision=="ABSTAIN" else "PASSED",
             "raw": result["raw"]}

@@ -19,7 +19,9 @@ def exact_match_required(rows,query):
     if not terms:
         return rows
     valid=[t for t in terms if len(t)<=100 and TERM.fullmatch(t)]
-    return [r for r in rows if any(count_term(t,strip_notice(r.get("content") or "",r.get("notice")))>0
+    if len(valid)!=len(terms):
+        return []
+    return [r for r in rows if all(count_term(t,strip_notice(r.get("content") or "",r.get("notice")))>0
                                     for t in valid)]
 
 def rerank_candidates(rows, query, scorer, limit=16):
@@ -70,3 +72,11 @@ def strict_relevance(rows, query, *, min_terms=2, min_similarity=.55):
         if ids or (terms and matched>=min(min_terms,len(terms))) or (dense and matched>=1):
             selected.append(row)
     return selected
+
+def configured_relevance(environ):
+    """검증된 운영 정책은 명시적 설정으로만 변경한다."""
+    terms=int(environ.get("RAG_PERSONAL_MIN_TERMS","2"))
+    similarity=float(environ.get("RAG_PERSONAL_MIN_SIMILARITY",".55"))
+    if not 1<=terms<=4 or not math.isfinite(similarity) or not 0<=similarity<=1:
+        raise ValueError("invalid relevance configuration")
+    return {"min_terms":terms,"min_similarity":similarity}

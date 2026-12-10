@@ -68,7 +68,7 @@ function QueryProgress({stage}){
   const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-start)/1000)),1000);
   return ()=>clearInterval(timer);
  },[]);
- return <div className="query-progress"><p className="working" role="status">{{accepted:'요청을 접수했어요.',routed:'질문 유형을 확인했어요.',retrieved:'검색을 완료했어요. 답변을 준비하고 있어요.',answer_validated:'답변 준비가 완료됐어요.'}[stage]||'질문을 처리하고 있습니다…'}</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
+ return <div className="query-progress"><p className="working" role="status">{{accepted:'요청을 접수했어요.',routed:'질문 유형을 확인했어요.',retrieved:'검색을 완료했어요. 답변을 준비하고 있어요.',answer_ready:'답변 준비가 완료됐어요.',answer_validated:'설정된 근거 검사를 통과했어요.'}[stage]||'질문을 처리하고 있습니다…'}</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
 }
 function queryPartial(result){return result?.ok&&result.body?.answer_status==="PARTIAL";}
 function agentTone(r){return r.status==="ABSTAINED"||r.decision==="ABSTAIN"?"warning":["CANCELLED","CANCELED","RUNNING","PENDING"].includes(r.status)?"neutral":r.status==="DONE"?(r.decision==="ANSWER"?"success":"warning"):"error";}
