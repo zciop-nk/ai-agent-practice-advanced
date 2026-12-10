@@ -578,7 +578,15 @@ def query(body: Query, authorization: str = Header(default="")):
     try:
         from time import perf_counter
         started=perf_counter()
-        result=graph.invoke(query_state(body), config={"recursion_limit":8})
+        state=query_state(body)
+        if os.getenv("RAG_ANSWER_CHAIN","legacy").strip().lower()=="lcel":
+            # Chapter 02 B5: plain Python sequential LCEL path; keep query context.
+            state.update(route(state))
+            state.update(retrieve(state))
+            state.update(specialist(state))
+            result=state
+        else:
+            result=graph.invoke(state,config={"recursion_limit":8})
         return _query_result(body,result,started)
     except Exception as exc:
         trace_id = uuid.uuid4().hex
