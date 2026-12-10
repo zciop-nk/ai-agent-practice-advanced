@@ -64,6 +64,44 @@ jobs:
         with:
           name: v6-relevance-reports
           path: practice/advanced-rag/instructor-starter-kit/v6-relevance-*.json
+      - name: 검색 기능 조합 비교
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: python -m scripts.eval_v7_combinations > v7-combinations.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v7-combinations
+          path: practice/advanced-rag/instructor-starter-kit/v7-combinations.json
+      - name: Compact prompt serialization comparison
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: python -m scripts.eval_v9_prompt > v9-prompt-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v9-prompt-report
+          path: practice/advanced-rag/instructor-starter-kit/v9-prompt-report.json
+      - name: Historical LIVE baseline shape and v9 retrieval comparison
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: |
+          python -m scripts.eval_v9_baseline > v9-baseline-report.json
+          python -c 'import json; r=json.load(open("v9-baseline-report.json")); print(json.dumps({k:v for k,v in r.items() if k!="sets"},ensure_ascii=False)); print(json.dumps({s:{p:{k:v for k,v in d.items() if k!="items"} for p,d in x.items()} for s,x in r["sets"].items()},ensure_ascii=False))'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v9-baseline-report
+          path: practice/advanced-rag/instructor-starter-kit/v9-baseline-report.json
+      - name: Bounded retrieval and chunking policy grid
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: python -m scripts.eval_v16_policy_grid
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v16-policy-grid
+          path: practice/advanced-rag/instructor-starter-kit/v16-policy-grid.json
       - name: Chapter 02 offline lab and extension
         working-directory: book/lessons/advanced-rag/chapter02
         env:
@@ -97,9 +135,54 @@ jobs:
       - run: npm run build
       - run: python -m pip install playwright==1.52.0
       - run: python -m playwright install --with-deps chromium
+      - run: npm install --no-save --package-lock=false --ignore-scripts axe-core@4.10.3
       - run: python scripts/ui_browser_qa.py
+        env:
+          UI_AXE_AUDIT: '1'
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: ui-browser-screenshots
           path: practice/advanced-rag/instructor-starter-kit/ui-qa-artifacts/
+
+  parent-db:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    services:
+      postgres:
+        image: pgvector/pgvector:1.0.0-pg16
+        env:
+          POSTGRES_DB: parent_ci
+          POSTGRES_PASSWORD: ci-only-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U postgres -d parent_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      PARENT_CI_DB: '1'
+      PYTHON_DOTENV_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m scripts.ci_parent_db
+      - run: python -m scripts.ci_vector_db
+      - run: python -m scripts.ci_vector_scale
+      - run: python -m scripts.ci_vector_scale --dimensions 1536
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-vector-scale
+          path: practice/advanced-rag/instructor-starter-kit/ci-vector-scale*.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-vector-performance
+          path: practice/advanced-rag/instructor-starter-kit/ci-vector-performance.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ci-parent-performance
+          path: practice/advanced-rag/instructor-starter-kit/ci-parent-performance.json

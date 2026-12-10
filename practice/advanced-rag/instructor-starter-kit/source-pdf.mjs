@@ -16,3 +16,19 @@ export async function pdfHash(file,subtle=globalThis.crypto?.subtle) {
  const hash=await subtle.digest("SHA-256",bytes);
  return [...new Uint8Array(hash)].map(n=>n.toString(16).padStart(2,"0")).join("");
 }
+
+export function validateReview(report,hash,sources){
+ if(report?.schema!=="pdf-review-v1"||report.original_sha256!==hash||!Array.isArray(report.pages)||report.pages.length>4)throw Error("REVIEW_IDENTITY");
+ const norm=s=>String(s??"").replace(/\s+/g,"");
+ const valid=sourceCandidates(sources).filter(s=>s.hash===hash);
+ const out=[];
+ for(const p of report.pages){
+  if(!Number.isSafeInteger(p.page)||!valid.some(s=>s.page===p.page)||!Number.isSafeInteger(p.width)||!Number.isSafeInteger(p.height)||p.width<1||p.height<1||p.width*p.height>1500000)continue;
+  if(typeof p.png_base64!=="string"||p.png_base64.length>8000000||!p.png_base64.startsWith("iVBORw0KGgo")||!/^[A-Za-z0-9+/]+={0,2}$/.test(p.png_base64)||!Array.isArray(p.marks)||p.marks.length>64)continue;
+  const texts=sources.filter(s=>s.page===p.page&&valid.some(v=>v.id===s.id)).map(s=>norm(s.source_excerpt)).filter(Boolean);
+  const marks=p.marks.filter(m=>typeof m.excerpt==="string"&&m.excerpt.length<=700&&norm(m.excerpt).length>0&&texts.some(t=>t.includes(norm(m.excerpt)))&&Array.isArray(m.rect)&&m.rect.length===4&&m.rect.every(Number.isSafeInteger)&&m.rect[0]>=0&&m.rect[1]>=0&&m.rect[0]<m.rect[2]&&m.rect[1]<m.rect[3]&&m.rect[2]<=p.width&&m.rect[3]<=p.height);
+  if(marks.length)out.push({page:p.page,width:p.width,height:p.height,png_base64:p.png_base64,marks});
+ }
+ if(!out.length)throw Error("NO_MATCHED_LOCATION");
+ return out;
+}

@@ -1,5 +1,8 @@
+import {PerformanceComparison} from './PerformancePanel.jsx';
 import React,{useState,useRef,useEffect} from 'react';
 import {diagnoseCase,diagnosticLabels} from './retrieval-diagnostics.mjs';
+import CombinationEvaluation from './CombinationEvaluation.jsx';
+import AnswerEvaluation from './AnswerEvaluation.jsx';
 const names={ANSWER:'원문 발췌',PARTIAL:'일부 근거',ABSTAIN:'보류'};
 const mean=(rows,key)=>rows.length?Math.round(rows.reduce((n,r)=>n+(r[key]||0),0)/rows.length):null;
 const policyNames={vector:'Vector',candidate_hybrid:'후보 Hybrid',candidate_hybrid_filtered:'후보 Hybrid + 필터',full_hybrid:'전체 Hybrid',full_hybrid_filtered:'전체 Hybrid + 필터'};
@@ -56,6 +59,7 @@ export default function QualityPanel(){
    <dl className="quality-definition"><div><dt>평가 범위</dt><dd>고정 개발 질문 · 판정 일치 여부</dd></div><div><dt>검색 방식</dt><dd>로컬 문자 기반 임베딩</dd></div><div><dt>외부 모델·DB</dt><dd>사용하지 않음</dd></div><div><dt>실제 답변 정확도</dt><dd>이 평가에서 측정하지 않음</dd></div></dl>
    <div className="actions"><button type="button" className="primary" disabled={busy} onClick={run}>{busy?'평가 실행 중…':result?'다시 평가하기':'평가 실행하기'}</button></div>
    <p className="quality-footnote">실행 시간은 서버 환경에 따라 달라질 수 있으며 토큰 비용과 동일한 지표가 아닙니다.</p>
+   <nav className="quality-jump" aria-label="평가 영역 바로가기">{[["quality-search-title","검색 품질"],["quality-answer-title","답변 품질"],["quality-live-title","실제 실행 성능"]].map(([id,label])=><button type="button" key={id} onClick={()=>{const target=document.getElementById(id);target?.focus({preventScroll:true});target?.scrollIntoView({block:"start"});}}>{label} <span aria-hidden="true">↘</span></button>)}</nav>
   </div>
   <div className="result-pane" data-empty={!result&&!busy&&!error} aria-busy={busy}><header className="pane-heading"><h3>비교 결과</h3></header>
    {busy&&<p className="working" role="status">두 검색 전략을 평가하고 있습니다…</p>}
@@ -68,7 +72,9 @@ export default function QualityPanel(){
     {visible.length?<ol className="quality-case-list">{visible.map(({h,b})=><li key={h.case}><strong>{h.question||h.case}</strong><p className="field-hint">기대 판정 · {names[h.expected]||h.expected}</p><div className="quality-case-states">{[['Vector',b],['Hybrid',h]].map(([label,r])=><span key={label} data-pass={r?.passed===true}>{label} · {names[r?.actual]||r?.actual||'미실행'} · {r?.passed?'일치':'불일치'}</span>)}</div></li>)}</ol>:<p className="field-hint">선택한 범위에 불일치 문항이 없어요.</p>}</section>
     <p role="note">합성 개발셋의 판정 비교이며, 실제 문서 정답 정확도·의미 검증·LIVE 성능을 보장하지 않습니다.</p>
    </div>}
-   <RetrievalEvaluation/>
+   <section className="quality-domain" aria-labelledby="quality-search-title"><h4 id="quality-search-title" tabIndex={-1}>검색 품질</h4><p className="field-hint">검색 순위와 검색 기능 조합을 비교해요.</p><RetrievalEvaluation/><CombinationEvaluation/></section>
+   <section className="quality-domain" aria-labelledby="quality-answer-title"><h4 id="quality-answer-title" tabIndex={-1}>답변 품질</h4><p className="field-hint">기대 판정과 필수 사실, 출처를 검토해요.</p><AnswerEvaluation/></section>
+   <section className="quality-domain" aria-labelledby="quality-live-title"><h4 id="quality-live-title" tabIndex={-1}>실제 실행 성능</h4><p className="field-hint">실제 비교 보고서에서 토큰과 응답 시간을 확인해요.</p><PerformanceComparison/></section>
   </div>
  </div></section>
 }

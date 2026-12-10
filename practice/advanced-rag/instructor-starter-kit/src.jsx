@@ -2,6 +2,7 @@ import AnswerMarkdown from "./AnswerMarkdown.jsx";
 import CrudPanel from './CrudPanel.jsx';
 import SelectField from './SelectField.jsx';
 import QualityPanel from './QualityPanel.jsx';
+import {LivePerformance} from './PerformancePanel.jsx';
 import SyntheticLibrary from './SyntheticLibrary.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import SourcePdfAccess from './SourcePdfAccess.jsx';
@@ -53,12 +54,13 @@ function ModeControl({live,setLive,busy,offline=false,agent=false}) {
  return <div className="mode-field"><span className="field-label">실행 모드 <small>{live?'LIVE':offline?'OFFLINE':'MOCK'}</small></span><label className="mode-control"><input type="checkbox" checked={live} disabled={busy} onChange={e=>setLive(e.target.checked)}/><span>실제 모델 사용 (LIVE)</span></label><p className="field-hint">{live?'LIVE는 승인된 환경에서만 실행할 수 있어요.':offline?'합성 문서만 검색하며 외부 모델을 호출하지 않아요.':agent?'MOCK Agent는 합성 문서를 검색하며 외부 모델을 호출하지 않아요.':'MOCK은 연결만 확인하며 실제 검색을 하지 않아요.'}</p></div>;
 }
 function RawResult({body,status,kind,traceId,id,children}){
- return <details className="technical-summary"><summary>실행 상세 · 원본 API 응답</summary><div className="detail-inner">{children}{(status!=null||kind||traceId)&&<Metrics items={ [['HTTP 상태',status],['응답 유형',kind],['추적 ID (trace_id)',traceId]] }/>}{body!=null&&<pre id={id}>{JSON.stringify(body,null,2)}</pre>}{body==null&&<p className="field-hint">표시할 JSON 응답이 없어요.</p>}</div></details>;
+ return <details className="technical-summary"><summary>실행 상세 · 원본 API 응답</summary><div className="detail-inner">{children}{(status!=null||kind||traceId)&&<Metrics items={ [['HTTP 상태',status],['응답 유형',kind],['추적 ID (trace_id)',traceId]] }/>}{body!=null&&<pre id={id} tabIndex={0} role="region" aria-label="원본 API 응답 JSON">{JSON.stringify(body,null,2)}</pre>}{body==null&&<p className="field-hint">표시할 JSON 응답이 없어요.</p>}</div></details>;
 }
 function Metrics({items}) {
  const valid=items.filter(([,v])=>v!==undefined&&v!==null&&v!=='');
  return valid.length>0?<dl className="metrics" data-count={valid.length}>{valid.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>:null;
 }
+function budgetHeld(result){return result?.body?.usage?.answer_policy?.chat_budget?.status==="ESTIMATE_EXCEEDS";}
 function queryHeld(result){return result?.ok&&(result.body?.answer_status==="ABSTAIN"||result.body?.decision==="ABSTAIN"||(Array.isArray(result.body?.sources)&&result.body.sources.length===0));}
 function queryIncomplete(result){return result?.ok&&result.body?.mode==="LIVE"&&(result.body?.usage?.truncated===true||result.body?.usage?.empty_answer===true||typeof result.body?.answer!=="string"||!result.body.answer.trim());}
 function QueryProgress({stage}){
@@ -68,21 +70,35 @@ function QueryProgress({stage}){
   const timer=setInterval(()=>setElapsed(Math.floor((performance.now()-start)/1000)),1000);
   return ()=>clearInterval(timer);
  },[]);
- return <div className="query-progress"><p className="working" role="status">{{accepted:'요청을 접수했어요.',routed:'질문 유형을 확인했어요.',retrieved:'검색을 완료했어요. 답변을 준비하고 있어요.',answer_validated:'답변 준비가 완료됐어요.'}[stage]||'질문을 처리하고 있습니다…'}</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
+ const steps=[['accepted','접수'],['routed','분류'],['retrieved','근거 검색'],['answer_ready','답변 준비'],['answer_validated','근거 검증']];
+ const index=steps.findIndex(([id])=>id===stage);
+ return <div className="query-progress">{index>=0&&<ol className="execution-steps" aria-label="실행 진행 단계">{steps.map(([id,label],i)=><li key={id} data-state={i<index?'done':i===index?'current':'next'} aria-current={i===index?'step':undefined}>{label}</li>)}</ol>}<p className="working" role="status">{{accepted:'요청을 접수했어요.',routed:'질문 유형을 확인했어요.',retrieved:'검색을 완료했어요. 답변을 준비하고 있어요.',answer_ready:'답변 준비가 완료됐어요.',answer_validated:'설정된 근거 검사를 통과했어요.'}[stage]||'질문을 처리하고 있습니다…'}</p><p className="field-hint">경과 시간 <span aria-live="off">{elapsed}초</span>{elapsed>=10?' · 외부 연결이나 답변 생성에 시간이 걸릴 수 있어요.':''}</p></div>;
 }
 function queryPartial(result){return result?.ok&&result.body?.answer_status==="PARTIAL";}
 function agentTone(r){return r.status==="ABSTAINED"||r.decision==="ABSTAIN"?"warning":["CANCELLED","CANCELED","RUNNING","PENDING"].includes(r.status)?"neutral":r.status==="DONE"?(r.decision==="ANSWER"?"success":"warning"):"error";}
 function agentStatus(s){return ({DONE:"실행 완료",ABSTAINED:"답변 보류",RUNNING:"실행 중",PENDING:"대기 중",CANCELLED:"취소됨",CANCELED:"취소됨",FAILED:"실행 실패",ERROR:"실행 오류"})[s]||s;}
 function Evidence({sources,usage,anchorPrefix,label="참고 근거",citedIds}) {
- return <div className="evidence">{Array.isArray(sources)&&<section className="evidence-section"><h4>{label} <span>{sources.length}개{Array.isArray(citedIds)?' · 인용 '+sources.filter(s=>citedIds.includes(s.id)).length+'개':''}</span></h4>{sources.length===0?<p className="field-hint">조회된 근거가 없습니다.</p>:<ol className="source-list">{sources.map((s,i)=><li key={i} id={anchorPrefix?`${anchorPrefix}-source-${i+1}`:undefined} tabIndex={anchorPrefix?-1:undefined}><span className="source-number">{String(i+1).padStart(2,'0')}</span><div><strong>{s.source||s.document_id||s.id||'출처 미표시'}</strong><p>{[s.page!=null?'페이지 '+s.page:null,s.material,s.version!=null?'버전 '+s.version:null,Array.isArray(citedIds)?(citedIds.includes(s.id)?'답변에 인용됨':'검색 후보'):null].filter(Boolean).join(' · ')}</p>{typeof s.source_excerpt==='string'&&s.source_excerpt&&<details className="source-preview"><summary>검색 근거 내용 보기</summary><div className="source-preview-body">{s.source_excerpt}</div>{s.source_excerpt_truncated&&<p className="source-preview-note">검색된 텍스트의 일부만 표시합니다.</p>}</details>}</div></li>)}</ol>}</section>}{usage&&<Metrics items={ [['임베딩 호출',usage.embedding_calls],['모델 호출',usage.llm_calls]] }/>}</div>;
+ const render=(s,i)=><li key={i} id={anchorPrefix?`${anchorPrefix}-source-${i+1}`:undefined} tabIndex={anchorPrefix?-1:undefined}><span className="source-number">{String(i+1).padStart(2,'0')}</span><div><strong>{s.source||s.document_id||s.id||'출처 미표시'}</strong><p>{[s.page!=null?'페이지 '+s.page:null,s.material,s.version!=null?'버전 '+s.version:null,Array.isArray(citedIds)?(citedIds.includes(s.id)?'답변에 인용됨':'검색 후보'):null].filter(Boolean).join(' · ')}</p>{typeof s.source_excerpt==='string'&&s.source_excerpt&&<details className="source-preview"><summary>검색 근거 내용 보기</summary><div className="source-preview-body">{s.source_excerpt}</div>{s.source_excerpt_truncated&&<p className="source-preview-note">검색된 텍스트의 일부만 표시합니다.</p>}</details>}</div></li>;
+ const first=6;
+ return <div className="evidence">{Array.isArray(sources)&&<section className="evidence-section"><h4>{label} <span>{sources.length}개{Array.isArray(citedIds)?' · 인용 '+sources.filter(s=>citedIds.includes(s.id)).length+'개':''}</span></h4>{sources.length===0?<p className="field-hint">조회된 근거가 없습니다.</p>:<><ol className="source-list">{sources.slice(0,first).map(render)}</ol>{sources.length>first&&<details className="more-sources" key={sources.map(s=>String(s.id)).join('|')}><summary>나머지 근거 {sources.length-first}개 보기</summary><ol className="source-list" start={first+1}>{sources.slice(first).map((s,i)=>render(s,i+first))}</ol></details>}</>}</section>}{usage&&<Metrics items={ [['임베딩 호출',usage.embedding_calls],['모델 호출',usage.llm_calls]] }/>}</div>;
 }
 function ResponseError({result}) {
  if(result.ok)return null;
  const detail=result.body?.detail;
- const message=result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰과 기능 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
+ const message=detail==='서버 처리 시간이 한도를 넘었어요. 자동 재요청하지 않았어요.'?detail:result.kind==='protocol'?'서버 응답 형식 또는 검증 상태가 올바르지 않아요. 결과를 표시하지 않았어요.':result.kind==='network'?'서버 연결을 확인한 뒤 다시 시도하세요.':result.status===401||result.status===403?'인증 토큰과 기능 활성화 설정을 확인하세요.':result.status===503?'서버 또는 연결 설정을 확인하세요.':typeof detail==='string'?detail:'원본 응답에서 오류 정보를 확인하세요.';
  return <p className="error-explanation">{message}</p>;
 }
 
+const workflowSteps={
+ query:['질문과 실행 모드 선택','답변 및 인용 근거 확인','필요시 원문 재검토'],
+ agent:['복합 질문과 실행 조건 입력','검색·검증 진행 확인','결과와 미확인 항목 점검'],
+ documents:['PDF와 자료 범위 확인','파싱 및 등록 결과 확인','문서 버전과 활성 상태 확인'],
+ database:['인증 및 대상 레코드 확인','등록·수정·삭제 선택','반영 결과 재조회'],
+ quality:['평가 종류와 기준 선택','전략별 성능 비교','실패 사례와 개선 후보 검토']
+};
+function WorkflowGuide({active}) {
+ return <details className="workflow-guide" key={active}><summary>작업 순서 확인</summary><ol>{workflowSteps[active].map((step,i)=><li key={step}><span aria-hidden="true">{i+1}</span>{step}</li>)}</ol></details>;
+}
 function Workspace({children}) {
  const [theme,setTheme]=useState(()=>{try{return localStorage.getItem('safety-lab-theme')==='dark'?'dark':'light';}catch{return 'light';}});
  const readPage=()=>{const key=window.location.hash.slice(1);return modules.some(m=>m.id===key)?key:'query';};
@@ -113,6 +129,7 @@ function Workspace({children}) {
     <p>{({query:'산업안전 질문을 입력하고 검색된 근거와 답변을 확인하세요.',agent:'복합 질문을 실행하고 추론 과정과 근거 검증 결과를 확인하세요.',documents:'PDF를 등록하고 문서 처리 결과를 확인하세요.',database:'데이터베이스 레코드를 등록하고 관리하세요.',quality:'동일한 질문으로 검색 전략을 비교하고 실패한 문항을 확인하세요.'})[active]}</p>
     
    </header>
+   <WorkflowGuide active={active}/>
    <div className="pages">{pages.map((page,i)=><div className="task-page" key={modules[i].id} hidden={active!==modules[i].id}>{page}</div>)}</div>
    <footer className="footer"><span>산업안전 AI</span></footer>
   </main>
@@ -120,13 +137,13 @@ function Workspace({children}) {
 }
 
 // Turns a fetch outcome into one of: network failure, HTTP response with JSON body, HTTP response without JSON body.
-async function callQuery(question, live, token, quality=null, signal) {
+async function callQuery(question, live, token, quality=null, signal, previous=null) {
   let response;
   try {
     response = await fetch(quality?'/api/quality/query':'/api/query', {
       signal, method: 'POST',
       headers: { 'Content-Type': 'application/json', ...(live ? { Authorization: 'Bearer ' + token } : {}) },
-      body: JSON.stringify(quality?{question,strategy:quality.strategy,...(quality.documentId?{document_ids:[quality.documentId]}:{})}:{ question, live }),
+      body: JSON.stringify(quality?{question,strategy:quality.strategy,...(quality.documentId?{document_ids:[quality.documentId]}:{})}:{ question, live,...(previous?{previous_question:previous}:{}) }),
     });
   } catch {
     return { kind: 'network', status: null, body: null };
@@ -379,29 +396,30 @@ function AgentPanel() {
             {agentStatus(result.status)}{result.decision==='ABSTAIN'&&result.reason==='NO_EVIDENCE'?' · 확인된 근거 없음':''}<span className="http-label">{result.status}{result.decision?' · '+result.decision:''}</span>
           </p>
           {synthetic && (
-            <p id="agent-material-notice" role="note" style={{ background: '#fef3c7', padding: '0.5rem', fontWeight: 600 }}>
+            <p id="agent-material-notice" role="note" className="material-notice">
               합성 교육 자료를 근거로 한 답변입니다. 실제 법령이나 산업안전 기준이 아닙니다.
             </p>
           )}
           {unclassified && (
-            <p role="note" style={{ background: '#e0e7ff', padding: '0.5rem' }}>분류되지 않은 자료가 포함되어 있습니다. 실제 기준으로 간주하지 마십시오.</p>
+            <p role="note" className="material-notice">분류되지 않은 자료가 포함되어 있습니다. 실제 기준으로 간주하지 마십시오.</p>
           )}
           {result.decision==='ABSTAIN'&&<p className="plain-explanation">{result.reason==='NO_EVIDENCE'?'확인된 근거가 충분하지 않아요. 질문을 구체화하거나 관련 문서를 등록해 보세요.':'답변이 보류됐어요. 실행 상세에서 원본 사유를 확인해 보세요.'}</p>}
           {result.answer && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="agent-answer" answer={result.answer} sources={result.sources} anchorPrefix="agent"/></div>}
           <Evidence sources={result.sources} anchorPrefix="agent"/>
           
-          {(result.unanswered ?? []).length > 0 && <p>근거가 없어 답하지 못한 부분: {result.unanswered.join(', ')}</p>}
+          {(result.unanswered ?? []).length > 0 && <section className="agent-next"><h4>확인하지 못한 질문</h4><ul>{result.unanswered.map((q,i)=><li key={i}>{q}</li>)}</ul><p className="field-hint">해당 부분의 자료를 보완한 뒤 다시 실행해 주세요.</p></section>}
+          {Array.isArray(result.subagents)&&result.subagents.length>0&&<section className="agent-next" aria-label="하위 검색 결과"><h4>하위 검색 결과</h4><ol>{result.subagents.map((a,i)=><li key={a.agent_id||i}><strong>{a.query||a.task_id||'하위 검색 '+(i+1)}</strong> · {({OK:'검색 완료',EMPTY:'근거 미확보',FAILED:'검색 실패'})[a.status]||a.status||'상태 미확인'}</li>)}</ol></section>}
           <RawResult body={result} id="agent-body"><Metrics items={ [['실행 상태 (status)',result.status],['판정 (decision)',result.decision],['판정 사유 (reason)',result.reason],['질문 유형 (qtype)',result.qtype],['서브에이전트',Array.isArray(result.subagents)?result.subagents.length:undefined],['임베딩 호출',result.usage?.embedding_calls],['LLM 호출',result.usage?.llm_calls]] }/></RawResult>
         </div>
       )}
       {(threadId||nodes.length>0||error||actionResult)&&<div className="agent-history"><h4>실행 과정</h4>{threadId && <p className="thread-id">thread_id={threadId}</p>}
       {nodes.length > 0 && (
         <ol id="agent-nodes" style={{ fontSize: 13 }}>
-          {nodes.map((n, i) => <li key={i}><span>{({plan:'질문 계획',classify:'질문 분류',retrieve:'근거 검색',rerank:'근거 재정렬',synthesize:'답변 구성',verify:'답변 검증',finalize:'결과 정리'})[n.node]||n.node}</span>{n.status&&<small>{agentStatus(n.status)}</small>}</li>)}
+          {nodes.map((n, i) => <li key={i}><span>{({guard:'입력 확인',planner:'질문 계획',plan:'질문 계획',classify:'질문 분류',retrieval_agent:'하위 근거 검색',retrieve:'근거 검색',rerank:'근거 재정렬',evidence:'근거 선정',context:'문맥 구성',answer:'답변 생성',synthesize:'답변 구성',verify:'답변 검증',finalize:'결과 정리',withhold:'답변 보류'})[n.node]||n.node}</span>{n.status&&<small>{agentStatus(n.status)}</small>}</li>)}
         </ol>
       )}
       {error && <p role="alert" className="error-explanation">{error}</p>}
-      {actionResult&&<div className="action-result"><p role="status" data-tone={actionResult.ok?'success':'error'}>{({status:'상태 확인',cancel:'취소 요청',resume:'재개'})[actionResult.kind]} · {actionResult.ok?'요청 성공':'요청 실패'} · HTTP {actionResult.status??'응답 없음'}</p><Metrics items={ [['실행 상태 (status)',actionResult.body?.status],['취소 상태',actionResult.body?.cancel]] }/><details><summary>요청 응답 상세</summary><pre>{JSON.stringify(actionResult.body,null,2)}</pre></details></div>}
+      {actionResult&&<div className="action-result"><p role="status" data-tone={actionResult.ok?'success':'error'}>{({status:'상태 확인',cancel:'취소 요청',resume:'재개'})[actionResult.kind]} · {actionResult.ok?'요청 성공':'요청 실패'} · HTTP {actionResult.status??'응답 없음'}</p><Metrics items={ [['실행 상태 (status)',actionResult.body?.status],['취소 상태',actionResult.body?.cancel]] }/><details><summary>요청 응답 상세</summary><pre tabIndex={0} role="region" aria-label="Agent 요청 응답 JSON">{JSON.stringify(actionResult.body,null,2)}</pre></details></div>}
 </div>}
       </div></div>
     </section>
@@ -424,6 +442,7 @@ function QualityResult({body}) {
      <ol className="quality-task-list">{tasks.map((t,i)=>{
        const source=sources.find(s=>s.id===t.source_id);
        return <li key={i}><div className="quality-task-header"><span className="source-number">{String(i+1).padStart(2,'0')}</span><strong>{t.query}</strong><span className="quality-tag" data-match={t.status==='SUPPORTED_EXCERPT'}>{t.status==='SUPPORTED_EXCERPT'?'원문 일치':'근거 미확보'}</span></div>
+        {!t.excerpt&&t.review_candidate?.status==='REVIEW_ONLY'&&typeof t.review_candidate.excerpt==='string'&&<details className="review-candidate"><summary>검토용 원문 후보 보기 · 답변 아님</summary><div className="detail-inner"><p className="field-hint">질문과 일부 일치하지만 의미 검증을 통과한 답변은 아니에요.</p><blockquote>{t.review_candidate.excerpt}</blockquote><p className="quality-source">{t.review_candidate.source||'출처 미확인'} · {t.review_candidate.page??'—'}페이지</p></div></details>}
         {t.excerpt?<><blockquote>{t.excerpt}</blockquote>{source&&<><p className="quality-source">{source.source} · {source.page}페이지{source.version!=null?' · 버전 '+source.version:''}</p><HighlightedSource text={source.text} excerpt={t.excerpt}/></>}</>:<p className="field-hint">선택한 문서에서 해당 질문에 일치하는 원문을 찾지 못했어요.</p>}
        </li>
      })}</ol>
@@ -441,6 +460,8 @@ function App() {
   const [busy, setBusy] = useState(false);
   const [cancelled,setCancelled]=useState(false);
   const [progressEnabled,setProgressEnabled]=useState(false);
+  const [previousQuestion,setPreviousQuestion]=useState('');
+  const [usePrevious,setUsePrevious]=useState(false);
   const [stage,setStage]=useState(null);
   const queryRequest=useRef(null);
   useEffect(()=>()=>queryRequest.current?.abort(),[]);
@@ -462,8 +483,8 @@ function App() {
     .catch(()=>{if(!controller.signal.aborted)setCatalogStatus('error');});
     return ()=>controller.abort();
   },[offline,live,catalogAttempt]);
-  function changeLive(v){setLive(v);setOffline(false);setDocumentId('');setResult(null);}
-  function changeOffline(v){setOffline(v);setDocumentId('');setResult(null);}
+  function changeLive(v){setLive(v);setOffline(false);setDocumentId('');setResult(null);setPreviousQuestion('');setUsePrevious(false);}
+  function changeOffline(v){setOffline(v);setDocumentId('');setResult(null);setPreviousQuestion('');setUsePrevious(false);}
   useResultReveal('query',busy,!!result);
   async function ask(e) {
     e.preventDefault();
@@ -471,8 +492,14 @@ function App() {
     const controller=new AbortController();queryRequest.current=controller;
     setBusy(true);setResult(null);setCancelled(false);setStage(null);
     try {
-      const next=progressEnabled&&!offline?await streamQuery(question,live,token,controller.signal,s=>{if(!controller.signal.aborted)setStage(s)}):await callQuery(question, live, token, offline&&!live?{strategy,documentId}:null,controller.signal);
-      if(!controller.signal.aborted)setResult(next);
+      const previous=live&&usePrevious&&previousQuestion?previousQuestion:null;
+      const next=progressEnabled&&!offline?await streamQuery(question,live,token,controller.signal,s=>{if(!controller.signal.aborted)setStage(s)},previous):await callQuery(question, live, token, offline&&!live?{strategy,documentId}:null,controller.signal,previous);
+      if(!controller.signal.aborted){
+        setResult(next);
+        if(live&&next.ok&&next.kind==='json'&&!queryIncomplete(next)&&question.length<=400&&!previous){
+          setPreviousQuestion(question);setUsePrevious(false);
+        }
+      }
     } finally {
       if(!controller.signal.aborted)setBusy(false);
     }
@@ -499,8 +526,9 @@ function App() {
             {catalogStatus==='error'&&<div className="catalog-error"><p className="field-hint">목록을 불러오지 못했어요. 전체 문서 검색은 가능해요.</p><button type="button" onClick={()=>setCatalogAttempt(n=>n+1)}>목록 다시 불러오기</button></div>}
           </>}
         </div>}
-        {live && <div className="field-group"><label className="field-label" htmlFor="rag-token">서비스 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} /></div>}
-        <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())}>{busy ? '실행 중…' : '질문하기'}</button>{busy&&<button type="button" onClick={cancelQuery}>결과 기다리기 중단</button>}</div>
+        {live && <div className="field-group"><label className="field-label" htmlFor="rag-token">서비스 인증 토큰</label><input id="rag-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => {setToken(e.target.value);setPreviousQuestion('');setUsePrevious(false);setResult(null);}} /></div>}
+        {live&&previousQuestion&&<div className="field-group context-option"><label><input type="checkbox" checked={usePrevious} disabled={busy} onChange={e=>setUsePrevious(e.target.checked)}/> 이전 질문의 대상과 조건 이어받기</label>{usePrevious&&<><p className="field-hint">이전 질문: {previousQuestion}</p><p className="field-hint">이전 답변은 근거로 사용하지 않아요. 현재 질문에만 답합니다.</p>{previousQuestion.length+question.length+1>1000&&<p role="alert">이전 질문과 현재 질문을 합쳐 1000자 이내로 작성해 주세요.</p>}</>}<button type="button" disabled={busy} onClick={()=>{setPreviousQuestion('');setUsePrevious(false)}}>이전 질문 지우기</button></div>}
+        <div className="actions"><button className="primary" disabled={busy||!question.trim()||(live&&!token.trim())||(live&&usePrevious&&previousQuestion.length+question.length+1>1000)}>{busy ? '실행 중…' : '질문하기'}</button>{busy&&<button type="button" onClick={cancelQuery}>결과 기다리기 중단</button>}</div>
         {!offline&&<div className="progress-option"><button type="button" aria-pressed={progressEnabled} disabled={busy} onClick={()=>{setProgressEnabled(v=>!v);setResult(null)}}>{progressEnabled?'진행 단계 표시 켜짐':'진행 단계 표시 꺼짐'}</button><p className="field-hint">선택 기능 · LIVE에서는 서버 설정이 필요해요. 실패 시 자동 재요청하지 않아요.</p></div>}
         <SafetyNotice/>
       </form>
@@ -512,7 +540,7 @@ function App() {
         <section className="result-content">
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
              data-tone={!result.ok||result.kind!=='json'||queryIncomplete(result)?'error':queryPartial(result)?'warning':result.body?.mode==='OFFLINE'?(result.body.decision==='ANSWER'?'success':'warning'):queryHeld(result)?'warning':'success'}>
-            {!result.ok?(result.kind==='network'?'네트워크 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
+            {!result.ok?(result.kind==='network'?'네트워크 오류':result.kind==='protocol'?'응답 검증 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(budgetHeld(result)?'토큰 예산 초과 예상':result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
             {result.body?.mode&&<span className="http-label">{result.body.mode}</span>}
           </p>
           {(result.body?.materials ?? []).filter((m) => m.material === 'synthetic').length > 0 && (
@@ -524,13 +552,15 @@ function App() {
             </p>
           )}
           <ResponseError result={result}/>
-          {queryHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
+          {queryHeld(result)&&!budgetHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
+          {result.body?.recovery_status==='DIRECT_EXCERPT'&&<p role="note">요청한 원문을 그대로 보여드려요. 모델이 해석한 답변이 아니며 자료의 성격과 현장 적용 여부를 확인하세요.</p>}
           {result.body?.verification_status==='REJECTED'&&<p className="plain-explanation" role="note">생성된 답변이 근거 검증을 통과하지 못해 표시하지 않았어요.</p>}
           {queryIncomplete(result)&&<p className="error-explanation">모델의 답변이 완료되지 않았어요. 미완성 내용을 표시하지 않습니다. 실행 상세를 확인하세요.</p>}
           {!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} citedIds={result.body.cited_source_ids} anchorPrefix="rag"/></div>}
           {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources} anchorPrefix="rag" citedIds={result.body?.cited_source_ids} label={result.body?.mode==="LIVE"?"검색된 자료":"참고 근거"}/>}
           {result.ok&&result.body?.mode==='LIVE'&&<SourcePdfAccess sources={result.body.sources}/>}
+          {result.ok&&!queryIncomplete(result)&&<LivePerformance body={result.body}/>}
           <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],
 ['DB 사전 검사 (ms)',result.body?.usage?.timings_ms?.db_preflight],
 ['질문 분석 및 임베딩 (ms)',result.body?.usage?.timings_ms?.embedding],
@@ -543,10 +573,18 @@ function App() {
 ['선정 근거 상한',result.body?.usage?.retrieval?.final_k],
 ['로컬 재정렬',result.body?.usage?.retrieval?.reranker],
 ['선정 문맥 글자 수',result.body?.usage?.retrieval?.context_chars],
-['근거 검증 상태',result.body?.verification_status],
+['근거 검증 상태',({PASSED:'설정된 검사 통과',REJECTED:'검사 불합격',NOT_APPLICABLE:'검사 대상 없음'})[result.body?.verification_status]||result.body?.verification_status],
+['복구 상태',({PARSE_REJECTED:'구조화 출력 보류',EXTRACTIVE_CANDIDATE:'원문 발췌로 일부 복구',DIRECT_EXCERPT:'명시적 원문 조회 · 모델 미호출'})[result.body?.recovery_status]],
+['인접 문맥 추가',result.body?.usage?.retrieval?.adjacent_context_added],
+['참조 연결 상태',({COMPLETE:'연결 근거 확보',NO_LINKED_EVIDENCE:'연결 근거 없음',CONTEXT_LIMIT:'문맥 한도 초과',AMBIGUOUS_REFERENCE:'참조 불명확',NO_REFERENCE:'참조 없음',INVALID_IDENTIFIER:'식별자 오류'})[result.body?.usage?.retrieval?.hop_status]],
+['기존 연결 근거 재사용',result.body?.usage?.retrieval?.reused_linked_evidence],
 ['DB 사전 검사 최적화',result.body?.usage?.retrieval?.fast_preflight],
 ['임베딩 캐시 적중',result.body?.usage?.retrieval?.embedding_cache_hits],
 ['근거 선정 (ms)',result.body?.usage?.timings_ms?.evidence_selection],
+['NLI 대기 (ms)',result.body?.verification_metrics?.wait_ms],
+['NLI 실행 (ms)',result.body?.verification_metrics?.execution_ms],
+['NLI 평가 창 수',result.body?.verification_metrics?.windows],
+['NLI 토큰 한도',result.body?.verification_metrics?.token_limit],
 ['모델 및 검증 (ms)',result.body?.usage?.timings_ms?.llm],
 ['입력 토큰',result.body?.usage?.input_tokens],
 ['출력 토큰',result.body?.usage?.output_tokens],

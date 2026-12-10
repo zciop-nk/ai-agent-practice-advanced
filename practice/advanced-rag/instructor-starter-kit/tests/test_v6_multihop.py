@@ -34,3 +34,15 @@ def test_threshold_sweep_not_auto_promoted():
     r=sweep()
     assert len(r["results"])==9
     assert all(not x["promotion_gate"]["live_promotion_allowed"] for x in r["results"])
+
+def test_multihop_respects_exact_budget_without_profiling():
+    link={"query":"vpn-02","source_id":"a"}
+    first={"evidence":[row("a","VPN-01 참조: VPN-02"),row("extra","기타 근거")],
+           "usage":{"embedding_calls":1,"retrieval":{"final_k":2}}}
+    second={"evidence":[row("b","VPN-02 결과"),row("c","VPN-02 다른 근거")],
+            "usage":{"embedding_calls":1}}
+    plain=aggregate(first,second,link)
+    profiled=aggregate({**first,"usage":{**first["usage"],"timings_ms":{"embedding":1}}},second,link)
+    assert [x["id"] for x in plain["evidence"]]==["a","b"]
+    assert plain["evidence"]==profiled["evidence"]
+    assert plain["usage"]["retrieval"]["final_k"]==2

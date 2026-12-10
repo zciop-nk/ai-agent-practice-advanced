@@ -2,9 +2,10 @@
 from __future__ import annotations
 
 import re
+from bisect import bisect_left,bisect_right
 from dataclasses import dataclass
 
-STRATEGIES = ('fixed', 'boundary', 'parent_child')
+STRATEGIES = ('fixed', 'boundary', 'parent_child', 'bounded_parent')
 
 @dataclass(frozen=True)
 class Span:
@@ -34,9 +35,9 @@ def spans(text: str, size: int, overlap: int, *, boundary: bool = False) -> list
         if boundary and end < n:
             lower = start + max(overlap + 1, size // 2)
             for group in groups:
-                candidates = [p for p in group if lower <= p <= end]
-                if candidates:
-                    end = candidates[-1]
+                i=bisect_right(group,end)-1
+                if i>=0 and group[i]>=lower:
+                    end=group[i]
                     break
         if text[start:end].strip():
             result.append(Span(start, end))
@@ -45,9 +46,9 @@ def spans(text: str, size: int, overlap: int, *, boundary: bool = False) -> list
         target = max(start + 1, end - overlap)
         if boundary and overlap:
             # Align start to a word boundary within the overlap, if possible.
-            options = [p for p in words if target <= p < end]
-            if options:
-                target = options[0]
+            i=bisect_left(words,target)
+            if i<len(words) and words[i]<end:
+                target=words[i]
         start = target
     return result
 
@@ -57,6 +58,8 @@ def build_chunks(pages, digest: str, source: str, *, size: int, overlap: int, st
         raise ValueError('unknown experimental strategy')
     if not 0 <= overlap < size:
         raise ValueError('require 0 <= overlap < size')
+    if strategy == "bounded_parent":
+        return build_bounded_parents(pages,digest,source,size=size,overlap=overlap,parent_size=max(size,1600))
     # Keep alternate IDs isolated from the lecture's sha:page:offset namespace.
     prefix = f'{digest}-{strategy}-{size}-{overlap}'
     rows, parents = [], {}
@@ -198,3 +201,9 @@ def expand_parents_balanced(selected,indexed,parents,*,max_chars=6000):
         for j in members[1:]:result[j]=None
         remaining-=cost
     return [r for r in result if r is not None]
+
+def expand_context(selected,indexed,parents,*,max_chars=6000):
+    """기존 page-parent 경로는 유지하고 새 bounded-parent ID만 균형 확장한다."""
+    if parents and all("-bounded-parent-" in pid for pid in parents):
+        return expand_parents_balanced(selected,indexed,parents,max_chars=max_chars)
+    return expand_parents(selected,indexed,parents,max_chars=max_chars)

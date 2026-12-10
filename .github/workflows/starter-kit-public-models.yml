@@ -1,0 +1,94 @@
+name: Starter Kit public model evaluation
+on:
+  pull_request:
+    paths:
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v8_public.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_nli_ensemble.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_mrc_span.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_wire_tokens.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/local_pair_model.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v8_pdf_public.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_pdf_gold.py'
+      - 'practice/advanced-rag/instructor-starter-kit/rag_quality_v4/layout.py'
+      - 'practice/advanced-rag/instructor-starter-kit/rag_quality_v4/structure_v8.py'
+      - '.github/workflows/starter-kit-public-models.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  public-model:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        kind: [cross, nli, nli_deberta, nli_ensemble, mrc_span, mrc_korean]
+    defaults:
+      run:
+        working-directory: practice/advanced-rag/instructor-starter-kit
+    env:
+      PUBLIC_MODEL_EVAL: '1'
+      PYTHON_DOTENV_DISABLED: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      LANGSMITH_TRACING: 'false'
+      LANGCHAIN_TRACING_V2: 'false'
+      LIVE_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install transformers==4.51.3 pyarrow==20.0.0 sentencepiece==0.2.0
+      - run: python -m pip check
+      - if: matrix.kind != 'nli_ensemble' && matrix.kind != 'mrc_span' && matrix.kind != 'mrc_korean'
+        run: python -m scripts.eval_v8_public --kind ${{ matrix.kind }} --output public-${{ matrix.kind }}.json
+      - if: matrix.kind == 'nli_ensemble'
+        run: python -m scripts.eval_v14_nli_ensemble --output public-nli_ensemble.json
+      - if: matrix.kind == 'mrc_span'
+        run: python -m scripts.eval_v14_mrc_span --output public-mrc_span.json
+      - if: matrix.kind == 'mrc_korean'
+        run: python -m scripts.eval_v14_mrc_span --model korean --output public-mrc_korean.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-model-${{ matrix.kind }}
+          path: practice/advanced-rag/instructor-starter-kit/public-${{ matrix.kind }}.json
+
+  public-pdf:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: practice/advanced-rag/instructor-starter-kit
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m scripts.eval_v8_pdf_public
+      - run: python -m scripts.eval_v14_pdf_gold
+      - run: python -m scripts.eval_v14_wire_tokens
+        env:
+          PUBLIC_MODEL_EVAL: '1'
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGSMITH_TRACING: 'false'
+          LIVE_ENABLED: '0'
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-wire-tokens
+          path: practice/advanced-rag/instructor-starter-kit/public-wire-tokens.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: annotated-pdf-report
+          path: practice/advanced-rag/instructor-starter-kit/annotated-pdf-report.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: public-pdf
+          path: practice/advanced-rag/instructor-starter-kit/public-pdf.json

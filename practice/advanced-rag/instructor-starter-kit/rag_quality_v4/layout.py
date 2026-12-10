@@ -175,3 +175,104 @@ def classify_layout_candidate(page, *, ruling_lines=None):
     col_gaps=[(max(row[i]["bbox_pdf"][2] for row in rows),min(row[i+1]["bbox_pdf"][0] for row in rows)) for i in range(len(rows[0])-1)]
     table=all(lo<=hi for lo,hi in row_gaps+col_gaps) and crosses(row_gaps,horizontal) and crosses(col_gaps,vertical)
     return {"kind":"RULED_TABLE_CANDIDATE" if table else "ALIGNED_GRID_OR_COLUMNS","review_required":True,"grid":rows}
+
+def native_ruling_lines(path):
+    """직접 그려진 축 정렬 stroke 후보만 읽는다. 회전/변환/폼은 보수적으로 제외한다."""
+    from pypdf import PdfReader
+    from pypdf.generic import ContentStream
+    import math
+    result={}
+    reader=PdfReader(path)
+    for i,page in enumerate(reader.pages,1):
+        if page.rotation%360 or float(page.get("/UserUnit",1))!=1:
+            result[i]=[]
+            continue
+        contents=page.get_contents()
+        if contents is None:
+            result[i]=[]
+            continue
+        ops=ContentStream(contents,reader).operations
+        if len(ops)>100000:
+            result[i]=[]
+            continue
+        # Transformed/clipped content cannot be mapped safely by this conservative parser.
+        if any(op in (b"cm",b"W",b"W*") and (op!=b"cm" or list(args)!=[1,0,0,1,0,0]) for args,op in ops):
+            result[i]=[]
+            continue
+        lines=[]; path_lines=[]; current=None; start=None
+        def point(x,y):
+            a,b=float(x),float(y)
+            if not math.isfinite(a) or not math.isfinite(b):raise ValueError("invalid coordinate")
+            return a,b
+        def add(a,b):
+            if a is not None and b is not None and ((abs(a[0]-b[0])<=1 and abs(a[1]-b[1])>=5) or (abs(a[1]-b[1])<=1 and abs(a[0]-b[0])>=5)):
+                path_lines.append([*a,*b])
+        for args,op in ops:
+            if op==b"m":
+                current=start=point(*args)
+            elif op==b"l":
+                target=point(*args);add(current,target);current=target
+            elif op==b"re":
+                x,y,w,h=map(float,args)
+                corners=[point(x,y),point(x+w,y),point(x+w,y+h),point(x,y+h)]
+                for a,b in zip(corners,corners[1:]+corners[:1]):add(a,b)
+                current=start=corners[0]
+            elif op==b"h":
+                add(current,start);current=start
+            elif op in (b"c",b"v",b"y"):
+                current=point(*args[-2:])
+            elif op in (b"S",b"s",b"B",b"B*",b"b",b"b*",b"f",b"F",b"f*",b"n"):
+                if op in (b"s",b"b",b"b*"):add(current,start)
+                if op in (b"S",b"s",b"B",b"B*",b"b",b"b*"):lines.extend(path_lines)
+                path_lines=[];current=start=None
+                if len(lines)>2000:break
+        result[i]=lines if len(lines)<=2000 else []
+    return result
+
+def native_image_regions(path):
+    """최상위 이미지 객체의 페이지 좌표. 중첩 Form 좌표는 확정하지 않는다."""
+    import pypdfium2 as pdfium
+    import math
+    doc=pdfium.PdfDocument(path);out={}
+    try:
+        for i in range(len(doc)):
+            page=doc[i]
+            try:
+                boxes=[]
+                for obj in page.get_objects(filter=[pdfium.raw.FPDF_PAGEOBJ_IMAGE],max_depth=1):
+                    b=list(obj.get_bounds())
+                    if len(b)==4 and all(math.isfinite(v) for v in b) and b[0]<b[2] and b[1]<b[3]:
+                        boxes.append(b)
+                    if len(boxes)>100:raise ValueError("image object budget exceeded")
+                out[i+1]=boxes
+            finally:page.close()
+    finally:doc.close()
+    return out
+
+def layout_details(page, rulings, images):
+    """표 셀·열 읽기 순서·이미지 설명의 검토 후보만 반환한다."""
+    classified=classify_layout_candidate(page,ruling_lines=rulings)
+    result={"kind":classified["kind"],"review_required":True,"table_cells":[],"column_order":[],"image_caption_candidates":[]}
+    grid=classified.get("grid") or []
+    if classified["kind"]=="RULED_TABLE_CANDIDATE":
+        result["table_cells"]=[{"row":i+1,"column":j+1,**cell} for i,row in enumerate(grid) for j,cell in enumerate(row)]
+    elif grid and review_geometry(page)["possible_separated_columns"] and not rulings:
+        result["column_order"]=[[row[j]["region_index"] for row in grid] for j in range(len(grid[0]))]
+    from .structure_v8 import ruled_cells,column_candidate
+    result["merged_cell_candidate"]=ruled_cells(page,rulings)
+    result["reading_order_candidate"]=column_candidate(page) if not rulings else None
+    proposals=[]
+    for image in images:
+        l,b,r,t=image
+        matches=[]
+        for i,reg in enumerate(page.get("regions") or []):
+            if not re.match(r"\s*(?:그림|사진|도표|figure|fig\.?)\s*\d+",reg["text"],re.I):continue
+            x,y,X,Y=reg["bbox_pdf"]
+            if 0<=b-Y<=40 and max(0,min(r,X)-max(l,x))>=.5*min(r-l,X-x):
+                matches.append(i)
+        if len(matches)==1:proposals.append({"image_bbox_pdf":image,"caption_region_index":matches[0]})
+    # The same caption cannot be uniquely assigned to two adjacent images.
+    from collections import Counter
+    counts=Counter(p["caption_region_index"] for p in proposals)
+    result["image_caption_candidates"]=[p for p in proposals if counts[p["caption_region_index"]]==1]
+    return result

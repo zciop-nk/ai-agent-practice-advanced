@@ -18,6 +18,7 @@ Errors are classified (`classify`) so the run status says whether a resume is sa
 from __future__ import annotations
 
 import os
+import math
 import time
 from dataclasses import dataclass, field, asdict
 
@@ -57,7 +58,8 @@ def _int(name: str, default: int) -> int:
 
 def _float(name: str, default: float) -> float:
     try:
-        return max(float(os.getenv(name, "") or default), 0.0)
+        value=float(os.getenv(name, "") or default)
+        return max(value,0.0) if math.isfinite(value) else 0.0
     except ValueError:
         return 0.0
 
@@ -222,6 +224,8 @@ def classify(exc: BaseException) -> dict:
     if isinstance(exc, timeout_types):
         # the request may have reached the provider: treat like an uncertain paid call
         return {"status": "UNCERTAIN", "code": "TIMEOUT", "retryable": False, "error_type": name}
+    if name == "GroundingExecutionError":
+        return {"status":"FAILED","code":"VERIFIER_EXECUTION_FAILED","retryable":False,"error_type":name}
     if isinstance(exc, (ValueError, TypeError, KeyError)):
         return {"status": "FAILED", "code": "INVALID_DATA", "retryable": False, "error_type": name}
     return {"status": "FAILED", "code": "ERROR", "retryable": True, "error_type": name}

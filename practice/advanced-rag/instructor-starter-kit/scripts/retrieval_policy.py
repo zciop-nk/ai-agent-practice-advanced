@@ -2,10 +2,14 @@
 from scripts.personal_lexical import exact_terms, count_term, TERM
 from scripts.evidence import strip_notice
 import math
+import os
 
-def evidence_budget(queries, adaptive=False):
+def evidence_budget(queries, adaptive=False, *, question_policy=False):
     if not queries or len(queries)>3:
         raise ValueError("invalid query count")
+    if question_policy:
+        from scripts.answer_budget import policy
+        return max(6 if len(queries)>1 else 2,policy(queries[0],4000)["final_k"])
     if not adaptive:
         return 4
     if len(queries)>1:
@@ -19,10 +23,12 @@ def exact_match_required(rows,query):
     if not terms:
         return rows
     valid=[t for t in terms if len(t)<=100 and TERM.fullmatch(t)]
-    return [r for r in rows if any(count_term(t,strip_notice(r.get("content") or "",r.get("notice")))>0
+    if len(valid)!=len(terms):
+        return []
+    return [r for r in rows if all(count_term(t,strip_notice(r.get("content") or "",r.get("notice")))>0
                                     for t in valid)]
 
-def rerank_candidates(rows, query, scorer, limit=16):
+def rerank_candidates(rows, query, scorer, limit=16, *, final_k=None):
     """Use a cross-encoder scorer on bounded query/document pairs, not embedding similarity.
     Scores determine order only; never assert calibrated relevance or override filters.
     """
@@ -30,6 +36,8 @@ def rerank_candidates(rows, query, scorer, limit=16):
         raise ValueError("invalid rerank limit")
     if scorer is None or not rows:
         return rows
+    if os.getenv("RAG_RERANK_SKIP_SMALL")=="1" and final_k is not None and len(rows)<=final_k:
+        return rows  # Candidate set unchanged; ordering and answer quality still require comparison.
     first=rows[:limit]
     pairs=[(query,strip_notice(r["content"],r.get("notice"))[:4000]) for r in first]
     scores=list(scorer(pairs))
@@ -70,3 +78,11 @@ def strict_relevance(rows, query, *, min_terms=2, min_similarity=.55):
         if ids or (terms and matched>=min(min_terms,len(terms))) or (dense and matched>=1):
             selected.append(row)
     return selected
+
+def configured_relevance(environ):
+    """검증된 운영 정책은 명시적 설정으로만 변경한다."""
+    terms=int(environ.get("RAG_PERSONAL_MIN_TERMS","2"))
+    similarity=float(environ.get("RAG_PERSONAL_MIN_SIMILARITY",".55"))
+    if not 1<=terms<=4 or not math.isfinite(similarity) or not 0<=similarity<=1:
+        raise ValueError("invalid relevance configuration")
+    return {"min_terms":terms,"min_similarity":similarity}

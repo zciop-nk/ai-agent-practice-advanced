@@ -146,6 +146,7 @@ class Prepared:
     page_count: int | None = None
     chunk_status: str | None = None
     rows: list = field(default_factory=list)
+    parent_manifest: dict | None = None
     message: str = ""
     seconds: float = 0.0
 
@@ -185,7 +186,7 @@ def prepare(path: Path, *, strategy: str = "auto", expected: str = "ko", allow_w
             th: Thresholds = Thresholds(), parsers=None, expected_chunks: int | None = None,
             chunk_size: int = CHUNK_SIZE, chunk_step: int = CHUNK_STEP, max_bytes: int = MAX_PDF_BYTES,
             limits: ProcessingLimits | None = None, clock: Callable[[], float] | None = None,
-            source: str | None = None) -> Prepared:
+            source: str | None = None, parent_context: bool = False) -> Prepared:
     """Steps 1-8. `limits` turns on the online policy (LOCAL_REQUIRED instead of processing)."""
     path = Path(path)
     clock = clock or time.perf_counter  # high resolution (monotonic is ~15 ms on Windows)
@@ -249,6 +250,9 @@ def prepare(path: Path, *, strategy: str = "auto", expected: str = "ko", allow_w
     rows = chunk_pages([(p.page, p.text) for p in ch.result.pages], rep.sha256, rep.source,  # 7
                        chunk_size, chunk_step)
     rep.rows = rows
+    if parent_context:
+        from scripts.neighbor_context import parent_manifest
+        rep.parent_manifest=parent_manifest(rows,step=chunk_step,size=chunk_size)
     gate = gate_decision(ch.status, rows, expected, th, allow_warn)         # 8 (same policy as eval_parsers)
     rep.chunk_status, rep.status = gate.chunk_status, gate.status
     if gate.reason in ("NO_CHUNKS", "CHUNK_FAIL", "DOCUMENT_FAIL"):

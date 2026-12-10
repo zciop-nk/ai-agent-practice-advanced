@@ -11,7 +11,7 @@ from scripts.personal_postgres import vector_literal
 
 class EmbeddingCache:
     def __init__(self, limit=128, ttl=300, clock=monotonic):
-        if limit < 1 or ttl <= 0:
+        if type(limit) is not int or not 1<=limit<=4096 or not 0<ttl<=3600:
             raise ValueError("invalid cache bounds")
         self.limit=limit
         self.ttl=ttl

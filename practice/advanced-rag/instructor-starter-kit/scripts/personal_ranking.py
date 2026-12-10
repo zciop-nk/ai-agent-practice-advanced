@@ -61,7 +61,7 @@ def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_f
                 ranked=exact_match_required(ranked,query)
             if strict_filter:
                 ranked=strict_relevance(ranked,query,**(relevance_options or {}))
-            ranked=rerank_candidates(ranked,query,reranker)
+            ranked=rerank_candidates(ranked,query,reranker,final_k=k)
             ranked_rows.extend({**d,"query_index":i,"rank":j} for j,d in enumerate(ranked,1))
             continue
         by_id = {}
@@ -77,7 +77,7 @@ def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_f
                 ranked=exact_match_required(ranked,query)
             if strict_filter:
                 ranked=strict_relevance(ranked,query,**(relevance_options or {}))
-            ranked=rerank_candidates(ranked,query,reranker)
+            ranked=rerank_candidates(ranked,query,reranker,final_k=k)
             ranked_rows.extend({**d,"query_index":i,"rank":j} for j,d in enumerate(ranked,1))
             continue
         vector_rows = [{**row, "channel":"vector"} for row in by_id.values()]
@@ -93,7 +93,7 @@ def select_personal(rows, queries, mode="vector", *, k=4, reranker=None, exact_f
             ranked=exact_match_required(ranked,query)
         if strict_filter:
             ranked=strict_relevance(ranked,query,**(relevance_options or {}))
-        ranked=rerank_candidates(ranked,query,reranker)
+        ranked=rerank_candidates(ranked,query,reranker,final_k=k)
         ranked_rows.extend({**d,"rank":j,"query_index":i} for j,d in enumerate(ranked,1))
     if variants:
         # Alternative searches are not independent question parts. Fuse by best
