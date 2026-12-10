@@ -34,9 +34,19 @@ def allocate(state,cap,stats,count=count_text):
         raise ValueError("unexpected prior chat call")
     if not state.get("evidence"):return state,cap,stats
     input_est=estimate(state,count)
+    window_stats={}
+    if LIMIT-RESERVE-input_est<MIN_OUTPUT and os.getenv("RAG_BUDGET_WINDOW_COMPACT")=="1":
+        from scripts.budget_windows import compact_state
+        candidate=compact_state(state)
+        reduced=estimate(candidate,count)
+        if reduced<input_est:
+            window_stats={"input_before_window":input_est,"context_chars_before":sum(len(r["content"]) for r in state["evidence"]),
+                          "context_chars_after":sum(len(r["content"]) for r in candidate["evidence"]),
+                          "window_policy":"contiguous_lexical_review_candidate"}
+            state=candidate;input_est=reduced
     remaining=LIMIT-RESERVE-input_est
     stats={**stats,"chat_budget":{"limit":LIMIT,"input_estimate":input_est,
-        "framing_reserve":RESERVE,"method":"local_tokenizer_estimate_not_provider_count",
+        "framing_reserve":RESERVE,**window_stats,"method":"local_tokenizer_estimate_not_provider_count",
         "remaining_output":max(0,remaining),"status":"ESTIMATE_FITS" if remaining>=MIN_OUTPUT else "ESTIMATE_EXCEEDS"}}
     if remaining<MIN_OUTPUT:
         return {**state,"evidence":[]},cap,stats

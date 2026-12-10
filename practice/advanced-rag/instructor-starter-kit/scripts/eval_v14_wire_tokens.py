@@ -28,7 +28,19 @@ def main():
         out={"legacy":measure(old,RagAnswer,decoded.model_dump()),"compact":measure(compact_messages(state),CompactAnswer,ref),
              "lean":measure(messages(state),LeanAnswer,short)}
         with patch.dict(os.environ,{"RAG_LEAN_PACKED":"1"}):out["packed"]=measure(messages(state),LeanAnswer,short)
-    report={"scope":"synthetic same-size fixture; o200k_base serialized string counts, not provider framing, reasoning or billed usage",
+    from scripts.budget_windows import compact_state
+    window_state={**state,"question":"청색 기록표의 확인 요일은? 청색 기록표의 보관 위치는? 청색 기록표의 확인 담당은?"}
+    with patch.dict(os.environ,{"RAG_LEAN_PACKED":"1"}):
+        before=measure(messages(window_state),LeanAnswer,short)
+        after_state=compact_state(window_state)
+        after=measure(messages(after_state),LeanAnswer,short)
+    assert [r["id"] for r in after_state["evidence"]]==[r["id"] for r in window_state["evidence"]]
+    assert all(r["content"] in old["content"] for r,old in zip(after_state["evidence"],window_state["evidence"]))
+    assert all(s["t"] in r["content"] for s,r in zip(short["s"],after_state["evidence"]))
+    window={"before":before,"after":after,"context_chars_before":sum(len(r["content"]) for r in window_state["evidence"]),
+            "context_chars_after":sum(len(r["content"]) for r in after_state["evidence"]),"all_fixture_facts_retained":True,
+            "scope":"separate explicit-part synthetic question; no real answer generated"}
+    report={"window_comparison":window,"scope":"synthetic same-size fixture; o200k_base serialized string counts, not provider framing, reasoning or billed usage",
             "encoding":"o200k_base","selected_chunks":3,"context_chars":1521,"reference_citation_roundtrip":True,
             "historical_live_total":2921,"historical_comparable":False,"measurements":out,"promotion_allowed":False}
     Path("public-wire-tokens.json").write_text(json.dumps(report,indent=2),encoding="utf-8")

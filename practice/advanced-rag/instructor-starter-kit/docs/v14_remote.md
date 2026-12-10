@@ -16,3 +16,5 @@
 - Optional lean common metadata packing: exact reconstruction before choosing smaller UTF-8 serialization; preserves full evidence text and source fields. Default OFF. Actual o200k_base public tokenizer string counts on same-size synthetic fixture, excluding framing/reasoning; no paid provider calls.
 
 - Browser artifacts 240 generated. Desktop/mobile visual sampling exposed long evidence lists. Keep first six visible; remaining sources use native accessible disclosure, retain IDs and DOM, auto-open all ancestor details on citation navigation. Keyboard and hidden-target regression added; latest CI required.
+
+- Tokenizer result 2041 legacy / 1353 compact / 1272 lean / 1265 packed serialized tokens (same synthetic question, no framing/reasoning). Full context does not fit 800. Add separate conservative opt-in sentence-window policy with exact contiguous source text, all rows and all explicit lexical parts preserved, no trimming numeric/conditional/linked/contextual cases. Separate explicit-part fixture measures actual tokenizer sizes; not factual LIVE quality proof.
