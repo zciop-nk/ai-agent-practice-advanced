@@ -141,7 +141,7 @@ def main():
         if a.report:
             with a.report.open("x",encoding="utf-8") as stream:stream.write(report+"\n")
         print(report)
-        return int(any(r.get("http")!=200 or "error" in r or r.get("expected_match") is False or r.get("citations_valid") is False or r.get("truncated") or not r.get("answer_present") for r in result["results"]))
+        return int(any(r.get("http")!=200 or "error" in r or r.get("expected_match") is False or r.get("citations_valid") is False or r.get("truncated") or not r.get("answer_present") or (r.get("answer_rubric") or {}).get("rubric_pass") is False for r in result["results"]))
     except Exception:
         print("BENCHMARK_INPUT_OR_REPORT_ERROR")
         return 2

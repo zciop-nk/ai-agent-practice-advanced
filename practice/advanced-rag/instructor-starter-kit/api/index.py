@@ -439,6 +439,41 @@ def specialist(s: State):
             extra = structured
         else:
             msg = model.invoke(build_messages(s))
+    return _finish_specialist(prior,sent,extra,msg,started)
+
+async def async_specialist(s: State):
+    if not s["live"] or not s.get("evidence"):
+        result = {"answer": "검증된 근거가 없어 답변을 보류합니다."}
+        if s["live"] and os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower() == "lcel":
+            result.update(answer_status="ABSTAIN", cited_source_ids=[])
+        return result
+    from langchain_openai import ChatOpenAI
+    import json
+    prior = s.get("usage") or {}
+    sent = dict(prior.get("http_requests") or {})
+    chain_mode = os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower()
+    if chain_mode not in ("legacy", "lcel"):
+        raise ValueError("invalid RAG_ANSWER_CHAIN")
+    from time import perf_counter
+    started = perf_counter()
+    extra = {}
+    import httpx
+    async def count(request):
+        sent["llm"]=sent.get("llm",0)+1
+    async with httpx.AsyncClient(timeout=httpx.Timeout(LIVE_TIMEOUT_CHAT_S),transport=httpx.AsyncHTTPTransport(retries=0),event_hooks={"request":[count]}) as http_client:
+        model = ChatOpenAI(model=os.environ["CHAT_MODEL"], timeout=LIVE_TIMEOUT_CHAT_S, max_retries=0,
+                           max_tokens=chat_max_tokens(), http_async_client=http_client)
+        if chain_mode == "lcel":
+            from api.rag_lcel import ainvoke
+            structured = await ainvoke(model, s, build_messages)
+            msg = structured.pop("raw")
+            extra = structured
+        else:
+            msg = await model.ainvoke(build_messages(s))
+    return _finish_specialist(prior,sent,extra,msg,started)
+
+def _finish_specialist(prior,sent,extra,msg,started):
+    from time import perf_counter
     meta = getattr(msg, "usage_metadata", None) or {}
     rmeta = getattr(msg, "response_metadata", None) or {}
     finish = rmeta.get("finish_reason")
@@ -466,17 +501,21 @@ def specialist(s: State):
         }
     return {"answer": answer, "usage": usage, **extra}
 
-g = StateGraph(State)
-g.add_node("route", route)
-g.add_node("retrieve", retrieve)
-g.add_node("regulation", specialist)
-g.add_node("prevention", specialist)
-g.add_edge(START, "route")
-g.add_edge("route", "retrieve")
-g.add_conditional_edges("retrieve", lambda s: s["route"], {"regulation":"regulation","prevention":"prevention"})
-g.add_edge("regulation", END)
-g.add_edge("prevention", END)
-graph = g.compile()
+def compile_query_graph(answer_node):
+    g = StateGraph(State)
+    g.add_node("route", route)
+    g.add_node("retrieve", retrieve)
+    g.add_node("regulation", answer_node)
+    g.add_node("prevention", answer_node)
+    g.add_edge(START, "route")
+    g.add_edge("route", "retrieve")
+    g.add_conditional_edges("retrieve", lambda s: s["route"], {"regulation":"regulation","prevention":"prevention"})
+    g.add_edge("regulation", END)
+    g.add_edge("prevention", END)
+    return g.compile()
+
+graph=compile_query_graph(specialist)
+async_graph=compile_query_graph(async_specialist)
 
 @app.get("/api/health")
 def health():
@@ -546,14 +585,16 @@ def query(body: Query, authorization: str = Header(default="")):
 
 
 @app.post("/api/query/stream")
-def query_stream(body: Query, authorization: str = Header(default="")):
+def query_stream(body: Query, request: Request, authorization: str = Header(default="")):
     """Progress SSE, final validated answer only. No unverified model token streaming."""
     from fastapi.responses import StreamingResponse
-    from scripts.query_stream import stream_events
+    from scripts.query_stream import stream_events,async_stream_events
     if body.live and os.getenv("RAG_LIVE_PROGRESS_STREAM")!="1":
         raise HTTPException(403,"Live progress streaming disabled")
     _authorize_query(body,authorization)
-    return StreamingResponse(stream_events(body,graph,_query_result),
+    events=(async_stream_events(body,async_graph,_query_result,request.is_disconnected)
+            if body.live and os.getenv("RAG_LIVE_ASYNC_CHAT")=="1" else stream_events(body,graph,_query_result))
+    return StreamingResponse(events,
         media_type="text/event-stream",headers={"Cache-Control":"no-store","X-Accel-Buffering":"no"})
 
 # Gate C / C-1: online small-PDF registration (MOCK ONLY, off unless ONLINE_INGEST_MODE=mock). Imported defensively:

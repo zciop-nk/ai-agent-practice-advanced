@@ -554,6 +554,8 @@ function App() {
 ['로컬 재정렬',result.body?.usage?.retrieval?.reranker],
 ['선정 문맥 글자 수',result.body?.usage?.retrieval?.context_chars],
 ['근거 검증 상태',({PASSED:'설정된 검사 통과',REJECTED:'검사 불합격',NOT_APPLICABLE:'검사 대상 없음'})[result.body?.verification_status]||result.body?.verification_status],
+['복구 상태',({PARSE_REJECTED:'구조화 출력 보류',EXTRACTIVE_CANDIDATE:'원문 발췌로 일부 복구'})[result.body?.recovery_status]],
+['인접 문맥 추가',result.body?.usage?.retrieval?.adjacent_context_added],
 ['참조 연결 상태',({COMPLETE:'연결 근거 확보',NO_LINKED_EVIDENCE:'연결 근거 없음',CONTEXT_LIMIT:'문맥 한도 초과',AMBIGUOUS_REFERENCE:'참조 불명확',NO_REFERENCE:'참조 없음',INVALID_IDENTIFIER:'식별자 오류'})[result.body?.usage?.retrieval?.hop_status]],
 ['기존 연결 근거 재사용',result.body?.usage?.retrieval?.reused_linked_evidence],
 ['DB 사전 검사 최적화',result.body?.usage?.retrieval?.fast_preflight],

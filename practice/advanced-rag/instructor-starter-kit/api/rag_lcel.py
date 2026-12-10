@@ -73,11 +73,7 @@ def answer_chain(model, build_messages):
     return (RunnableLambda(build) | PROMPT | structured | RunnableLambda(parse)).with_config(
         run_name="chapter02-rag-lcel")
 
-def invoke(model, state, build_messages):
-    """One model call. Validate only the current request's actual evidence IDs."""
-    if not state.get("evidence"):
-        return {"answer": ABSTAIN, "cited_source_ids": [], "answer_status": "ABSTAIN",
-                "raw": None}
+def _prepare(model,build_messages):
     mode=os.getenv("RAG_GROUNDING_MODE","rules").strip().lower()
     failure=os.getenv("RAG_GROUNDING_FAILURE","error").strip().lower()
     if mode not in ("rules","extractive","local_nli") or failure not in ("error","abstain"):
@@ -91,14 +87,37 @@ def invoke(model, state, build_messages):
         if mode=="extractive":
             return [(built[0][0],built[0][1]+" 원문 문구를 그대로 발췌하고 문장마다 인용한다. 바꾸어 쓰지 않는다."),*built[1:]]
         return built
+    return answer_chain(model,messages),mode,failure,nli
+
+def _parse_failure(exc,failure):
+    if failure!="abstain" and os.getenv("RAG_EXTRACTIVE_RECOVERY")!="1":raise exc
+    if exc.raw is None:raise exc
+    return {"parsed":RagAnswer(decision="ABSTAIN",answer="",citations=[]),"raw":exc.raw}
+
+def invoke(model,state,build_messages):
+    """동기 실행은 기존 계약과 호출 수를 유지한다."""
+    if not state.get("evidence"):
+        return {"answer":ABSTAIN,"cited_source_ids":[],"answer_status":"ABSTAIN","raw":None}
+    chain,mode,failure,nli=_prepare(model,build_messages)
     recovery=None
-    try:
-        result = answer_chain(model, messages).invoke(state)
+    try:result=chain.invoke(state)
     except StructuredOutputError as exc:
-        if failure!="abstain" and os.getenv("RAG_EXTRACTIVE_RECOVERY")!="1":raise
-        if exc.raw is None:raise
-        result={"parsed":RagAnswer(decision="ABSTAIN",answer="",citations=[]),"raw":exc.raw}
-        recovery="PARSE_REJECTED"
+        result=_parse_failure(exc,failure);recovery="PARSE_REJECTED"
+    return _finish(result,state,mode,failure,nli,recovery)
+
+async def ainvoke(model,state,build_messages):
+    """비동기 모델 요청은 연결 중단 시 로컬 await를 취소할 수 있다."""
+    import asyncio
+    if not state.get("evidence"):
+        return {"answer":ABSTAIN,"cited_source_ids":[],"answer_status":"ABSTAIN","raw":None}
+    chain,mode,failure,nli=await asyncio.to_thread(_prepare,model,build_messages)
+    recovery=None
+    try:result=await chain.ainvoke(state)
+    except StructuredOutputError as exc:
+        result=_parse_failure(exc,failure);recovery="PARSE_REJECTED"
+    return await asyncio.to_thread(_finish,result,state,mode,failure,nli,recovery)
+
+def _finish(result,state,mode,failure,nli,recovery):
     verification_metrics={}
     try:
         answer = validate_sources(result["parsed"], {str(e["id"]) for e in state["evidence"]})
