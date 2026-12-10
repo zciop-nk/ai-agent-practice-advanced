@@ -53,6 +53,17 @@ jobs:
         with:
           name: v6-challenge-report
           path: practice/advanced-rag/instructor-starter-kit/v6-challenge-report.json
+      - name: 관련성 임계값 통합 비교
+        env:
+          PYTHON_DOTENV_DISABLED: '1'
+          LANGCHAIN_TRACING_V2: 'false'
+        run: |
+          python -m scripts.eval_relevance_sweep > v6-relevance-development.json
+          python -c 'import json; from scripts.eval_relevance_sweep import sweep; from scripts.eval_v6_challenge import corpus, CASES; print(json.dumps(sweep(corpus(),CASES),ensure_ascii=False,indent=2))' > v6-relevance-challenge.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v6-relevance-reports
+          path: practice/advanced-rag/instructor-starter-kit/v6-relevance-*.json
       - name: Chapter 02 offline lab and extension
         working-directory: book/lessons/advanced-rag/chapter02
         env:

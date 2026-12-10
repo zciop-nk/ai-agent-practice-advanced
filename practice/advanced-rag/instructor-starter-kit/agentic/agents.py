@@ -336,6 +336,12 @@ def verification_agent(ctx: RunCtx, s: State):
         existing = {r["id"] for r in rows}
     res = verify(a, s["evidence"], existing_ids=existing,
                  strict_markup=ctx.model is not None and os.getenv("AGENT_STRICT_CITATION_MARKUP")=="1")
+    if res["passed"] and a.decision!="ABSTAIN" and ctx.model is not None and ctx.verify_gate and os.getenv("AGENT_LOCAL_NLI")=="1":
+        from scripts.local_pair_model import load_nli
+        from agentic.semantic_gate import apply_semantic_gate
+        # 모델 설정 오류는 일반 검증 실패와 구분한다. 기존 실행 예산과 재생성 한도를 유지한다.
+        scorer=load_nli(os.environ["RAG_LOCAL_NLI_DIR"])
+        res=apply_semantic_gate(a,s["evidence"],res,scorer)
     res["tool_confirmed"] = sorted(existing) if existing is not None else []
     if res["passed"]:
         return {"verification": res, "feedback": []}

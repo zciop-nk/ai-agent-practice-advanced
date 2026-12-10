@@ -151,3 +151,27 @@ def propose_grid(page,*,x_tolerance=12,y_tolerance=7):
     return {"status":"GRID_CANDIDATE","review_required":True,
             "rows":[[{"region_index":i,"text":regions[i]["text"],"bbox_pdf":regions[i]["bbox_pdf"]} for i in row] for row in grid],
             "reason":"aligned_rows_and_columns_not_semantically_classified"}
+
+def classify_layout_candidate(page, *, ruling_lines=None):
+    """명시적 구분선과 행·열 정렬을 확인한다. 모든 결과는 검토 후보이다."""
+    grid=propose_grid(page)
+    if grid["status"]!="GRID_CANDIDATE":
+        return {"kind":"UNRESOLVED","review_required":True}
+    if not ruling_lines:
+        return {"kind":"ALIGNED_GRID_OR_COLUMNS","review_required":True,"grid":grid["rows"]}
+    import math
+    lines=[x for x in ruling_lines if isinstance(x,(tuple,list)) and len(x)==4 and
+           all(type(v) in (int,float) and math.isfinite(v) for v in x)]
+    rows=grid["rows"]
+    left=min(c["bbox_pdf"][0] for row in rows for c in row)
+    right=max(c["bbox_pdf"][2] for row in rows for c in row)
+    bottom=min(c["bbox_pdf"][1] for row in rows for c in row)
+    top=max(c["bbox_pdf"][3] for row in rows for c in row)
+    horizontal=[(a+b)/2 for x,a,y,b in lines if abs(a-b)<=1 and min(x,y)<=left+2 and max(x,y)>=right-2]
+    vertical=[(a+b)/2 for a,x,b,y in lines if abs(a-b)<=1 and min(x,y)<=bottom+2 and max(x,y)>=top-2]
+    def crosses(gaps,positions):
+        return all(any(lo-1<=p<=hi+1 for p in positions) for lo,hi in gaps)
+    row_gaps=[(max(c["bbox_pdf"][3] for c in lower),min(c["bbox_pdf"][1] for c in upper)) for upper,lower in zip(rows,rows[1:])]
+    col_gaps=[(max(row[i]["bbox_pdf"][2] for row in rows),min(row[i+1]["bbox_pdf"][0] for row in rows)) for i in range(len(rows[0])-1)]
+    table=all(lo<=hi for lo,hi in row_gaps+col_gaps) and crosses(row_gaps,horizontal) and crosses(col_gaps,vertical)
+    return {"kind":"RULED_TABLE_CANDIDATE" if table else "ALIGNED_GRID_OR_COLUMNS","review_required":True,"grid":rows}
