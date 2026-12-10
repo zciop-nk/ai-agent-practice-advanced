@@ -53,9 +53,10 @@ def exercise(page,width,theme):
             return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
         if path=="/api/quality/retrieval-evaluate":
             metric={"recall":1,"mrr":.8,"ndcg":.9}
+            cases=[{"case":"negative-fixture","metrics":{"hit":None,"returned_any":True}}]
             modes=("vector","candidate_hybrid","candidate_hybrid_filtered","full_hybrid","full_hybrid_filtered")
             return reply({"mode":"OFFLINE","case_count":8,"external_calls":0,
-                "policies":{m:{"metrics":metric,"negative_return_rate":1} for m in modes},
+                "policies":{m:{"metrics":metric,"negative_return_rate":1,"cases":cases} for m in modes},
                 "promotion_gate":{m:{"eligible_on_development_fixtures":True} for m in modes if m!="vector"}})
         if path=="/api/quality/evaluate":
             b={"case":"test","question":"합성 질문","expected":"ANSWER","actual":"ABSTAIN","passed":False,"context_chars":10,"elapsed_ms":2}
@@ -342,6 +343,7 @@ def exercise(page,width,theme):
     page.get_by_role("button",name="검색 순위 평가하기").click()
     expect(page.locator(".retrieval-policy-card")).to_have_count(5)
     expect(page.locator(".retrieval-evaluation")).to_contain_text("개발 질문 8개")
+    expect(page.locator(".retrieval-diagnosis")).to_contain_text("범위 밖 질문에도 검색 결과 반환")
     overflow(page)
     snap(page,f"{width}-{theme}-retrieval-evaluation")
     assert not errors, errors

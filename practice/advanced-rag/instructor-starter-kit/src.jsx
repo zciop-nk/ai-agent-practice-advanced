@@ -5,6 +5,7 @@ import QualityPanel from './QualityPanel.jsx';
 import SyntheticLibrary from './SyntheticLibrary.jsx';
 import React, { useState, useEffect, useRef } from 'react';
 import SourcePdfAccess from './SourcePdfAccess.jsx';
+import DocumentVersions from './DocumentVersions.jsx';
 import 'pretendard/dist/web/variable/pretendardvariable-dynamic-subset.css';
 import './workspace.css';
 import { createRoot } from 'react-dom/client';
@@ -232,7 +233,7 @@ function DocumentRegistration() {
           <label className="upload-target" htmlFor="document-file"><Icon name="file"/><span><strong>{file?file.name:'PDF 파일 선택'}</strong><small>{file?Math.max(1,Math.round(file.size/1024))+' KB · 클릭하여 변경':'한 번에 PDF 파일 1개를 등록할 수 있습니다.'}</small></span><span className="upload-action">{file?'변경':'파일 선택'}</span></label>{file&&<button className="file-clear" type="button" disabled={busy} onClick={clearFile}>선택 해제</button>}{fileError&&<p role="alert">{fileError}</p>}
         </div>
         <label className="field-label" htmlFor="document-token">서비스 인증 토큰</label>
-        <input id="document-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => setToken(e.target.value)} />
+        <input id="document-token" type="password" autoComplete="off" placeholder="인증 토큰을 입력하세요." disabled={busy} value={token} onChange={(e) => {setToken(e.target.value);setResult(null);}} />
         <div className="actions"><button className="primary" disabled={busy || !file || !token.trim()}>{busy ? '처리 중…' : '문서 등록'}</button></div>
       </form>
       <div className="result-pane" data-empty={!result&&!busy} aria-busy={busy}><PaneHeading title="처리 결과" result/>
@@ -247,8 +248,9 @@ function DocumentRegistration() {
           {!['LOCAL_REQUIRED','DUPLICATE'].includes(docStatus)&&<ResponseError result={result}/>}
           {docStatus==='LOCAL_REQUIRED'&&<div className="quality-next"><strong>다음 작업</strong><p>온라인 등록 한도 또는 OCR 필요 여부를 확인하고, 원본 파일을 보존한 채 승인된 로컬 처리 경로를 사용하세요.</p></div>}
           {docStatus==='DUPLICATE'&&<p className="field-hint">이미 등록된 동일 문서입니다.</p>}
-          {result.body&&<Metrics items={ [['처리 페이지',result.body.gate?.page_count],['청크 수',result.body.chunks],['저장 횟수',result.body.store_writes]] }/>}
+          {result.body&&<Metrics items={ [['처리 페이지',result.body.gate?.page_count],['청크 수',result.body.chunks],['문서 버전',result.body.version??result.body.existing?.version],['저장 횟수',result.body.store_writes]] }/>}
           {typeof result.body?.message==='string'&&<p className="field-hint">{result.body.message}</p>}
+          {['DONE','DUPLICATE','LOCAL_REQUIRED'].includes(docStatus)&&<DocumentVersions key={result.body?.document_id||result.body?.existing?.doc_id||'unknown'} documentId={result.body?.document_id||result.body?.existing?.doc_id} token={token}/>}
           <RawResult body={result.body} status={result.status} kind={result.kind} id="doc-body"><Metrics items={ [['문서 ID',result.body?.document_id],['처리 모드',result.body?.mode],['파서 (Parser)',result.body?.gate?.parser],['처리 사유 (reason)',result.body?.reason]] }/></RawResult>
         </div>
       )}
