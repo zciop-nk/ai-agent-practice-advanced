@@ -10,7 +10,7 @@ def evaluate(url,blob,*,max_pages=30,require_text=True):
     with urllib.request.urlopen(url,timeout=25) as response:
         data=response.read(1_000_001)
     if len(data)>1_000_000 or not data.startswith(b"%PDF-"):raise ValueError("unexpected PDF")
-    if hashlib.sha1(f"blob {len(data)}\0".encode()+data).hexdigest()!=blob:raise ValueError("source revision mismatch")
+    if hashlib.sha1(f"blob {len(data)}\0".encode()+data, usedforsecurity=False).hexdigest()!=blob:raise ValueError("source revision mismatch")
     with tempfile.TemporaryDirectory() as root:
         path=Path(root)/"fixture.pdf";path.write_bytes(data)
         n=len(PdfReader(path).pages)

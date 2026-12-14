@@ -97,7 +97,7 @@ class LocalHashEmbeddings(Embeddings):
         s = re.sub(r"\s+", "", text)
         for n in (2, 3):
             for i in range(len(s) - n + 1):
-                h = int(hashlib.md5(s[i:i + n].encode()).hexdigest()[:8], 16)
+                h = int(hashlib.md5(s[i:i + n].encode(), usedforsecurity=False).hexdigest()[:8], 16)
                 v[h % self.dim] += 1.0
         norm = math.sqrt(sum(x * x for x in v)) or 1.0
         return [x / norm for x in v]

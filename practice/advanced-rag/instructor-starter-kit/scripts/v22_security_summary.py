@@ -32,6 +32,8 @@ def main():
         except Exception as e:
             report["scanners"][name]={"status":"ERROR","exit":code,"error_type":type(e).__name__}
     report["review_required"]=any(x["status"]!="NO_FINDINGS_REPORTED" or x.get("skipped",0)>0 for x in report["scanners"].values())
+    # A successful scan is not a release approval. Unfixed advisories and scan errors block release.
+    report["release_status"]="HOLD" if report["review_required"] else "SCANNED_NO_FINDINGS"
     (root/"summary.json").write_text(json.dumps(report,indent=2),encoding="utf-8")
     print(json.dumps(report,indent=2))
     return int(any(x["status"]=="ERROR" for x in report["scanners"].values()))
