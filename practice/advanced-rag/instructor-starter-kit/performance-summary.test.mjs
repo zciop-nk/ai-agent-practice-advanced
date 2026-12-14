@@ -25,3 +25,8 @@ test('budget hold and cache cannot imply generation target success',()=>{
  assert.equal(usageSummary({mode:'LIVE',usage:{llm_calls:1,input_tokens:20,output_tokens:30,planner_input_tokens:2,planner_output_tokens:3}}).total,null);
  assert.equal(usageSummary({mode:'LIVE',usage:{llm_calls:0,answer_cache_hit:true,input_tokens:0,output_tokens:0}}).under,null);
 });
+
+test('zero-call source lookup or abstention is not a generation budget success',()=>{
+ const u=usageSummary({mode:'LIVE',usage:{llm_calls:0,input_tokens:0,output_tokens:0}});
+ assert.equal(u.total,0);assert.equal(u.under,null);assert.equal(u.noGeneration,true);
+});

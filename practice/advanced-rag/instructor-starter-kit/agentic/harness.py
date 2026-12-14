@@ -213,7 +213,7 @@ class Harness:
         with self._lock:
             d = asdict(self.usage)
         d["cost_usd_estimate"] = round((d["input_tokens"]*PRICE_IN+d["output_tokens"]*PRICE_OUT+d["embedding_tokens_estimate"]*PRICE_EMB)/1e6,8)
-        d["llm_usage_complete"] = d["unknown_llm_usage"]==0 and len(d["measured_llm_keys"])>=d["llm_calls"]
+        d["llm_usage_complete"] = d["unknown_llm_usage"]==0 and len(d["measured_llm_keys"])==d["llm_calls"]
         d["elapsed_s"] = round(self.clock() - self.started, 3)
         d["limits"] = asdict(self.limits)
         return d

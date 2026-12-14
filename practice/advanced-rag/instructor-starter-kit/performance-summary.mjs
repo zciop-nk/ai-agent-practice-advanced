@@ -18,7 +18,8 @@ export function usageSummary(body){
    reasoning,planner:planner.every(integer)?planner[0]+planner[1]:null,
    ms:finite(u.elapsed_ms)?u.elapsed_ms:null,cache:u.answer_cache_hit===true,
    budgetHeld:u.answer_policy?.chat_budget?.status==="ESTIMATE_EXCEEDS",
-   under:total===null||u.answer_policy?.chat_budget?.status==="ESTIMATE_EXCEEDS"||u.answer_cache_hit===true?null:total<=BASELINE.target,
+   noGeneration:calls===0&&u.answer_cache_hit!==true,
+   under:total===null||calls===0||u.answer_policy?.chat_budget?.status==="ESTIMATE_EXCEEDS"||u.answer_cache_hit===true?null:total<=BASELINE.target,
    cap:integer(u.max_output_tokens)?u.max_output_tokens:null};
 }
 export function readComparison(raw){

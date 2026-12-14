@@ -1,5 +1,5 @@
 """Offline-only evidence selection after retrieval, not an answer or production compressor."""
-import re,math
+import re
 from rag_quality_v4.review_candidates import review_terms
 from rag_quality_v4.support import compact,UNTRUSTED
 from scripts.evidence import strip_notice
@@ -48,7 +48,7 @@ def qa_window(rows,pred,*,max_chars=320):
     a,b=pred.get("start"),pred.get("end")
     if type(a) is not int or type(b) is not int or not 0<=a<b<=len(text) or b-a>max_chars:return []
     if pred.get("text")!=text[a:b] or UNTRUSTED.search(text):return []
-    # Preserve the whole sentence when possible, otherwise a bounded contiguous excerpt.
+    # Bounded contiguous excerpt around the model span; may cut a sentence.
     lo=max(0,a-(max_chars-(b-a))//2);hi=min(len(text),lo+max_chars)
     lo=max(0,hi-max_chars)
     excerpt=text[lo:hi].strip()
