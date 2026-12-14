@@ -187,6 +187,8 @@ def _finish(result,state,mode,failure,nli,recovery):
             candidate=recover(state)
             if candidate:
                 answer=validate_sources(RagAnswer.model_validate(candidate),{str(e["id"]) for e in state["evidence"]})
+                from scripts.grounding_policy import check_extractive
+                check_extractive(answer.answer,state["evidence"])
                 recovery="EXTRACTIVE_CANDIDATE"
         if answer.decision != "ABSTAIN":
             check_quantities(answer.answer, state["evidence"])

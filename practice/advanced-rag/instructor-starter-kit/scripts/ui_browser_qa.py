@@ -489,8 +489,8 @@ try:
         browser.close()
     if os.getenv("UI_AXE_AUDIT")=="1":
         assert A11Y, "axe did not audit any states"
-        known=[(s["screen"],v["id"]) for s in A11Y for v in s["violations"] if v["id"] in ("definition-list","scrollable-region-focusable")]
-        assert not known, f"Known accessibility regression: {known}"
+        violations=[(s["screen"],v["id"]) for s in A11Y for v in s["violations"]]
+        assert not violations, f"Accessibility regression: {violations}"
 finally:
     if A11Y:
         (OUT/"a11y-report.json").write_text(json.dumps({"scope":"automated WCAG rules; not manual accessibility certification","screens":A11Y},ensure_ascii=False,indent=2),encoding="utf-8")

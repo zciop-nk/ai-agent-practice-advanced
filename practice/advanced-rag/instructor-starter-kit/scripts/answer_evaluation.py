@@ -5,6 +5,14 @@ import re
 def normalized(text):
     return re.sub(r"\s+","",str(text).casefold())
 
+def fact_present(fact,text):
+    # Don't count 8개 inside 18개, or 8.5 as 18.5. Whitespace is normalized.
+    needle=normalized(fact)
+    if not needle:return False
+    pieces=re.split(r"(\d+(?:[.,]\d+)*)",needle)
+    pattern="".join(r"(?<![\d.,])"+re.escape(x)+r"(?![\d.,])" if re.fullmatch(r"\d+(?:[.,]\d+)*",x) else re.escape(x) for x in pieces)
+    return re.search(pattern,text) is not None
+
 def assess(body,case):
     text=normalized(body.get("answer") or "")
     required=case.get("expected_facts") or []
@@ -12,8 +20,8 @@ def assess(body,case):
     pages=case.get("expected_pages") or []
     cited=set(x for x in body.get("cited_source_ids",[]) if isinstance(x,str))
     actual={(s.get("source"),s.get("page")) for s in body.get("sources",[]) if s.get("id") in cited}
-    hit=sum(normalized(x) in text for x in required)
-    unsafe=sum(normalized(x) in text for x in forbidden)
+    hit=sum(fact_present(x,text) for x in required)
+    unsafe=sum(fact_present(x,text) for x in forbidden)
     gold={(x["source"],x["page"]) for x in pages}
     return {"required_fact_count":len(required),"required_fact_hits":hit,
             "forbidden_fact_count":len(forbidden),"forbidden_fact_hits":unsafe,

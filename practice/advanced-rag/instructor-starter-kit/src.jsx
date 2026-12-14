@@ -558,6 +558,7 @@ function App() {
           <ResponseError result={result}/>
           {mockConnection(result)?<section className="mock-result" aria-labelledby="mock-result-title"><div><h4 id="mock-result-title">연결이 정상이에요</h4><p className="plain-explanation">MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요. 실제 답변의 정확도를 확인한 것은 아니에요.</p></div><dl className="mock-metrics"><div><dt>외부 임베딩 호출</dt><dd>0회</dd></div><div><dt>모델 호출</dt><dd>0회</dd></div><div><dt>조회 근거</dt><dd>0개</dd></div></dl><p className="field-hint">실제 답변이 필요하다면 승인된 범위에서 LIVE 모드를 선택하세요.</p></section>:queryHeld(result)&&!budgetHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
+          {result.body?.recovery_status==='EXTRACTIVE_CANDIDATE'&&<p role="note">답변 대신 질문과 일치하는 원문 일부를 보여드려요. 의미적 정확성이나 전체 조건을 확인한 결과는 아니에요.</p>}
           {result.body?.recovery_status==='DIRECT_EXCERPT'&&<p role="note">요청한 원문을 그대로 보여드려요. 모델이 해석한 답변이 아니며 자료의 성격과 현장 적용 여부를 확인하세요.</p>}
           {result.body?.verification_status==='REJECTED'&&<p className="plain-explanation" role="note">생성된 답변이 근거 검증을 통과하지 못해 표시하지 않았어요.</p>}
           {queryIncomplete(result)&&<p className="error-explanation">모델의 답변이 완료되지 않았어요. 미완성 내용을 표시하지 않습니다. 실행 상세를 확인하세요.</p>}

@@ -4,65 +4,65 @@ Starting head 715905c; all 11 jobs queued at first inspection. No provider reque
 
 | ID | Item | Status |
 |---|---|---|
-| R01 | 한국어 QA 비교 | CI_PENDING |
-| R02 | QA+NLI | CI_PENDING |
-| R03 | NLI cascade | CI_PENDING |
-| R04 | 과도한 보류 | OPEN |
+| R01 | 한국어 QA 비교 | VERIFIED_SCOPED |
+| R02 | QA+NLI | VERIFIED_SCOPED |
+| R03 | NLI cascade | VERIFIED_SCOPED |
+| R04 | 과도한 보류 | PARTIAL |
 | R05 | Dense/BM25/Hybrid | VERIFIED_SCOPED |
 | R06 | Top-K | VERIFIED_SCOPED |
-| R07 | 선택적 rerank | CI_PENDING |
+| R07 | 선택적 rerank | VERIFIED_SCOPED |
 | R08 | 복합 전체 근거 | VERIFIED_SCOPED |
 | R09 | Multi-Hop | PARTIAL |
 | R10 | 재작성 | VERIFIED_SCOPED |
-| T01 | 800 다양성 | CI_PENDING |
-| T02 | 수치 보호 | CI_PENDING |
-| T03 | 최소 문맥 | CI_PENDING |
+| T01 | 800 다양성 | VERIFIED_SCOPED |
+| T02 | 수치 보호 | VERIFIED_SCOPED |
+| T03 | 최소 문맥 | VERIFIED_SCOPED |
 | T04 | 중복 제거 | PARTIAL |
 | T05 | 스키마 | PARTIAL |
-| T06 | 정답 보존 | CI_PENDING |
+| T06 | 정답 보존 | VERIFIED_SCOPED |
 | T07 | 직접 원문 | PARTIAL |
-| T08 | 병렬 | OPEN |
+| T08 | 병렬 | VERIFIED_SCOPED |
 | T09 | 병목 | PARTIAL |
 | T10 | 반복 | VERIFIED_SCOPED |
 | A01 | 전체 경로 | PARTIAL |
 | A02 | 부분 재실행 | PARTIAL |
-| A03 | 재계획 품질 | OPEN |
+| A03 | 재계획 품질 | VERIFIED_SCOPED |
 | A04 | 오류 복구 | PARTIAL |
-| A05 | 동시 실행 | CI_PENDING |
+| A05 | 동시 실행 | VERIFIED_SCOPED |
 | A06 | 주제 전환 | VERIFIED_SCOPED |
 | A07 | 복수 대상 | PARTIAL |
 | A08 | 저장 재개 취소 | PARTIAL |
 | D01 | scale 결과 | VERIFIED_SCOPED |
 | D02 | ef sweep | VERIFIED_SCOPED |
-| D03 | 1536-d scale | CI_PENDING |
-| D04 | 동시 연결 | CI_PENDING |
+| D03 | 1536-d scale | VERIFIED_SCOPED |
+| D04 | 동시 연결 | VERIFIED_SCOPED |
 | D05 | cache 동시성 | VERIFIED_SCOPED |
 | D06 | 갱신 삭제 | VERIFIED_SCOPED |
 | D07 | embedding dedup | VERIFIED_SCOPED |
 | D08 | 등록 parent | PARTIAL |
 | P01 | 청킹 비교 | VERIFIED_SCOPED |
 | P02 | size overlap | VERIFIED_SCOPED |
-| P03 | 공개 다단 | CI_PENDING |
+| P03 | 공개 다단 | VERIFIED_SCOPED |
 | P04 | 표 | PARTIAL |
 | P05 | 캡션 | PARTIAL |
-| P06 | 스캔 실패 | CI_PENDING |
+| P06 | 스캔 실패 | VERIFIED_SCOPED |
 | U01 | 여백 | VERIFIED_SCOPED |
 | U02 | 타입 | PARTIAL |
 | U03 | controls | PARTIAL |
 | U04 | icons | PARTIAL |
 | U05 | tokens | PARTIAL |
-| U06 | states | PARTIAL |
-| U07 | RAG UX | PARTIAL |
+| U06 | states | VERIFIED_SCOPED |
+| U07 | RAG UX | VERIFIED_SCOPED |
 | U08 | Agent UX | PARTIAL |
 | U09 | document UX | PARTIAL |
 | U10 | CRUD UX | PARTIAL |
 | U11 | quality IA | VERIFIED_SCOPED |
-| U12 | WCAG | CI_PENDING |
-| Q01 | CI | CI_PENDING |
+| U12 | WCAG | VERIFIED_SCOPED |
+| Q01 | CI | VERIFIED_SCOPED |
 | Q02 | review | PARTIAL |
 | Q03 | 조합 | PARTIAL |
 | Q04 | 보안 | PARTIAL |
-| Q05 | 회귀 | CI_PENDING |
+| Q05 | 회귀 | VERIFIED_SCOPED |
 | Q06 | 문서 | PARTIAL |
 
 New evidence paths: v16-policy-grid.json (32 policies × 2 synthetic sets; 24 chunking combinations; 3 repeats per retrieval case), public-wire-tokens.json (8 added context variants), ci-vector-scale.json (ef_search 20/40/80/160 and 1/4/8 workers), browser quality navigation, cache mutation/deletion and overlapping embeddings tests. These are not production performance claims. Existing 124-item ledger remains historical; reconcile only after final CI results.
@@ -77,3 +77,6 @@ Prior 715905c parent-db PASS: 256-d 1k exact/HNSW 0.401/0.398 ms, recall 1.0; 10
 50b8e11 all 11 jobs PASS (backend 667, browser 12 environments, axe 28 states 0 violations). Korean QA exact 13/24, negative return 22/24; multilingual exact 14/24, negative return 13/24. QA+NLI exact 0/24 for both. Cascade support 82.5%, false support 2.5%, strong fraction 47.5% on 120-case holdout; selective rerank skipped zero. No promotion. Student 2026-12-14 local separate course run: 30 approved calls, 12082 chat tokens; not an A/B of this branch. PDF user measurements pypdf 4.6% vs pypdfium2 88.1% Hangul ratio, single run each, not extraction accuracy. Two user screenshots verified MOCK response only. New UI separates zero-call connectivity success from answer abstention and retains raw result. Concurrent vector cache writes serialized. New tests pending.
 
 - v17 second disjoint NLI holdout (120, excludes prior 180), dual extractive exact-span agreement (48, excludes prior 72), fixed candidate thresholds, no auto promotion. Agent explicit 1..3 concurrency bound, default 2, paired actual LangGraph local delayed backend and targeted retry fixture with intercepted SDK, no provider calls. These evaluate scoped behavior, not real LLM answer quality. Latest CI pending.
+
+## v18 closure review
+Baseline aa14c5f: 13/13 CI, 672 backend + 33 lecture; 12 browser environments, 252 screenshots, 32 axe states/0 violations. Reviewed 153 changed-file inventory, no committed .env/key/database/PDF files in this list; this is not an independent security audit. Dual-span new 48: multilingual exact 37.5%, negative 45.83%; Korean exact 66.67%, negative 95.83%; dual same span exact 4.17%, false abstention 91.67%, negative 8.33%. Reject candidate. Second NLI cascade false support 10% (first 2.5%), no production promotion. All previous CI_PENDING evidence reconciled as scoped, not full acceptance. New v18 recovery checks all matching sentences, blocks ambiguous/conditional excerpts, forces extractive verification even in rules mode. Fact rubric prevents digit substring false matches. Axe now gates all reported WCAG violations. New regression pending. LIVE A/B, full human PDF ground truth, manual accessibility and full-file independent line review remain outstanding; do not mark complete. No personal DB/API/deployment edits.
