@@ -32,13 +32,42 @@ def best_span(context,offsets,sequence_ids,starts,ends,cls_index,*,max_tokens=32
                 best={"start":x,"end":y,"text":text,"margin":value}
     return best
 
-def load(path):
+def top_spans(context,offsets,sequence_ids,starts,ends,cls_index,*,limit=6,max_tokens=32):
+    """Bounded alternate exact spans, with the same raw score and stable tie order."""
+    import heapq
+    if type(limit) is not int or not 1<=limit<=8:raise ValueError("invalid shortlist limit")
+    if not len(offsets)==len(sequence_ids)==len(starts)==len(ends) or not 0<=cls_index<len(starts):raise ValueError("invalid span scores")
+    starts=[float(x) for x in starts];ends=[float(x) for x in ends]
+    if not all(math.isfinite(x) for x in [*starts,*ends]):raise ValueError("nonfinite span scores")
+    null=starts[cls_index]+ends[cls_index]
+    heap=[];seen=set()
+    for i,seq in enumerate(sequence_ids):
+        if seq!=1:continue
+        a=offsets[i][0]
+        if not 0<=a<len(context):continue
+        for j in range(i,min(len(sequence_ids),i+max_tokens)):
+            if sequence_ids[j]!=1:break
+            b=offsets[j][1]
+            if not a<b<=len(context) or (a,b) in seen:continue
+            value=starts[i]+ends[j]-null
+            key=(value,-i,-j)
+            if len(heap)>=limit and key<=heap[0][:3]:continue
+            text=context[a:b]
+            if not norm(text):continue
+            seen.add((a,b))
+            entry=(*key,a,b,text)
+            if len(heap)<limit:heapq.heappush(heap,entry)
+            else:heapq.heapreplace(heap,entry)
+    return [{"start":a,"end":b,"text":text,"margin":value} for value,_,_,a,b,text in sorted(heap,reverse=True)]
+
+def load(path,*,shortlist=1):
     from transformers import AutoTokenizer,AutoModelForQuestionAnswering
     import torch
     tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_fast=True)
     if not tokenizer.is_fast:raise ValueError("offset tokenizer required")
     model=AutoModelForQuestionAnswering.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_safetensors=True)
     model.eval()
+    if type(shortlist) is not int or not 1<=shortlist<=8:raise ValueError("invalid shortlist")
     def score(q,context):
         if not q or not context or len(q)>1000 or len(context)>30000:return None
         batch=tokenizer(q,context,truncation="only_second",max_length=384,stride=96,return_overflowing_tokens=True,
@@ -54,9 +83,20 @@ def load(path):
                 out=model(**{k:v[i:i+4] for k,v in batch.items()})
                 for j,(starts,ends) in enumerate(zip(out.start_logits.tolist(),out.end_logits.tolist()),i):
                     cls=ids[j].index(tokenizer.cls_token_id)
-                    span=best_span(context,offsets[j],seqs[j],starts,ends,cls)
-                    if span:spans.append(span)
-        return max(spans,key=lambda x:x["margin"]) if spans else None
+                    if shortlist==1:
+                        span=best_span(context,offsets[j],seqs[j],starts,ends,cls)
+                        if span:spans.append(span)
+                    else:spans.extend(top_spans(context,offsets[j],seqs[j],starts,ends,cls,limit=shortlist))
+        if not spans:return None
+        ordered=sorted(spans,key=lambda x:x["margin"],reverse=True)
+        if shortlist==1:return ordered[0]
+        unique=[];seen=set()
+        for span in ordered:
+            key=(span["start"],span["end"])
+            if key in seen:continue
+            seen.add(key);unique.append(span)
+            if len(unique)==shortlist:break
+        return {**unique[0],"alternatives":unique}
     return score
 
 def norm(text):return re.sub(r"[\W_]+","",text.casefold())

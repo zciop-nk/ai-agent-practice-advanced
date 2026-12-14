@@ -28,8 +28,40 @@ def ranked_candidates(q,rows,scorer,cache,*,rank_penalty=0.0):
             or not math.isfinite(pred["margin"])):
             raise ValueError("invalid local QA span")
         if not norm(pred["text"]):continue
-        choices.append({**pred,"source":row["source"],"rank":rank})
+        alternatives=[]
+        for alt in pred.get("alternatives",[]):
+            x,y=alt["start"],alt["end"]
+            if (type(x) is not int or type(y) is not int or not 0<=x<y<=len(row["content"])
+                or alt["text"]!=row["content"][x:y] or not math.isfinite(alt["margin"])):
+                raise ValueError("invalid QA alternative span")
+            if norm(alt["text"]):alternatives.append(alt)
+        choices.append({**pred,"alternatives":alternatives,"source":row["source"],"rank":rank})
     return sorted(choices,key=lambda x:(x["margin"]-rank_penalty*(x["rank"]-1),-x["rank"]),reverse=True)
+
+def supported_candidate(primary,korean,*,policy="shortlist",threshold=0):
+    """Primary model supplies answerability; Korean scores never compared to primary logits."""
+    if policy not in ("shortlist","korean_gated","shortlist_fallback") or not math.isfinite(threshold):raise ValueError("invalid support policy")
+    by_rank={x["rank"]:x for x in primary if x["margin"]>=threshold}
+    choices=[]
+    for second in korean:
+        first=by_rank.get(second["rank"])
+        if first is None or first["source"]!=second["source"]:continue
+        if policy=="korean_gated":
+            # Same chunk is not semantic validation. Keep as a separately measured hypothesis.
+            return {**second,"margin":first["margin"]}
+        other=second.get("alternatives") or [second]
+        for i,a in enumerate(first.get("alternatives") or [first]):
+            if a["margin"]<threshold:continue
+            for j,b in enumerate(other):
+                # Same chunk + same normalized span AND overlapping offsets.
+                if norm(a["text"])!=norm(b["text"]) or max(a["start"],b["start"])>=min(a["end"],b["end"]):continue
+                candidate={**a,"source":first["source"],"rank":first["rank"]}
+                # Fixed rank-based bonus, not cross-model raw-logit addition.
+                score=a["margin"]-2*(first["rank"]-1)+2/(1+j)+1/(1+i)
+                choices.append((score,-first["rank"],-i,-j,candidate))
+                break
+    if choices:return max(choices,key=lambda x:x[:4])[4]
+    return next((p for p in primary if p["margin"]>=threshold),None) if policy=="shortlist_fallback" else None
 
 def best_candidate(q,rows,scorer,cache,*,rank_penalty=0.0):
     choices=ranked_candidates(q,rows,scorer,cache,rank_penalty=rank_penalty)
@@ -81,6 +113,19 @@ def evaluate(rows,semantic,scorer,*,token_counter=None,second_scorer=None):
     from scripts.public_context_budget import measure,packed_input_tokens
     from scripts.total_chat_budget import LIMIT,RESERVE,MIN_OUTPUT
     korean=[];agreement=[];paired_windows=[];dual_windows=[];second_times=[]
+    support={p:{t:[] for t in (0,10)} for p in ("shortlist","korean_gated","shortlist_fallback")}
+    support_pairs={p:{t:[] for t in (0,10)} for p in support}
+    def record_support(primary,second,gold,source,negative):
+        for policy,grid in support.items():
+            for threshold,items in grid.items():
+                result=supported_candidate(primary,second,policy=policy,threshold=threshold)
+                candidate=item(result,gold,source,negative)
+                items.append(candidate)
+                if not negative:
+                    base=next((p for p in primary if p["margin"]>=threshold),None)
+                    before=item(base,gold,source,False)
+                    ok=lambda x:x["text_exact"] and x["source_exact"] and x["margin"] is not None and x["margin"]>=threshold
+                    support_pairs[policy][threshold].append((ok(before),ok(candidate)))
     if token_counter is None:
         import tiktoken
         tokenizer=tiktoken.get_encoding("o200k_base")
@@ -94,8 +139,10 @@ def evaluate(rows,semantic,scorer,*,token_counter=None,second_scorer=None):
         out["oracle_chunked"].append(item(oracle,gold,source,negative))
         if negative and second_scorer is not None:
             start=perf_counter()
-            other=best_candidate(q,docs[source],second_scorer,{})
+            other_ranked=ranked_candidates(q,docs[source],second_scorer,{})
+            other=other_ranked[0] if other_ranked else None
             second_times.append((perf_counter()-start)*1000)
+            record_support(ranked_candidates(q,docs[source],scorer,cache),other_ranked,gold,source,True)
             korean.append(item(other,gold,source,True))
             agree=oracle if oracle and other and norm(oracle["text"])==norm(other["text"]) and oracle["source"]==other["source"] else None
             agreement.append(item(agree,gold,source,True))
@@ -125,6 +172,7 @@ def evaluate(rows,semantic,scorer,*,token_counter=None,second_scorer=None):
                     other=other_ranked[0] if other_ranked else None
                     second_times.append((perf_counter()-start)*1000)
                     korean.append(item(other,gold,source,False))
+                    record_support(ranked,other_ranked,gold,source,False)
                     agree=prior if prior and other and norm(prior["text"])==norm(other["text"]) and prior["source"]==other["source"] else None
                     agreement.append(item(agree,gold,source,False))
                     dual=add_alternative_window(q,hits,expanded,other_ranked,lambda question,rs:packed_input_tokens(question,rs,token_counter),limit=LIMIT-RESERVE-MIN_OUTPUT)
@@ -180,6 +228,10 @@ def evaluate(rows,semantic,scorer,*,token_counter=None,second_scorer=None):
         "korean_retrieved_comparison":({"model":KOREAN_MODEL,"scope":"same v26 positives and oracle negatives; same rank prior; agreement requires same normalized answer and source; second model margin uncalibrated",
             "korean":[summarize(korean,t) for t in (0,10)],"agreement_primary_margin":[summarize(agreement,t) for t in (0,10)],
             "second_model_mean_ms":mean(second_times),"promotion_allowed":False} if second_scorer is not None else None),
+        "supported_qa_comparison":({"scope":"fixed candidate policies, same retrieved positives and oracle negatives; no threshold tuning or semantic guarantee",
+            "policies":{p:[{**summarize(items,t),"lost_primary_correct":sum(a and not b for a,b in support_pairs[p][t]),
+                "gained_primary_correct":sum(b and not a for a,b in support_pairs[p][t])} for t,items in grid.items()] for p,grid in support.items()},
+            "promotion_allowed":False} if second_scorer is not None else None),
         "model":QA_MODEL,"embedding":E5_MODEL,"positive_cases":sum(not bool(r["is_impossible"]) for r,_ in cases),"negative_oracle_cases":sum(bool(r["is_impossible"]) for r,_ in cases),
         "scored_unique_chunk_question_pairs":calls,"mean_paired_workload_ms":mean(times),
         "policies":{n:[summarize(v,t) for t in (0,10)] for n,v in out.items()},
@@ -199,7 +251,7 @@ def main():
     patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","sentencepiece.bpe.model","spm.model","model.safetensors","added_tokens.json","vocab.txt"]
     paths=[snapshot_download(repo_id=m["repo"],revision=m["revision"],allow_patterns=patterns,token=False) for m in (E5_MODEL,QA_MODEL,KOREAN_MODEL)]
     os.environ["HF_HUB_OFFLINE"]="1"
-    report=evaluate(pq.read_table(data).to_pylist(),E5(paths[0]),load(paths[1]),second_scorer=load(paths[2]))
+    report=evaluate(pq.read_table(data).to_pylist(),E5(paths[0]),load(paths[1],shortlist=6),second_scorer=load(paths[2],shortlist=6))
     with Path("v28-retrieved-qa.json").open("x",encoding="utf-8") as f:json.dump(report,f,indent=2)
     print(json.dumps(report,indent=2))
 if __name__=="__main__":main()
