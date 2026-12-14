@@ -118,6 +118,7 @@ class RunCtx:
                                      # computed and reported, but a failed answer is released, as before Gate D
     seq: int = 0
     event_lock: Any = field(default_factory=threading.Lock, repr=False)
+    vector_lock: Any = field(default_factory=threading.Lock, repr=False)
 
     # ---- paid calls (ledger + caps + harness) ----
     def paid(self, kind: str, key: str, fn, *, tokens: int = 0, output_tokens: int = 0, encode=None, decode=None):
@@ -147,15 +148,16 @@ class RunCtx:
         """Make sure every planned query has a vector: one batched request (or its ledger record after a resume)."""
         if self.batched is None:
             return
-        todo = [q for q in dict.fromkeys(queries) if q not in self.batched.cache]
-        if not todo:
-            return
-        base = self.batched.base
-        vecs = self.paid("embedding", "embed:0", lambda: base.embed_documents(todo), tokens=estimate_tokens(todo),
-                         encode=lambda v: {"queries": todo, "vectors": v}, decode=lambda d: restore_vectors(d, todo))
-        if len(vecs) != len(todo):
-            raise ValueError("embedding count mismatch")
-        self.batched.cache.update(zip(todo, vecs))
+        with self.vector_lock:
+            todo = [q for q in dict.fromkeys(queries) if q not in self.batched.cache]
+            if not todo:
+                return
+            base = self.batched.base
+            vecs = self.paid("embedding", "embed:0", lambda: base.embed_documents(todo), tokens=estimate_tokens(todo),
+                             encode=lambda v: {"queries": todo, "vectors": v}, decode=lambda d: restore_vectors(d, todo))
+            if len(vecs) != len(todo):
+                raise ValueError("embedding count mismatch")
+            self.batched.cache.update(zip(todo, vecs))
 
     def event(self, node: str, payload_: dict) -> None:
         with self.event_lock:

@@ -12,6 +12,12 @@ def independent(rows):
     assert not previous.intersection(r["guid"] for r in chosen)
     return chosen
 
+def second_independent(rows):
+    used={r["guid"] for r in sample(rows,"label",20,[0,1,2])}|{r["guid"] for r in independent(rows)}
+    chosen=sample([r for r in rows if r["guid"] not in used],"label",40,[0,1,2])
+    assert len(chosen)==120 and not used.intersection(r["guid"] for r in chosen)
+    return chosen
+
 def metrics(gold,accept):
     return {"true_support_rate":mean(a for g,a in zip(gold,accept) if g=="entailment"),
             "false_support_rate":mean(a for g,a in zip(gold,accept) if g!="entailment"),
@@ -36,7 +42,7 @@ def evaluate(rows,a,b):
             "promotion_allowed":False}
 
 def main():
-    p=argparse.ArgumentParser();p.add_argument("--output",type=Path,required=True);args=p.parse_args()
+    p=argparse.ArgumentParser();p.add_argument("--output",type=Path,required=True);p.add_argument("--second-holdout",action="store_true");args=p.parse_args()
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("PUBLIC_MODEL_EVAL")!="1" or args.output.exists():raise RuntimeError("explicit CI only, new report required")
     from huggingface_hub import snapshot_download,hf_hub_download
     import pyarrow.parquet as pq
@@ -44,7 +50,7 @@ def main():
     from scripts.local_pair_model import load_nli
     torch.set_num_threads(2)
     data=hf_hub_download(repo_id="klue/klue",repo_type="dataset",revision=DATA_REV,filename="nli/validation-00000-of-00001.parquet",token=False)
-    rows=independent(pq.read_table(data).to_pylist())
+    rows=(second_independent if args.second_holdout else independent)(pq.read_table(data).to_pylist())
     paths={k:snapshot_download(repo_id=MODELS[k]["repo"],revision=MODELS[k]["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","sentencepiece.bpe.model","spm.model","model.safetensors","added_tokens.json"],token=False) for k in ("nli","nli_deberta")}
     os.environ["HF_HUB_OFFLINE"]="1"
     scores={};times={}
@@ -55,7 +61,7 @@ def main():
         times[k]=round((perf_counter()-t)*1000,2)
         del scorer;load_nli.cache_clear();gc.collect()
     report={"scope":"independent disjoint KLUE NLI validation subset; no industrial safety claims","cases":len(rows),
-            "excluded_prior_cases":60,"data_revision":DATA_REV,"models":{k:MODELS[k] for k in paths},"inference_ms":times,
+            "excluded_prior_cases":180 if args.second_holdout else 60,"data_revision":DATA_REV,"models":{k:MODELS[k] for k in paths},"inference_ms":times,
             "result":evaluate(rows,scores["nli"],scores["nli_deberta"])}
     with args.output.open("x",encoding="utf-8") as f:json.dump(report,f,indent=2)
     print(json.dumps(report,indent=2))

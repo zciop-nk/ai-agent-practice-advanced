@@ -31,7 +31,7 @@ def snap(page,name):
     y=page.evaluate("window.scrollY")
     page.evaluate("window.scrollTo(0,0)")
     page.screenshot(path=str(OUT/f"{name}.png"),full_page=True,animations="disabled")
-    if re.search(r"-(?:query-long|agent|documents|crud|answer-evaluation|structured-citation|agent-abstained|performance-comparison)$",name):
+    if re.search(r"-(?:query-long|query-mock|agent|documents|crud|answer-evaluation|structured-citation|agent-abstained|performance-comparison)$",name):
         width,theme,*_=name.split("-");a11y(page,int(width),theme,name)
     page.evaluate("(y)=>window.scrollTo(0,y)",y)
 def exercise(page,width,theme):
@@ -212,13 +212,17 @@ def exercise(page,width,theme):
     for scenario in ("mock","error","network"):
         state["query"]=scenario;run.click()
         expect(page.locator("#status")).to_have_attribute("data-http-status",{"mock":"200","error":"403","network":""}[scenario])
-        expect(page.locator("#status")).to_have_attribute("data-tone","warning" if scenario=="mock" else "error")
+        expect(page.locator("#status")).to_have_attribute("data-tone","success" if scenario=="mock" else "error")
         if scenario=="mock":
-            expect(page.locator("#rag-answer")).to_have_text("검증된 근거가 없어 답변을 보류합니다.")
+            expect(page.locator("#rag-answer")).to_have_count(0)
+            expect(page.locator("#mock-result-title")).to_have_text("연결이 정상이에요")
+            expect(page.locator(".mock-metrics dd")).to_have_text(["0회","0회","0개"])
+            expect(page.locator("#query .technical-summary")).to_be_visible()
+            snap(page,f"{width}-{theme}-query-mock")
         overflow(page)
     page.get_by_role("button",name="진행 단계 표시 꺼짐").click()
     run.click()
-    expect(page.locator("#rag-answer")).to_have_text("스트리밍 연결 확인")
+    expect(page.locator("#mock-result-title")).to_have_text("연결이 정상이에요")
     page.get_by_role("button",name="진행 단계 표시 켜짐").click()
     # Exercise real Markdown parsing and citation navigation with intercepted LIVE fixtures only.
     checkbox.check()

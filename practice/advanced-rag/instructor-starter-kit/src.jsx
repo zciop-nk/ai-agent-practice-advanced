@@ -61,6 +61,10 @@ function Metrics({items}) {
  return valid.length>0?<dl className="metrics" data-count={valid.length}>{valid.map(([k,v])=><div key={k}><dt>{k}</dt><dd>{String(v)}</dd></div>)}</dl>:null;
 }
 function budgetHeld(result){return result?.body?.usage?.answer_policy?.chat_budget?.status==="ESTIMATE_EXCEEDS";}
+function mockConnection(result){
+ const b=result?.body;
+ return result?.ok&&result.kind==='json'&&b?.mode==='MOCK'&&Array.isArray(b.sources)&&b.sources.length===0&&b.usage?.embedding_calls===0&&b.usage?.llm_calls===0;
+}
 function queryHeld(result){return result?.ok&&(result.body?.answer_status==="ABSTAIN"||result.body?.decision==="ABSTAIN"||(Array.isArray(result.body?.sources)&&result.body.sources.length===0));}
 function queryIncomplete(result){return result?.ok&&result.body?.mode==="LIVE"&&(result.body?.usage?.truncated===true||result.body?.usage?.empty_answer===true||typeof result.body?.answer!=="string"||!result.body.answer.trim());}
 function QueryProgress({stage}){
@@ -539,8 +543,8 @@ function App() {
       {result && (
         <section className="result-content">
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
-             data-tone={!result.ok||result.kind!=='json'||queryIncomplete(result)?'error':queryPartial(result)?'warning':result.body?.mode==='OFFLINE'?(result.body.decision==='ANSWER'?'success':'warning'):queryHeld(result)?'warning':'success'}>
-            {!result.ok?(result.kind==='network'?'네트워크 오류':result.kind==='protocol'?'응답 검증 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(budgetHeld(result)?'토큰 예산 초과 예상':result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
+             data-tone={!result.ok||result.kind!=='json'||queryIncomplete(result)?'error':mockConnection(result)?'success':queryPartial(result)?'warning':result.body?.mode==='OFFLINE'?(result.body.decision==='ANSWER'?'success':'warning'):queryHeld(result)?'warning':'success'}>
+            {!result.ok?(result.kind==='network'?'네트워크 오류':result.kind==='protocol'?'응답 검증 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':mockConnection(result)?'연결 확인 완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(budgetHeld(result)?'토큰 예산 초과 예상':result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
             {result.body?.mode&&<span className="http-label">{result.body.mode}</span>}
           </p>
           {(result.body?.materials ?? []).filter((m) => m.material === 'synthetic').length > 0 && (
@@ -552,13 +556,13 @@ function App() {
             </p>
           )}
           <ResponseError result={result}/>
-          {queryHeld(result)&&!budgetHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">{result.body?.mode==='MOCK'?'MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요.':'검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.'}</p>}
+          {mockConnection(result)?<section className="mock-result" aria-labelledby="mock-result-title"><div><h4 id="mock-result-title">연결이 정상이에요</h4><p className="plain-explanation">MOCK에서는 실제 문서 검색과 모델 호출을 하지 않아요. 실제 답변의 정확도를 확인한 것은 아니에요.</p></div><dl className="mock-metrics"><div><dt>외부 임베딩 호출</dt><dd>0회</dd></div><div><dt>모델 호출</dt><dd>0회</dd></div><div><dt>조회 근거</dt><dd>0개</dd></div></dl><p className="field-hint">실제 답변이 필요하다면 승인된 범위에서 LIVE 모드를 선택하세요.</p></section>:queryHeld(result)&&!budgetHeld(result)&&result.body?.mode!=='OFFLINE'&&<p className="plain-explanation">검색된 자료만으로는 답변에 필요한 근거를 충분히 확인할 수 없어요. 질문을 구체화하거나 관련 문서를 확인해 보세요.</p>}
           {result.ok&&result.kind!=='json'&&<p className="error-explanation">서버가 JSON 형식으로 응답하지 않았어요. 실행 상세에서 HTTP 상태를 확인하세요.</p>}
           {result.body?.recovery_status==='DIRECT_EXCERPT'&&<p role="note">요청한 원문을 그대로 보여드려요. 모델이 해석한 답변이 아니며 자료의 성격과 현장 적용 여부를 확인하세요.</p>}
           {result.body?.verification_status==='REJECTED'&&<p className="plain-explanation" role="note">생성된 답변이 근거 검증을 통과하지 못해 표시하지 않았어요.</p>}
           {queryIncomplete(result)&&<p className="error-explanation">모델의 답변이 완료되지 않았어요. 미완성 내용을 표시하지 않습니다. 실행 상세를 확인하세요.</p>}
-          {!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} citedIds={result.body.cited_source_ids} anchorPrefix="rag"/></div>}
-          {result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources} anchorPrefix="rag" citedIds={result.body?.cited_source_ids} label={result.body?.mode==="LIVE"?"검색된 자료":"참고 근거"}/>}
+          {!mockConnection(result)&&!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} citedIds={result.body.cited_source_ids} anchorPrefix="rag"/></div>}
+          {!mockConnection(result)&&(result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources} anchorPrefix="rag" citedIds={result.body?.cited_source_ids} label={result.body?.mode==="LIVE"?"검색된 자료":"참고 근거"}/>)}
           {result.ok&&result.body?.mode==='LIVE'&&<SourcePdfAccess sources={result.body.sources}/>}
           {result.ok&&!queryIncomplete(result)&&<LivePerformance body={result.body}/>}
           <RawResult body={result.body} status={result.status} kind={result.kind} traceId={result.traceId} id="body"><Metrics items={ [['실행 모드',result.body?.mode],['질문 분류',({regulation:'안전 기준 · 법령',prevention:'안전 예방'})[result.body?.route]],['검색 전략',result.body?.strategy],['로컬 검색 횟수',result.body?.usage?.search_calls],['문맥 글자 수',result.body?.usage?.context_chars],['실행 시간 (ms)',result.body?.usage?.elapsed_ms],
