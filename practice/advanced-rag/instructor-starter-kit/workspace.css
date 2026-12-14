@@ -576,3 +576,8 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .mock-metrics dt{font-size:12px;line-height:1.6;color:var(--muted);overflow-wrap:anywhere}
 .mock-metrics dd{margin:var(--space-1) 0 0;font-size:18px;font-weight:650;font-variant-numeric:tabular-nums}
 @media(max-width:480px){.mock-metrics{grid-template-columns:1fr}}
+
+/* Keep long quality reports compact without discarding results. */
+.quality-pagination{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-3)}
+.quality-pagination button{min-height:var(--control-height)}
+.quality-pagination span{font-size:var(--type-body);font-variant-numeric:tabular-nums;color:var(--muted)}

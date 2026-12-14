@@ -9,12 +9,17 @@ def fact_present(fact,text):
     # Don't count 8개 inside 18개, or 8.5 as 18.5. Whitespace is normalized.
     needle=normalized(fact)
     if not needle:return False
-    pieces=re.split(r"(\d+(?:[.,]\d+)*)",needle)
-    pattern="".join(r"(?<![\d.,])"+re.escape(x)+r"(?![\d.,])" if re.fullmatch(r"\d+(?:[.,]\d+)*",x) else re.escape(x) for x in pieces)
+    pieces=re.split(r"([+-]?\d+(?:[.,]\d+)*)",needle)
+    pattern="".join(r"(?<![\d.,+\-])"+re.escape(x)+r"(?![\d.,])" if re.fullmatch(r"[+-]?\d+(?:[.,]\d+)*",x) else re.escape(x) for x in pieces)
     return re.search(pattern,text) is not None
 
 def assess(body,case):
-    text=normalized(body.get("answer") or "")
+    # Citation IDs are metadata, never answer facts. Do not count code snippets.
+    from scripts.answer_guard import CITE
+    raw=body.get("answer") or ""
+    raw=re.sub(r"(?ms)^[ \t]*(?:\x60{3,}|~{3,}).*?(?:^[ \t]*(?:\x60{3,}|~{3,})[^\n]*$|\Z)","",raw)
+    raw=re.sub(r"\x60[^\x60\n]*\x60","",raw)
+    text=normalized(CITE.sub("",raw))
     required=case.get("expected_facts") or []
     forbidden=case.get("forbidden_facts") or []
     pages=case.get("expected_pages") or []

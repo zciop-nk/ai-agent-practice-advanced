@@ -88,7 +88,8 @@ def exercise(page,width,theme):
         if path=="/api/quality/evaluate":
             b={"case":"test","question":"합성 질문","expected":"ANSWER","actual":"ABSTAIN","passed":False,"context_chars":10,"elapsed_ms":2}
             h={**b,"actual":"ANSWER","passed":True}
-            return reply({"baseline":{"correct":0,"total":1,"passed":False,"cases":[b]},"hybrid":{"correct":1,"total":1,"passed":True,"cases":[h]},"external_calls":0})
+            extra=[{**h,"case":f"pass-{i}","question":f"정상 합성 문항 {i}"} for i in range(6)]
+            return reply({"baseline":{"correct":6,"total":7,"passed":False,"cases":[b,*extra]},"hybrid":{"correct":7,"total":7,"passed":True,"cases":[h,*extra]},"external_calls":0})
         if path=="/api/quality/documents":
             return reply({"mode":"OFFLINE","documents":[{"id":"fixture-doc","source":"합성 문서","chunks":2}]})
         if path=="/api/quality/documents/fixture-doc":
@@ -432,7 +433,13 @@ def exercise(page,width,theme):
     overflow(page)
     page.get_by_role("button",name="평가 실행하기").click()
     expect(page.locator(".quality-comparison")).to_be_visible()
-    expect(page.locator(".quality-case-list li")).to_have_count(1)
+    expect(page.locator(".quality-case-list li")).to_have_count(5)
+    pagination=page.get_by_role("group",name="문항 페이지")
+    pagination.get_by_role("button",name="다음").click()
+    expect(page.locator(".quality-case-list li")).to_have_count(2)
+    expect(pagination.get_by_role("status")).to_contain_text("2 / 2")
+    pagination.get_by_role("button",name="이전").click()
+    expect(page.locator(".quality-case-list li")).to_have_count(5)
     page.get_by_role("button",name="불일치",exact=True).click()
     expect(page.locator(".quality-case-list li")).to_have_count(1)
     overflow(page)

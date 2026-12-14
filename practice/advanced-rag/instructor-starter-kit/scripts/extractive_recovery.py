@@ -9,13 +9,17 @@ QUALIFIER=re.compile(r"다만|단서|예외|제외|금지|미만|초과|이하|�
 
 def recover(state):
     if state.get("previous_question") or UNTRUSTED.search(state["question"]) or QUALIFIER.search(state["question"]):return None
+    # Check uncompressed selected rows for qualifiers and competing matches.
+    evidence=state.get("verification_evidence",state["evidence"])
+    prompt_ids={str(r["id"]) for r in state["evidence"]}
     parts=plan(state["question"],max_parts=3)
     found=[];ids=[]
     for part in parts:
         if len(terms(part.query))<2:continue
         matches={}
         unsafe=False
-        for row in state["evidence"]:
+        for row in evidence:
+            if str(row["id"]) not in prompt_ids:continue
             content=strip_notice(row.get("content") or row.get("text") or "",row.get("notice"))
             # Scan every sentence, not only first match in first row.
             for line in re.split(r"\n+|(?<=[.!?。])\s+",content):
@@ -28,7 +32,10 @@ def recover(state):
         # Even a unique lexical match is a candidate, not verified semantic answer.
         if unsafe or len(matches)!=1:continue
         text,source_ids=next(iter(matches.items()))
-        source_id=source_ids[0]
+        # Never release text absent from the actual prompt.
+        eligible=[str(r["id"]) for r in state["evidence"] if str(r["id"]) in source_ids and text in strip_notice(r.get("content") or r.get("text") or "",r.get("notice"))]
+        if not eligible:continue
+        source_id=eligible[0]
         line=text+" [출처: "+source_id+"]"
         if line not in found:found.append(line);ids.append(source_id)
     if not found:return None
