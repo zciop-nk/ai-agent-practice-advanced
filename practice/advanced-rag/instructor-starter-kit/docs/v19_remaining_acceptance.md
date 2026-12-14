@@ -33,3 +33,5 @@ The 25 items remain PARTIAL for release. Scoped evidence exists for most; do not
 
 ## v20 follow-up
 Final v19 11e627c: all 13 CI jobs PASS, 698 backend +33 lecture; 32 axe states zero. v20 adds strict comparison evidence: visible citation IDs must agree with API IDs, supplied fact/page hit counts must agree with rubric, stop-on-error for labeled LIVE reports now also checks unknown usage/cache/verification/timing. Shared typography and control sizing regression across all five panels. Pending latest CI. No new paid calls, private DB changes or deployment. This is not full manual UX or security certification.
+
+- v20 review found existing report fixture had metadata citations without visible citation. Initial CI failed correctly; fixture now has a visible citation. Parent context joins now require actual offset-derived overlap, same document/version/material/notice when present, and use that exact overlap for assembly. No personal migration or write. Regression pending.

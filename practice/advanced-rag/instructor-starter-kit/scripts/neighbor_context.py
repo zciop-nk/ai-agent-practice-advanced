@@ -17,8 +17,18 @@ def overlap(a,b,max_overlap=200):
 def compatible(a,b,step=800,max_overlap=200):
     if b.get("id") not in adjacent_ids(a,step) or a.get("source")!=b.get("source") or a.get("page")!=b.get("page"):
         return False
+    if any(a.get(k)!=b.get(k) for k in ("document_id","version","material","notice")):return False
     x,y=sorted((a,b),key=lambda r:int(r["id"].rsplit(":",1)[-1]))
-    return bool(overlap(x["content"],y["content"],max_overlap))
+    # IDs encode offsets in the original page. A repeated phrase alone is not proof of adjacency.
+    n=verified_overlap(x,y,max_overlap)
+    return bool(n)
+
+def verified_overlap(x,y,max_overlap=200):
+    left=int(x["id"].rsplit(":",1)[-1])
+    right=int(y["id"].rsplit(":",1)[-1])
+    n=len(x["content"])-(right-left)
+    if not 40<=n<=min(max_overlap,len(y["content"])):return 0
+    return n if x["content"][-n:]==y["content"][:n] else 0
 
 def parent_manifest(rows,step=800,size=1000):
     by_id={r["id"]:r for r in rows}

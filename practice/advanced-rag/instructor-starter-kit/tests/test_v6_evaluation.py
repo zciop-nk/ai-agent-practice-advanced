@@ -19,7 +19,7 @@ class Response(io.BytesIO):
     status=200
 
 def test_local_report_redacts_content_and_does_not_retry():
-    body={"mode":"LIVE","answer_status":"ANSWER","answer":"private answer",
+    body={"mode":"LIVE","answer_status":"ANSWER","answer":"private answer [출처: private-id]",
           "sources":[{"id":"private-id","source":"private file"}],"cited_source_ids":["private-id"],
           "usage":{"embedding_calls":1,"llm_calls":1}}
     opener=Mock()

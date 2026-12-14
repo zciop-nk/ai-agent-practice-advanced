@@ -3,7 +3,7 @@ import hashlib
 import re
 from psycopg import sql
 from psycopg.rows import dict_row
-from scripts.neighbor_context import ID,compatible,overlap,adjacent_ids
+from scripts.neighbor_context import ID,compatible,verified_overlap,adjacent_ids
 
 def make_parents(rows):
     by_id={r["id"]:r for r in rows}
@@ -15,7 +15,7 @@ def make_parents(rows):
         for cid in adjacent_ids(r):
             other=by_id.get(cid)
             if not other or int(cid.rsplit(":",1)[-1])<=int(m[3]) or not compatible(r,other):continue
-            n=overlap(r["content"],other["content"])
+            n=verified_overlap(r,other)
             content=r["content"]+other["content"][n:]
             if len(content)>2000:continue
             pid=hashlib.sha256((r["id"]+"\0"+cid+"\0"+content).encode()).hexdigest()
