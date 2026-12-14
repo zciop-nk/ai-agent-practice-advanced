@@ -80,3 +80,34 @@ def fill_review_budget(question,rows,pred,alternatives,estimate,*,limit=608):
             candidate=[*current,*extra]
             if estimate(question,candidate)<=limit:return candidate
     return current
+
+def add_alternative_window(question,rows,baseline,alternatives,estimate,*,limit=608):
+    """Review-only: keep every baseline byte and try a second model's literal span.
+    An alternate span in the same row is allowed only as a contiguous extension.
+    """
+    if not baseline or estimate(question,baseline)>limit:return baseline
+    current=[dict(r) for r in baseline]
+    for pred in alternatives:
+        for size in (160,120,80):
+            extra=qa_window(rows,pred,max_chars=size)
+            if not extra:continue
+            row=extra[0]
+            existing=next((i for i,r in enumerate(current) if str(r["id"])==str(row["id"])),None)
+            if existing is None:
+                if len(current)>=2:continue
+                candidate=[*current,row]
+            else:
+                old=current[existing]["content"];new=row["content"]
+                if new in old:continue
+                original=rows[pred["rank"]-1]["content"]
+                # Unique literal offsets avoid choosing a different repeated paragraph.
+                if original.count(old)!=1 or original.count(new)!=1:continue
+                a,b=original.index(old),original.index(new)
+                joined=original[min(a,b):max(a+len(old),b+len(new))]
+                if len(joined)>600:continue
+                candidate=[dict(r) for r in current]
+                candidate[existing]={**current[existing],"content":joined}
+            if estimate(question,candidate)<=limit:
+                current=candidate
+                break
+    return current

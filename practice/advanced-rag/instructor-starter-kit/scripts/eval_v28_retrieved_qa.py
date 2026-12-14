@@ -77,10 +77,10 @@ def evaluate(rows,semantic,scorer,*,token_counter=None,second_scorer=None):
     variants=("semantic_hybrid_rank_prior","semantic_hybrid_early_stop")
     out={n:[] for n in (*policies,*variants,"oracle_chunked")}
     times=[];calls=0;early_work=[];window_items=[]
-    from scripts.context_window_review import qa_window,sentence_windows,fill_review_budget
+    from scripts.context_window_review import qa_window,sentence_windows,fill_review_budget,add_alternative_window
     from scripts.public_context_budget import measure,packed_input_tokens
     from scripts.total_chat_budget import LIMIT,RESERVE,MIN_OUTPUT
-    korean=[];agreement=[];paired_windows=[];second_times=[]
+    korean=[];agreement=[];paired_windows=[];dual_windows=[];second_times=[]
     if token_counter is None:
         import tiktoken
         tokenizer=tiktoken.get_encoding("o200k_base")
@@ -118,14 +118,19 @@ def evaluate(rows,semantic,scorer,*,token_counter=None,second_scorer=None):
                 bw=measure(q,baseline,source,raw_gold,token_counter)["packed"]
                 ew=measure(q,expanded,source,raw_gold,token_counter)["packed"]
                 paired_windows.append({"lost":bw["fit_and_gold"] and not ew["fit_and_gold"],"gained":ew["fit_and_gold"] and not bw["fit_and_gold"]})
+                dual=expanded
                 if second_scorer is not None:
                     start=perf_counter()
-                    other=best_candidate(q,hits,second_scorer,{},rank_penalty=2.0)
+                    other_ranked=ranked_candidates(q,hits,second_scorer,{},rank_penalty=2.0)
+                    other=other_ranked[0] if other_ranked else None
                     second_times.append((perf_counter()-start)*1000)
                     korean.append(item(other,gold,source,False))
                     agree=prior if prior and other and norm(prior["text"])==norm(other["text"]) and prior["source"]==other["source"] else None
                     agreement.append(item(agree,gold,source,False))
-                for name2,windows in (("lexical320_k2",sentence_windows(q,hits)),("qa320_k1",baseline),("qa_fill_budget",expanded)):
+                    dual=add_alternative_window(q,hits,expanded,other_ranked,lambda question,rs:packed_input_tokens(question,rs,token_counter),limit=LIMIT-RESERVE-MIN_OUTPUT)
+                dw=measure(q,dual,source,raw_gold,token_counter)["packed"]
+                dual_windows.append({"lost":ew["fit_and_gold"] and not dw["fit_and_gold"],"gained":dw["fit_and_gold"] and not ew["fit_and_gold"]})
+                for name2,windows in (("lexical320_k2",sentence_windows(q,hits)),("qa320_k1",baseline),("qa_fill_budget",expanded),("qa_dual_budget",dual)):
                     wire=measure(q,windows,source,raw_gold,token_counter)["packed"]
                     window_items.append({"policy":name2,"fit":wire["estimated_fit"],"gold":wire["gold_retained"],
                         "fit_gold":wire["fit_and_gold"],"tokens":wire["input_and_schema_tokens"],"returned":bool(windows)})
@@ -169,8 +174,9 @@ def evaluate(rows,semantic,scorer,*,token_counter=None,second_scorer=None):
     return {"scope":"v26 document-disjoint public KLUE cohort; retrieved positives, shared oracle negatives; local extractive QA only",
         "actual_staged_fresh":real_stage,
         "post_retrieval_windows":{"scope":"paired v26 positives; offline review only; local QA inference cost excluded from serialization; no answer generated",
-            "policies":{name:{k:mean(x[k] for x in window_items if x["policy"]==name) for k in ("fit","gold","fit_gold","tokens","returned")} for name in ("lexical320_k2","qa320_k1","qa_fill_budget")},
-            "lost_baseline_fit_gold":sum(x["lost"] for x in paired_windows),"gained_fit_gold":sum(x["gained"] for x in paired_windows),"promotion_allowed":False},
+            "policies":{name:{k:mean(x[k] for x in window_items if x["policy"]==name) for k in ("fit","gold","fit_gold","tokens","returned")} for name in ("lexical320_k2","qa320_k1","qa_fill_budget","qa_dual_budget")},
+            "lost_baseline_fit_gold":sum(x["lost"] for x in paired_windows),"gained_fit_gold":sum(x["gained"] for x in paired_windows),
+            "dual_lost_fill_fit_gold":sum(x["lost"] for x in dual_windows),"dual_gained_fit_gold":sum(x["gained"] for x in dual_windows),"promotion_allowed":False},
         "korean_retrieved_comparison":({"model":KOREAN_MODEL,"scope":"same v26 positives and oracle negatives; same rank prior; agreement requires same normalized answer and source; second model margin uncalibrated",
             "korean":[summarize(korean,t) for t in (0,10)],"agreement_primary_margin":[summarize(agreement,t) for t in (0,10)],
             "second_model_mean_ms":mean(second_times),"promotion_allowed":False} if second_scorer is not None else None),
