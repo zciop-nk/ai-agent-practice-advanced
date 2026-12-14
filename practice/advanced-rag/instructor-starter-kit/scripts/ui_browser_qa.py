@@ -338,7 +338,9 @@ def exercise(page,width,theme):
     expect(mode).to_contain_text("MOCK")
     expect(page.locator("#quality-strategy")).to_have_count(0)
     def nav(name):
-        page.get_by_role("navigation",name="주요 기능").get_by_role("link",name=name,exact=True).click()
+        link=page.get_by_role("navigation",name="주요 기능").get_by_role("link",name=name,exact=True)
+        link.focus()
+        page.keyboard.press("Enter")
         guide=page.locator(".workflow-guide")
         guide.locator("summary").click()
         expect(guide.locator("li")).to_have_count(3)
@@ -349,7 +351,8 @@ def exercise(page,width,theme):
     idle_geometry("agent")
     snap(page,f"{width}-{theme}-agent-empty")
     page.locator("#agent-question").fill("복합 질문")
-    page.locator("#agent-run").click()
+    page.locator("#agent-run").focus()
+    page.keyboard.press("Enter")
     expect(page.locator("#agent-status")).to_have_attribute("data-status","DONE")
     expect(page.locator("#agent .source-list li")).to_have_count(24)
     expect(page.locator("#agent-source-24")).not_to_be_visible()
@@ -384,7 +387,8 @@ def exercise(page,width,theme):
     page.locator("#document-file").set_input_files({"name":"산업안전_"+"X"*180+".pdf","mimeType":"application/pdf","buffer":b"%PDF-fixture"})
     page.locator("#document-token").fill("fixture-only")
     overflow(page)
-    page.locator("#documents button.primary").click()
+    page.locator("#documents button.primary").focus()
+    page.keyboard.press("Enter")
     expect(page.locator("#doc-status")).to_have_attribute("data-doc-status","DONE")
     overflow(page)
     snap(page,f"{width}-{theme}-pdf")
@@ -399,7 +403,8 @@ def exercise(page,width,theme):
     snap(page,f"{width}-{theme}-database-empty")
     page.locator("#crud-token").fill("fixture-only")
     page.locator("#crud-content").fill("X"*1000)
-    page.locator("#database button.primary").click()
+    page.locator("#database button.primary").focus()
+    page.keyboard.press("Enter")
     expect(page.locator(".crud-row")).to_have_count(1)
     assert page.locator(".crud-row").evaluate("(e)=>getComputedStyle(e).borderBottomWidth")=="0px"
     overflow(page)
@@ -485,6 +490,8 @@ def exercise(page,width,theme):
     perf.get_by_role("button",name="보고서 지우기").click()
     expect(perf).to_contain_text("미측정")
     snap(page,f"{width}-{theme}-answer-evaluation")
+    icons=page.evaluate("""()=>Array.from(document.querySelectorAll("svg.ui-icon")).filter(e=>e.getClientRects().length).map(e=>{let s=getComputedStyle(e);return [parseFloat(s.width),parseFloat(s.height),parseFloat(s.strokeWidth)]})""")
+    assert all(w==h and w in (16,18,22) and stroke in (1.65,2) for w,h,stroke in icons),icons
     assert not errors, errors
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
 try:

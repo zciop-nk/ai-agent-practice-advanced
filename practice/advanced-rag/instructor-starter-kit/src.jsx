@@ -29,13 +29,13 @@ const paths = {
  moon:'M20.8 14.1A9 9 0 0 1 9.9 3.2 9 9 0 1 0 20.8 14.1Z',
  chevron:'m9 18 6-6-6-6',
 };
-function Icon({name}) {return <svg aria-hidden="true" width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.65" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;}
+function Icon({name}) {return <svg aria-hidden="true" className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d={paths[name]}/></svg>;}
 function PaneHeading({title,children,result=false}) {
  const H=result?'h3':'h2';
  return <header className="pane-heading"><H>{title}</H>{children&&<p>{children}</p>}</header>;
 }
 function EmptyResult({title='아직 실행한 작업이 없어요',children,suggestions=[],onChoose,steps=[]}) {
- return <div className="empty-result"><div className="empty-copy"><strong>{title}</strong><p>{children}</p></div>{steps.length>0&&<div className="idle-guide"><h4>실행 과정 안내</h4><ol>{steps.map((step,i)=><li key={step}><span aria-hidden="true">{String(i+1).padStart(2,'0')}</span>{step}</li>)}</ol></div>}{suggestions.length>0&&<div className="suggestions" aria-label="추천 질문"><h4>추천 질문</h4>{suggestions.map(q=><button key={q} type="button" onClick={()=>onChoose(q)}><span>{q}</span><svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.6" strokeLinecap="round" strokeLinejoin="round"><path d="M19 19 5 5m0 0v10M5 5h10"/></svg></button>)}</div>}</div>;
+ return <div className="empty-result"><div className="empty-copy"><strong>{title}</strong><p>{children}</p></div>{steps.length>0&&<div className="idle-guide"><h4>실행 과정 안내</h4><ol>{steps.map((step,i)=><li key={step}><span aria-hidden="true">{String(i+1).padStart(2,'0')}</span>{step}</li>)}</ol></div>}{suggestions.length>0&&<div className="suggestions" aria-label="추천 질문"><h4>추천 질문</h4>{suggestions.map(q=><button key={q} type="button" onClick={()=>onChoose(q)}><span>{q}</span><svg aria-hidden="true" className="ui-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="M19 19 5 5m0 0v10M5 5h10"/></svg></button>)}</div>}</div>;
 }
 function SafetyNotice(){return <div className="safety-note"><span aria-hidden="true">!</span><p>AI 응답은 참고용입니다. 현장 적용 전 관련 기준과 전문가 검토가 필요합니다.</p></div>;}
 function useResultReveal(id,busy,hasResult){
@@ -418,7 +418,7 @@ function AgentPanel() {
       )}
       {(threadId||nodes.length>0||error||actionResult)&&<div className="agent-history"><h4>실행 과정</h4>{threadId && <p className="thread-id">thread_id={threadId}</p>}
       {nodes.length > 0 && (
-        <ol id="agent-nodes" style={{ fontSize: 13 }}>
+        <ol id="agent-nodes">
           {nodes.map((n, i) => <li key={i}><span>{({guard:'입력 확인',planner:'질문 계획',plan:'질문 계획',classify:'질문 분류',retrieval_agent:'하위 근거 검색',retrieve:'근거 검색',rerank:'근거 재정렬',evidence:'근거 선정',context:'문맥 구성',answer:'답변 생성',synthesize:'답변 구성',verify:'답변 검증',finalize:'결과 정리',withhold:'답변 보류'})[n.node]||n.node}</span>{n.status&&<small>{agentStatus(n.status)}</small>}</li>)}
         </ol>
       )}
@@ -551,7 +551,7 @@ function App() {
             <p id="material-notice" role="note" className="material-notice">
               합성 교육 자료를 근거로 한 답변입니다. 실제 법령이나 산업안전 기준이 아닙니다.
               {[...new Set(result.body.materials.filter((m) => m.notice).map((m) => m.notice))].map((n) => (
-                <span key={n} style={{ display: 'block', fontWeight: 400 }}>문서 고지: {n}</span>
+                <span key={n} className="agent-notice">문서 고지: {n}</span>
               ))}
             </p>
           )}
