@@ -1,0 +1,15 @@
+# v21 release gate — fixed scope, no more speculative feature cycles
+
+Remote implementation and release acceptance are separate. The 25 PARTIAL entries were previously mixing both. Use the prior test evidence and the following completion criteria; do not declare deployment validated from CI.
+
+- U02/U03/U04/U05: source-wide type/common spacing/radius/control tokens and all decorative UI SVGs; keyboard workflow and 12 browser environments. Remote gate: v21 CI PASS. Human visual review of new Preview still required.
+- T04/D08: dedup provenance, exact parent offset and actual disposable pgvector migration/rollback tests (v20 13/13). Remote implementation verified. Personal parent migration remains disabled, separate approval.
+- T05/T07/A01/A02/A04/A07/A08/U08/U09/U10: implemented and exercised by existing provider-intercepted, actual local graph/HTTP and browser regression. Actual service/model and authenticated personal acceptance remain separate.
+- R04/R09/T09/P04/P05/Q03: actual answer/linked/latency/table/caption evidence is still incomplete; do not promote failed model candidates or extrapolate generated layout fixtures.
+- Q02/Q04: targeted reviews and security regression exist; independent full review/audit not performed.
+- Q06: local preflight and strict A/B instructions now provided. User acceptance and paid run remain outstanding.
+
+Local preflight (no model API; optional read-only transaction, never migration):
+`python -m scripts.v21_local_acceptance --pdf C:/temp/안전대_웹용.pdf --pdf C:/temp/안전대_인쇄용.pdf --env-file <existing .env> --read-personal-db --report C:/temp/rag-v21-preflight.json`
+
+No credentials or document text in report. Original PDF and .env must not be changed. Parent tables absent is not an error; keep feature OFF. Exact registered chunk matching is not an independent semantic label. If parser quality blocks, do not ingest. For LIVE follow v10 handoff only with separate approval and independent original-page labels. Never automatically repeat prior course requests.
