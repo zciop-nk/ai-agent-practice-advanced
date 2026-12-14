@@ -193,6 +193,9 @@ def evaluate(rows,semantic,scorer,*,token_counter=None,second_scorer=None):
         if negative:
             for name in variants:out[name].append(item(oracle,gold,source,True))
         calls+=len(cache);times.append((perf_counter()-t)*1000)
+        if len(times)%12==0 or len(times)==len(cases):
+            import sys
+            print(f"retrieved QA: {len(times)}/{len(cases)} paired cases processed",file=sys.stderr,flush=True)
     fresh=document_holdout(rows,positive=12,negative=0,exclude_contexts=chosen)
     fresh_docs={};fresh_cases=[]
     for row in fresh:

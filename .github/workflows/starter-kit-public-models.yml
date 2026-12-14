@@ -11,6 +11,13 @@ on:
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v24_rerank.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v25_dense.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v28_retrieved_qa.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/context_window_review.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/public_context_budget.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/lean_answer.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/total_chat_budget.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/budget_windows.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/personal_ranking.py'
+      - 'practice/advanced-rag/instructor-starter-kit/agentic/retrieval.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/adaptive_context_review.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/check_json_dependency.py'
       - 'practice/advanced-rag/instructor-starter-kit/requirements.txt'
@@ -156,6 +163,37 @@ jobs:
         with:
           name: v22-public-corpus
           path: practice/advanced-rag/instructor-starter-kit/v22-public-corpus.json
+
+  # Retrieved QA is the expensive acceptance check. Run independently so
+  # corpus setup and dense benchmarks do not consume its runtime allowance.
+  public-retrieved-qa:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    defaults:
+      run:
+        working-directory: practice/advanced-rag/instructor-starter-kit
+    env:
+      PUBLIC_MODEL_EVAL: '1'
+      PYTHON_DOTENV_DISABLED: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_XET: '1'
+      LANGSMITH_TRACING: 'false'
+      LANGCHAIN_TRACING_V2: 'false'
+      LIVE_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install pyarrow==20.0.0 huggingface_hub==0.30.2
+      - run: python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install transformers==4.51.3 sentencepiece==0.2.0
+      - run: python -m pip check
+      - run: python -m scripts.check_json_dependency
       - run: python -m scripts.eval_v28_retrieved_qa
       - uses: actions/upload-artifact@v4
         with:
