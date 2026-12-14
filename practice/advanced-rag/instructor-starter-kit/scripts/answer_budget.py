@@ -53,11 +53,13 @@ def prepare(state,cap):
     # Keep all selected bridge sources for complex/link queries, fail closed if budget is exceeded.
     linked=(state.get("usage",{}).get("retrieval",{}).get("hop_status")=="COMPLETE")
     chosen=[];used=0
+    from scripts.budget_windows import PROTECTED
     for row in originals:
         text=extract_window(q,row) if extract and not linked else strip_notice(row["content"],row.get("notice"))
         if not text.strip():continue
         if used+len(text)>p["context_chars"]:
-            if linked:return {**state,"evidence":[],"answer_policy":p},p["max_output_tokens"],{"kind":p["kind"],"context_limit":True}
+            if linked or PROTECTED.search(text):
+                return {**state,"evidence":[],"answer_policy":p},p["max_output_tokens"],{"kind":p["kind"],"context_limit":True,"protected_context_held":True}
             continue
         chosen.append({**row,"content":text});used+=len(text)
     # Composite subquestion coverage must not silently disappear under a context cap.

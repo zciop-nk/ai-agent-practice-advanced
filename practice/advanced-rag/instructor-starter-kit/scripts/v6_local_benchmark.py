@@ -88,12 +88,15 @@ def summarize(body,case,live):
             "answer_cache_hit":usage.get("answer_cache_hit") if type(usage.get("answer_cache_hit")) is bool else None,
             "message_utf8_bytes":number((usage.get("prompt_regions") or {}).get("message_utf8_bytes"))}
 
-def run(cases,live=False,repeat=1,port=8000,token=None,opener=None):
+def run(cases,live=False,repeat=1,port=8000,token=None,opener=None,*,stop_on_error=False):
     if not 1<=repeat<=3 or len(cases)*repeat>12 or not 1<=port<=65535:
         raise ValueError("invalid request budget or port")
     if live and not token:raise ValueError("local POC_TOKEN required")
     opener=opener or urllib.request.build_opener(urllib.request.ProxyHandler({}),NoRedirect())
     results=[]
+    planned=len(cases)*repeat
+    def report():
+        return {"scope":"local authorized API; no semantic correctness claim","live":live,"requests":len(results),"planned_requests":planned,"complete":len(results)==planned,"results":results}
     for i in range(repeat):
         for case in cases:
             item={"case":case["id"],"repeat":i+1,
@@ -119,7 +122,10 @@ def run(cases,live=False,repeat=1,port=8000,token=None,opener=None):
                 item["error"]="REQUEST_OR_RESPONSE_ERROR"
             item["client_elapsed_ms"]=round((time.perf_counter()-started)*1000,2)
             results.append(item)
-    return {"scope":"local authorized API; no semantic correctness claim","live":live,"requests":len(results),"results":results}
+            # Do not send remaining authorized requests after an unexpected response if selected.
+            if stop_on_error and (item.get("http")!=200 or "error" in item or item.get("mode")!=("LIVE" if live else "MOCK") or item.get("expected_match") is False or item.get("citations_valid") is False or item.get("truncated") is True or not item.get("answer_present") or (item.get("answer_rubric") or {}).get("rubric_pass") is False):
+                return report()
+    return report()
 
 def efficiency(report):
     """Only score independently rubric-labeled LIVE cases. Missing usage is not zero."""
@@ -163,19 +169,20 @@ def main():
     p.add_argument("--case-file",type=Path)
     p.add_argument("--report",type=Path)
     p.add_argument("--compare",type=Path)
+    p.add_argument("--stop-on-error",action="store_true",help="stop before subsequent requests on unexpected result")
     a=p.parse_args()
     if a.report and (a.report.suffix.lower()!=".json" or a.report.exists()):
         p.error("report must be a new .json path")
     try:
         cases=load_cases(a.case_file)
         token=(os.getenv("POC_TOKEN") or dotenv_values(".env").get("POC_TOKEN")) if a.live else None
-        result=run(cases,a.live,a.repeat,a.port,token)
+        result=run(cases,a.live,a.repeat,a.port,token,stop_on_error=a.stop_on_error)
         if a.compare:result["comparison"]=compare(json.loads(a.compare.read_text(encoding="utf-8")),result)
         report=json.dumps(result,ensure_ascii=False,indent=2)
         if a.report:
             with a.report.open("x",encoding="utf-8") as stream:stream.write(report+"\n")
         print(report)
-        return int(any(r.get("http")!=200 or "error" in r or r.get("expected_match") is False or r.get("citations_valid") is False or r.get("truncated") or not r.get("answer_present") or (r.get("answer_rubric") or {}).get("rubric_pass") is False for r in result["results"]))
+        return int(not result["complete"] or any(r.get("http")!=200 or "error" in r or r.get("expected_match") is False or r.get("citations_valid") is False or r.get("truncated") or not r.get("answer_present") or (r.get("answer_rubric") or {}).get("rubric_pass") is False for r in result["results"]))
     except Exception:
         print("BENCHMARK_INPUT_OR_REPORT_ERROR")
         return 2

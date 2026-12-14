@@ -66,6 +66,8 @@ def indexed(report):
         if (cid, repeat) in rows:
             raise ValueError("duplicate case/repeat")
         rows[cid, repeat] = row
+    if report.get("complete") is False or ("planned_requests" in report and report["planned_requests"] != len(rows)):
+        raise ValueError("incomplete planned run")
     if not rows or report.get("requests") != len(rows):
         raise ValueError("empty or incomplete report")
     return rows
