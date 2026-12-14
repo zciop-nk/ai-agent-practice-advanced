@@ -72,14 +72,14 @@ def bm25_rank(terms: list[str], docs: list[dict], k1: float = 1.5, b: float = 0.
     lens = [max(len(d["content"]), 1) for d in docs]
     avg = sum(lens) / len(lens)
     df = {t: sum(t in d["content"] for d in docs) for t in terms}
+    idfs = {t: math.log(1 + (len(docs) - df[t] + 0.5) / (df[t] + 0.5)) for t in terms}
     out = []
     for d, ln in zip(docs, lens):
         s = 0.0
         for t in terms:
             tf = d["content"].count(t)
             if tf:
-                idf = math.log(1 + (len(docs) - df[t] + 0.5) / (df[t] + 0.5))
-                s += idf * tf * (k1 + 1) / (tf + k1 * (1 - b + b * ln / avg))
+                s += idfs[t] * tf * (k1 + 1) / (tf + k1 * (1 - b + b * ln / avg))
         if s > 0:
             out.append((s, d))
     return sorted(out, key=lambda x: (-x[0], x[1]["id"]))
@@ -205,7 +205,7 @@ class SupabaseSearchBackend:
         hooks = {"request": [lambda req: self.counter.__setitem__("db", self.counter.get("db", 0) + 1)]}
         self._c = httpx.Client(timeout=httpx.Timeout(timeout_s), transport=transport or httpx.HTTPTransport(retries=0),
                                headers={"apikey": key, "Authorization": "Bearer " + key}, event_hooks=hooks)
-        self._corpus = None
+        self._corpus = {}
 
     def _rpc(self, name, args):
         r = self._c.post(f"{self.base}/rpc/{name}", json=args)
@@ -221,11 +221,17 @@ class SupabaseSearchBackend:
         rows = self._rpc("poc_match_hybrid", {"query_embedding": vector, "query_terms": terms if use_sql_kw else [],
                                               "match_count": k, "p_materials": materials, "include_legacy": materials is None})
         if keyword and self.keyword == "bm25" and terms:
-            if self._corpus is None:
-                self._corpus = [_row_doc(x) for x in self._rpc("poc_agent_corpus", {"p_materials": materials,
-                                                                                    "include_legacy": materials is None})]
-            ranked = bm25_rank(terms, [{**d, "content": strip_notice(d["content"], d.get("notice"))} for d in self._corpus])
-            by_id = {d["id"]: d for d in self._corpus}
+            # Never reuse a corpus loaded under a different material scope.
+            scope = None if materials is None else tuple(sorted(set(materials)))
+            if scope not in self._corpus:
+                corpus = [_row_doc(x) for x in self._rpc("poc_agent_corpus", {"p_materials": materials,
+                                                                            "include_legacy": materials is None})]
+                if materials is not None and any(d.get("material") not in scope for d in corpus):
+                    raise ValueError("keyword corpus material scope mismatch")
+                self._corpus[scope] = corpus
+            corpus = self._corpus[scope]
+            ranked = bm25_rank(terms, [{**d, "content": strip_notice(d["content"], d.get("notice"))} for d in corpus])
+            by_id = {d["id"]: d for d in corpus}
             rows += [{**by_id[d["id"]], "channel": "keyword", "rank": i + 1, "similarity": None, "keyword_score": s}
                      for i, (s, d) in enumerate(ranked[:k])]
         return rows

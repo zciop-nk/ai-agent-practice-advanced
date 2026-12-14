@@ -19,15 +19,17 @@ def channel_weights(query):
 def personal_fuse(rows, terms):
     ranked=fuse_and_rerank(rows, [], strategy="hybrid")
     n=len(ranked) or 1
-    df={t:sum(count_term(t,d["text"])>0 for d in ranked) for t in terms}
+    # Evaluate each term/document pair once, reuse exact same matches for coverage.
+    matches=[{t:count_term(t,d["text"])>0 for t in terms} for d in ranked]
+    df={t:sum(hit[t] for hit in matches) for t in terms}
     weights={t:math.log(1+(n+1)/(df[t]+1)) for t in terms}
     sharp={t:w if df[t]<=.5*n else 0.0 for t,w in weights.items()}
     if sum(sharp.values())>0:
         weights=sharp
     total=sum(weights.values()) or 1.0
     top=max((d["rrf"] for d in ranked),default=1.0) or 1.0
-    for d in ranked:
-        d["coverage"]=sum(w for t,w in weights.items() if count_term(t,d["text"])>0)/total
+    for d,hit in zip(ranked,matches):
+        d["coverage"]=sum(w for t,w in weights.items() if hit[t])/total
         d["score"]=.5*d["rrf"]/top+.5*d["coverage"]
     return sorted(ranked,key=lambda d:(-d["score"],str(d["id"])))
 
