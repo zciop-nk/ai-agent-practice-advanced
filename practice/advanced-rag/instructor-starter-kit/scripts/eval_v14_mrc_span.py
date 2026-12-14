@@ -11,18 +11,21 @@ KOREAN_MODEL={"repo":"yjgwak/klue-bert-base-finetuned-squad-kor-v1","revision":"
 def best_span(context,offsets,sequence_ids,starts,ends,cls_index,*,max_tokens=32):
     if not len(offsets)==len(sequence_ids)==len(starts)==len(ends) or not 0<=cls_index<len(starts):
         raise ValueError("invalid span scores")
-    if not all(math.isfinite(float(x)) for x in [*starts,*ends]):raise ValueError("nonfinite span scores")
-    null=float(starts[cls_index])+float(ends[cls_index])
+    starts=[float(x) for x in starts];ends=[float(x) for x in ends]
+    if not all(math.isfinite(x) for x in [*starts,*ends]):raise ValueError("nonfinite span scores")
+    null=starts[cls_index]+ends[cls_index]
     best=None
     for i,seq in enumerate(sequence_ids):
         if seq!=1:continue
+        x=offsets[i][0];start_score=starts[i]
+        if not 0<=x<len(context):continue
         for j in range(i,min(len(sequence_ids),i+max_tokens)):
             if sequence_ids[j]!=1:break
-            x,y=offsets[i][0],offsets[j][1]
+            y=offsets[j][1]
             if not 0<=x<y<=len(context):continue
             # A tokenizer may score punctuation-only spans highest. Reject
             # these before ranking; keep original character offsets untouched.
-            value=float(starts[i])+float(ends[j])-null
+            value=start_score+ends[j]-null
             if best is None or value>best["margin"]:
                 text=context[x:y]
                 if not norm(text):continue

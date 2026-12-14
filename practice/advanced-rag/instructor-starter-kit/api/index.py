@@ -451,6 +451,26 @@ def answer_execution(s):
     if kwargs:stats["reasoning_effort"]=kwargs["reasoning_effort"]
     return prepared,cap,stats,kwargs
 
+def budget_recovery(original,stats):
+    # An explicitly enabled local extractive path only. Never bypass NLI or
+    # turn an estimated budget overflow into an unverified generated answer.
+    if (stats.get("chat_budget") or {}).get("status")!="ESTIMATE_EXCEEDS":return None
+    if os.getenv("RAG_EXTRACTIVE_RECOVERY")!="1" or os.getenv("RAG_GROUNDING_MODE","rules").strip().lower()!="extractive":return None
+    from scripts.extractive_recovery import recover_budget
+    candidate=recover_budget(original)
+    if not candidate:return None
+    from api.rag_lcel import RagAnswer,_verify_answer
+    from scripts.compact_answer import rendered_sentences
+    try:
+        answer,metrics=_verify_answer(RagAnswer.model_validate(candidate),original,"extractive",None,recovered=True)
+    except ValueError:return None
+    policy={**stats,"chat_budget":{**stats["chat_budget"],"status":"NO_GENERATION_RECOVERY","actual_chat_tokens":0}}
+    return {"answer":answer.answer,"answer_status":"PARTIAL","cited_source_ids":answer.citations,
+            "verification_status":"PASSED","verification_metrics":metrics,"recovery_status":"EXTRACTIVE_CANDIDATE",
+            "answer_sentences":rendered_sentences(answer.answer),
+            "usage":{**(original.get("usage") or {}),"llm_calls":0,"input_tokens":0,"output_tokens":0,"reasoning_tokens":0,
+                     "answer_policy":policy,"answer_cache_hit":False,"truncated":False,"empty_answer":False}}
+
 def budget_abstention(s,stats):
     exceeded=(stats.get("chat_budget") or {}).get("status")=="ESTIMATE_EXCEEDS"
     return {"answer":"토큰 예산을 초과할 것으로 예상되어 모델 호출을 중단했습니다." if exceeded else "검증된 근거가 없어 답변을 보류합니다.","answer_status":"ABSTAIN",
@@ -474,8 +494,9 @@ def specialist(s: State):
     chain_mode = os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower()
     if chain_mode not in ("legacy", "lcel"):
         raise ValueError("invalid RAG_ANSWER_CHAIN")
+    original=s
     s,cap,policy_stats,model_kwargs=answer_execution(s)
-    if not s.get("evidence"):return budget_abstention(s,policy_stats)
+    if not s.get("evidence"):return budget_recovery(original,policy_stats) or budget_abstention(s,policy_stats)
     from scripts.verified_answer_cache import cache_key,cached_result,store_result
     key=cache_key(s,cap,model_kwargs)
     hit=cached_result(key,prior,sent,cap,policy_stats)
@@ -513,8 +534,9 @@ async def async_specialist(s: State):
     chain_mode = os.getenv("RAG_ANSWER_CHAIN", "legacy").strip().lower()
     if chain_mode not in ("legacy", "lcel"):
         raise ValueError("invalid RAG_ANSWER_CHAIN")
+    original=s
     s,cap,policy_stats,model_kwargs=answer_execution(s)
-    if not s.get("evidence"):return budget_abstention(s,policy_stats)
+    if not s.get("evidence"):return budget_recovery(original,policy_stats) or budget_abstention(s,policy_stats)
     from scripts.verified_answer_cache import cache_key,cached_result,store_result
     key=cache_key(s,cap,model_kwargs)
     hit=cached_result(key,prior,sent,cap,policy_stats)

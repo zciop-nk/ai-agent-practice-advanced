@@ -44,3 +44,18 @@ def recover(state):
         if line not in found:found.append(line);ids.append(source_id)
     if not found:return None
     return {"decision":"PARTIAL","answer":"\n".join(found),"citations":list(dict.fromkeys(ids))}
+
+def recover_budget(state):
+    """Narrow no-generation fallback: complete original sentence, not a full answer."""
+    rows=state.get("evidence") or []
+    usage=state.get("usage") or {}
+    if not state.get("live") or usage.get("llm_calls",0)!=0 or not 1<=len(rows)<=8:return None
+    if state.get("previous_question") or (usage.get("retrieval") or {}).get("hop_status")=="COMPLETE":return None
+    if len(plan(state["question"],max_parts=3))!=1:return None
+    for row in rows:
+        text=row.get("content") or ""
+        # Refuse recovery if scope or surrounding qualifiers could be hidden.
+        if row.get("material")=="synthetic" or row.get("notice") or not isinstance(text,str) or UNTRUSTED.search(text) or QUALIFIER.search(text):return None
+    candidate=recover(state)
+    if not candidate or len(candidate["citations"])!=1 or len(candidate["answer"].splitlines())!=1:return None
+    return candidate
