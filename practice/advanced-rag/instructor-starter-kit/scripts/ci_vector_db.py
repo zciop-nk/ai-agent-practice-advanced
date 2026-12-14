@@ -58,6 +58,22 @@ def main():
             c.execute("SET LOCAL ROLE ax2_vec_ci_user")
             c.execute("EXPLAIN (FORMAT JSON) SELECT id FROM ax2_vec_ci.poc_chunks ORDER BY embedding OPERATOR(extensions.<=>) %s::extensions.vector LIMIT 4",(vector_literal(query),))
             node=c.fetchone()[0][0]["Plan"]["Node Type"]
+    from scripts.v21_local_acceptance import inspect_readonly
+    with psycopg.connect(**args) as conn:
+        conn.read_only=True
+        with conn.cursor() as c:c.execute("SET LOCAL ROLE ax2_vec_ci_user")
+        preflight=inspect_readonly(conn,"ax2_vec_ci",[
+            {"id":"fixture-000","page":1,"content":"VPN-01 안전 기록"},
+            {"id":"fixture-001","page":1,"content":"intentionally different"},
+            {"id":"missing","page":1,"content":"missing"}])
+        assert preflight["read_only"] and preflight["registered_chunks"]==128
+        assert preflight["exact_content_page_matches"]==1 and preflight["content_page_mismatches"]==1 and preflight["missing_pdf_chunk_ids"]==1
+        assert preflight["pdf_match_status"]=="DIFFERENT"
+    with psycopg.connect(**args) as conn:
+        try:inspect_readonly(conn,"ax2_vec_ci",[])
+        except ValueError:pass
+        else:raise AssertionError("write-capable transaction was accepted")
+    print("V22_READONLY_PREFLIGHT",json.dumps(preflight))
     report={"scope":"disposable pgvector 1536-d fixture, 128 docs, not production RPC or actual embedding",
             "documents":128,"repeats":5,"fresh_vector_ms":median(cold),"reused_vector_ms":median(warm),
             "reused_hybrid_ms":median(hybrid),"same_result":True,"top1_fixture_match":True,

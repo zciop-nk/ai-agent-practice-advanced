@@ -29,9 +29,9 @@ def read_personal(env_file, expected_rows):
     import psycopg
     from psycopg import sql
     # Explicit file only; never inherit an accidental alternate database target.
-    values=dotenv_values(env_file)
+    values=dotenv_values(env_file,interpolate=False)
     required=("DB_SCHEMA","DB_USER","DB_HOST","DB_PORT","DB_NAME","DB_PASSWORD","DB_SSLMODE")
-    if not all(values.get(k) for k in required):raise ValueError("missing personal config")
+    if not all(values.get(k) and "${" not in values[k] for k in required):raise ValueError("missing personal config")
     saved=os.environ.copy()
     try:
         os.environ.update({k:str(values[k]) for k in required})
@@ -42,25 +42,37 @@ def read_personal(env_file, expected_rows):
         schema,kwargs=config()
         with psycopg.connect(**kwargs) as conn:
             conn.read_only=True
-            with conn.cursor() as cur:
-                cur.execute("SHOW transaction_read_only")
-                if cur.fetchone()[0]!="on":raise ValueError("not read only")
-                cur.execute("SET LOCAL statement_timeout = '15s'")
-                verify_connection(cur,schema)
-                cur.execute(sql.SQL("SELECT count(*) FROM {}.poc_chunks").format(sql.Identifier(schema)))
-                count=cur.fetchone()[0]
-                by_id={row["id"]:row for row in expected_rows}
-                cur.execute(sql.SQL("SELECT id,source,page,content FROM {}.poc_chunks WHERE id=ANY(%s)").format(sql.Identifier(schema)),(list(by_id),))
-                rows=cur.fetchall()
-                equal=sum(page==by_id[cid]["page"] and content==by_id[cid]["content"] for cid,source,page,content in rows)
-                # Source names are not printed; compare only exact content and page.
-                cur.execute("SELECT count(*) FROM pg_tables WHERE schemaname=%s AND tablename IN ('poc_parents_v8','poc_parent_links_v8')",(schema,))
-                parent_count=cur.fetchone()[0]
-                return {"status":"PASS","read_only":True,"registered_chunks":count,
-                        "matched_pdf_chunk_ids":len(rows),"exact_content_page_matches":equal,
-                        "parent_tables_present":parent_count,"parent_migration_performed":False}
+            return inspect_readonly(conn,schema,expected_rows)
     finally:
         os.environ.clear();os.environ.update(saved)
+
+def inspect_readonly(conn,schema,expected_rows):
+    from scripts.personal_postgres import verify_connection
+    from psycopg import sql
+    with conn.cursor() as cur:
+        cur.execute("SHOW transaction_read_only")
+        if cur.fetchone()[0]!="on":raise ValueError("not read only")
+        cur.execute("SET LOCAL statement_timeout = '15s'")
+        verify_connection(cur,schema)
+        cur.execute(sql.SQL("SELECT count(*) FROM {}.poc_chunks").format(sql.Identifier(schema)))
+        count=cur.fetchone()[0]
+        by_id={}
+        for row in expected_rows:
+            key=row["id"]
+            if key in by_id and (row["page"],row["content"])!=(by_id[key]["page"],by_id[key]["content"]):
+                raise ValueError("conflicting expected chunk")
+            by_id[key]=row
+        cur.execute(sql.SQL("SELECT id,source,page,content FROM {}.poc_chunks WHERE id=ANY(%s)").format(sql.Identifier(schema)),(list(by_id),))
+        rows=cur.fetchall()
+        equal=sum(page==by_id[cid]["page"] and content==by_id[cid]["content"] for cid,source,page,content in rows)
+        cur.execute("SELECT count(*) FROM pg_tables WHERE schemaname=%s AND tablename IN ('poc_parents_v8','poc_parent_links_v8')",(schema,))
+        parent_count=cur.fetchone()[0]
+        return {"status":"PASS","read_only":True,"registered_chunks":count,
+                "expected_pdf_chunk_ids":len(by_id),"matched_pdf_chunk_ids":len(rows),
+                "exact_content_page_matches":equal,"missing_pdf_chunk_ids":len(by_id)-len(rows),
+                "content_page_mismatches":len(rows)-equal,
+                "pdf_match_status":"NOT_EVALUATED" if not by_id else "EXACT" if equal==len(by_id) else "DIFFERENT",
+                "parent_tables_present":parent_count,"parent_migration_performed":False}
 
 def main():
     p=argparse.ArgumentParser(description=__doc__)
