@@ -28,8 +28,15 @@ def evaluate(root):
             captions=[{"image_bbox":c["image_bbox_pdf"],"caption":p["regions"][c["caption_region_index"]]["text"],"caption_bbox":p["regions"][c["caption_region_index"]]["bbox_pdf"]} for c in d["image_caption_candidates"]]
             from scripts.pdf_figure_review import review_page
             vector_figures=review_page(path,p["regions"])
+            from scripts.pdf_visual_labels import visual_labels,quarantine
+            with pdfium.PdfDocument(path) as doc:
+                pg=doc[0]
+                try:height=pg.get_height()
+                finally:pg.close()
+            alternate=quarantine(alternate,vector_figures,height)
+            manual_cells=visual_labels(alternate) if name=="table-curves-example.pdf" else None
             out[name]={"blob":blob,"regions":p["regions"],"images":images[1],"cells":cell_text,"captions":captions,"vector_figure_candidates":vector_figures,
-                       "manual_chart_label_match":any(v["caption_text"]=="Figure 1: Chart" and v["bar_count"]>=6 for v in vector_figures) if name=="figure_structure.pdf" else None,
+                       "manual_cells":manual_cells,"chart_conflicts":sum(t["classification"]=="CHART_CONFLICT_REVIEW" for x in alternate if x["page"]==1 for t in x["tables"]),"manual_chart_label_match":any(v["caption_text"]=="Figure 1: Chart" and v["bar_count"]>=6 for v in vector_figures) if name=="figure_structure.pdf" else None,
                        "alternate_review":alternate,"alternate_table_count":sum(len(x["tables"]) for x in alternate),
                        "alternate_cell_count":sum(len(t["cells"]) for x in alternate for t in x["tables"])}
             if name=="table-curves-example.pdf":
@@ -40,6 +47,6 @@ def evaluate(root):
                 out[name]["upstream_cell_label_match"]=any(c["row"]==nr-1 and c["column"]==nc-1 and c["text"].strip()=="Uncommon" for c in cell_text)
     report={"scope":"actual pinned public PDFs; one independent upstream table label; captions require visual annotation; no automatic promotion","documents":out}
     (root/"public-layout-review.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
-    print(json.dumps({k:{"cells":len(v["cells"]),"captions":len(v["captions"]),"images":len(v["images"]),"upstream_cell_label_match":v.get("upstream_cell_label_match"),"vector_figures":len(v["vector_figure_candidates"]),"manual_chart_label_match":v["manual_chart_label_match"],"alternate_table_count":v["alternate_table_count"],"alternate_cell_count":v["alternate_cell_count"],"alternate_upstream_label_match":v.get("alternate_upstream_label_match")} for k,v in out.items()}))
+    print(json.dumps({k:{"cells":len(v["cells"]),"captions":len(v["captions"]),"images":len(v["images"]),"upstream_cell_label_match":v.get("upstream_cell_label_match"),"vector_figures":len(v["vector_figure_candidates"]),"manual_chart_label_match":v["manual_chart_label_match"],"manual_cells":({k:x for k,x in v["manual_cells"].items() if k!="items"} if v["manual_cells"] else None),"chart_conflicts":v["chart_conflicts"],"alternate_table_count":v["alternate_table_count"],"alternate_cell_count":v["alternate_cell_count"],"alternate_upstream_label_match":v.get("alternate_upstream_label_match")} for k,v in out.items()}))
 if __name__=="__main__":
     root=Path("v22-public-layout");root.mkdir(exist_ok=False);evaluate(root)

@@ -170,7 +170,8 @@ class SqliteAgentStore:
             return {"status": "GO", "used": used + 1}
 
     def end_call(self, run_id: str, call_key: str, status: str, result=None) -> None:
-        assert status in ("DONE", "FAILED", "UNCERTAIN")
+        if status not in ("DONE", "FAILED", "UNCERTAIN"):
+            raise ValueError("invalid terminal call status")
         with self._tx() as db:
             db.execute("update calls set status=?, result=?, updated_at=? where run_id=? and call_key=?",
                        (status, json.dumps(result, ensure_ascii=False) if result is not None else None, self.clock(),
@@ -324,7 +325,8 @@ class SupabaseAgentStore:
                                                   "p_cap": cap})
 
     def end_call(self, run_id, call_key, status, result=None):
-        assert status in ("DONE", "FAILED", "UNCERTAIN")
+        if status not in ("DONE", "FAILED", "UNCERTAIN"):
+            raise ValueError("invalid terminal call status")
         self._rpc("poc_agent_end_call", {"p_run_id": run_id, "p_call_key": call_key, "p_status": status, "p_result": result})
 
     def usage(self, scope):

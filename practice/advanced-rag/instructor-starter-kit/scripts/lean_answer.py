@@ -55,7 +55,8 @@ def messages(state, *, extractive=False):
     packed=[("system",packed_system),("human",dump({**query,**({"common":common} if common else {}),"evidence":packed_rows}))]
     # Lossless reconstruction is a local gate; bytes are not provider token usage.
     obj=json.loads(packed[1][1])
-    assert [{**obj.get("common",{}),**row} for row in obj["evidence"]]==rows
+    if [{**obj.get("common",{}),**row} for row in obj["evidence"]]!=rows:
+        raise ValueError("packed evidence reconstruction mismatch")
     return packed if sum(len(x[1].encode()) for x in packed)<sum(len(x[1].encode()) for x in original) else original
 
 def decode_lean(raw,state):
