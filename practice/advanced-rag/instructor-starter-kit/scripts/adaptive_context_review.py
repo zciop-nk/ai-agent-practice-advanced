@@ -26,3 +26,17 @@ def reduce_context(question,rows):
         # anchor. Baseline tail remains available to the caller.
         return list(rows[:2]),"TWO_ANCHOR_MATCHES"
     return list(rows),"KEEP_BASELINE"
+
+def vector_gap_review(question,rows,*,gap=.025):
+    """Offline-only ranked selection hypothesis. Dense scores, not probabilities."""
+    import math
+    if not math.isfinite(gap) or not 0<gap<=1:raise ValueError("invalid gap")
+    if len(rows)<=2:return list(rows),"ALREADY_SMALL"
+    if classify(question)!="simple" or PROTECTED.search(question) or UNTRUSTED.search(question):
+        return list(rows),"PROTECTED_QUERY"
+    scores=[r.get("similarity") for r in rows]
+    if any(type(v) not in (int,float) or not math.isfinite(v) for v in scores):
+        return list(rows),"UNKNOWN_SCORE"
+    if any(a<b for a,b in zip(scores,scores[1:])):return list(rows),"NOT_DENSE_ORDER"
+    if scores[1]-scores[2]>=gap:return list(rows[:2]),"DENSE_GAP"
+    return list(rows),"KEEP_BASELINE"

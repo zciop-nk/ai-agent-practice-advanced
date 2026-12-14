@@ -90,12 +90,17 @@ def merge_hops(first,second,link,k=4):
     new=target_candidates(first,second,link)
     if not new:return first[:k]
     rows=[anchor,new[0],*first,*new]
-    selected=[];seen=set();texts=set()
+    selected=[];seen=set();texts=set();versions={}
     for row in rows:
+        doc=row.get("document_id");version=row.get("version")
+        if doc:
+            if doc in versions and (version is None or versions[doc] is None or version!=versions[doc]):
+                continue
         # Do not collapse different source/page/version provenance into one text key.
         key=(row.get("source"),row.get("page"),row.get("version"),row.get("material"),row.get("notice"),"".join(row["content"].split()))
         if row["id"] in seen or key in texts or not key[-1]:continue
         seen.add(row["id"]);texts.add(key);selected.append(row)
+        if doc:versions[doc]=version
         if len(selected)==k:break
     return selected
 

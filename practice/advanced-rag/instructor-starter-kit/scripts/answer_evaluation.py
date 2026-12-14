@@ -3,7 +3,7 @@
 import re
 
 def normalized(text):
-    return re.sub(r"\s+","",str(text).casefold())
+    return re.sub(r"\s+","",str(text).casefold().replace("−","-"))
 
 def fact_present(fact,text):
     # Don't count 8개 inside 18개, or 8.5 as 18.5. Whitespace is normalized.

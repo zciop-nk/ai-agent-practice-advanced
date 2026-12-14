@@ -103,8 +103,13 @@ def evaluate_document_holdout(rows,semantic):
               ("semantic_hybrid_k2","semantic","hybrid",2)]
     outcomes={name:[] for name,*_ in policies}
     recovery=[]
-    adaptive_items=[]
-    from scripts.adaptive_context_review import reduce_context
+    adaptive_items=[];gap_items=[];budget_items={}
+    from scripts.adaptive_context_review import reduce_context,vector_gap_review
+    from scripts.public_context_budget import measure
+    # Existing pinned runtime tokenizer; public CI only, not provider billing.
+    import tiktoken
+    enc=tiktoken.get_encoding("o200k_base")
+    count=lambda text:len(enc.encode(text,disallowed_special=()))
     for i,(row,key) in enumerate(cases):
         q=row["question"];gold=[x for x in answer_texts(row) if x.strip()]
         negative=bool(row["is_impossible"])
@@ -122,6 +127,14 @@ def evaluate_document_holdout(rows,semantic):
                 outcomes[name].append({"case":row["guid"],"hit":bool(ranks),
                     "reciprocal_rank":1/min(ranks) if ranks else 0.0,
                     "chars":sum(len(h["content"]) for h in hits),"ms":median(times)})
+                if name.startswith("semantic_"):
+                    for wire,value in measure(q,hits,key,gold,count).items():
+                        budget_items.setdefault(name+":"+wire,[]).append(value)
+                if name=="semantic_vector_k4":
+                    reduced,reason=vector_gap_review(q,hits)
+                    gap_items.append({"case":row["guid"],"reason":reason,"baseline_hit":bool(ranks),
+                        "hit":any(h["source"]==key and any(a in h["content"] for a in gold) for h in reduced),
+                        "baseline_chars":sum(len(h["content"]) for h in hits),"chars":sum(len(h["content"]) for h in reduced)})
                 if name=="semantic_hybrid_k4":
                     start=perf_counter()
                     reduced,reason=reduce_context(q,hits)
@@ -156,6 +169,16 @@ def evaluate_document_holdout(rows,semantic):
         "positive_cases":48,"negative_oracle_cases":24,"prior_guid_exclusion":264,
         "unique_contexts":len(docs),"chunks":len(pool),"policies":result,
         "oracle_recovery":oracle,
+        "public_serialized_budget":{"encoding":"o200k_base","reserve":96,"min_output":96,
+            "scope":"actual public retrieved context, serialized input/schema only, no generated output or billed tokens",
+            "policies":{name:{"cases":len(items),"mean_input_and_schema_tokens":mean(x["input_and_schema_tokens"] for x in items),
+                "estimated_fit_rate":mean(x["estimated_fit"] for x in items),
+                "gold_retained_rate":mean(x["gold_retained"] for x in items),
+                "fit_and_gold_rate":mean(x["fit_and_gold"] for x in items)} for name,items in budget_items.items()}},
+        "vector_gap_review":{"cases":len(gap_items),"hit_rate":mean(x["hit"] for x in gap_items),
+            "lost_baseline_hits":sum(x["baseline_hit"] and not x["hit"] for x in gap_items),
+            "mean_chars":mean(x["chars"] for x in gap_items),"mean_baseline_chars":mean(x["baseline_chars"] for x in gap_items),
+            "reduced_cases":sum(x["chars"]<x["baseline_chars"] for x in gap_items),"promotion_allowed":False,"items":gap_items},
         "adaptive_context_review":{"cases":len(adaptive_items),"hit_rate":mean(x["hit"] for x in adaptive_items),
             "lost_baseline_hits":sum(x["baseline_hit"] and not x["hit"] for x in adaptive_items),
             "mean_chars":mean(x["chars"] for x in adaptive_items),

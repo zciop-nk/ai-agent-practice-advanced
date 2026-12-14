@@ -31,6 +31,9 @@ class AnswerCache:
     def put(self,key,result):
         if result.get("verification_status")!="PASSED" or result.get("answer_status") not in ("ANSWER","PARTIAL") or result.get("recovery_status") or (result.get("usage") or {}).get("truncated") is True or (result.get("usage") or {}).get("empty_answer") is True:
             return
+        budget=((result.get("usage") or {}).get("answer_policy") or {}).get("chat_budget")
+        # Never let a cached result conceal an unsuccessful/unknown budget run.
+        if budget is not None and budget.get("status")!="ACTUAL_FITS":return
         value={k:copy.deepcopy(result[k]) for k in ("answer","answer_status","cited_source_ids","verification_status","verification_metrics","answer_sentences") if k in result}
         if not isinstance(value.get("answer"),str) or not value["answer"].strip() or len(value["answer"])>24000:return
         ids=value.get("cited_source_ids")
@@ -57,6 +60,8 @@ def cached_result(key,prior,sent,cap,stats):
     result=CACHE.get(key)
     if result is None:return None
     # Retrieval and any planner calls remain measured; no final generation call.
+    if stats.get("chat_budget"):
+        stats={**stats,"chat_budget":{**stats["chat_budget"],"status":"CACHE_NO_GENERATION","actual_chat_tokens":0}}
     return {**result,"usage":{**prior,"llm_calls":prior.get("llm_calls",0),
             "http_requests":{**sent,"llm":0},"input_tokens":0,"output_tokens":0,
             "reasoning_tokens":0,"cached_input_tokens":0,"max_output_tokens":cap,
