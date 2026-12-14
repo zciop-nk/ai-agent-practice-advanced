@@ -65,6 +65,13 @@ def summarize(body,case,live):
     status=body.get("answer_status")
     allowed={s.get("id") for s in sources if isinstance(s,dict) and isinstance(s.get("id"),str)}
     valid=(all(isinstance(x,str) and x in allowed for x in cited) and len(cited)==len(set(cited))) if isinstance(cited,list) else None
+    if live and valid is True:
+        from scripts.answer_guard import visible_citations
+        try:
+            visible=visible_citations(body.get("answer") or "")
+            valid=set(visible)==set(cited) and len(allowed)==len(sources)
+        except (ValueError,TypeError):
+            valid=False
     expected=case.get("expected_status") if live else None
     from scripts.answer_evaluation import assess
     rubric=assess(body,case) if live and any(k in case for k in ("expected_facts","forbidden_facts","expected_pages")) else None
@@ -87,6 +94,10 @@ def summarize(body,case,live):
             "planner_output_tokens":number(usage.get("planner_output_tokens")),
             "answer_cache_hit":usage.get("answer_cache_hit") if type(usage.get("answer_cache_hit")) is bool else None,
             "message_utf8_bytes":number((usage.get("prompt_regions") or {}).get("message_utf8_bytes"))}
+
+def strict_result(row):
+    from scripts.eval_v10_live_compare import valid,tokens,numeric
+    return valid(row) and tokens(row) is not None and row.get("answer_cache_hit") is False and all(numeric(row.get(k)) for k in ("server_elapsed_ms","client_elapsed_ms"))
 
 def run(cases,live=False,repeat=1,port=8000,token=None,opener=None,*,stop_on_error=False):
     if not 1<=repeat<=3 or len(cases)*repeat>12 or not 1<=port<=65535:
@@ -123,7 +134,7 @@ def run(cases,live=False,repeat=1,port=8000,token=None,opener=None,*,stop_on_err
             item["client_elapsed_ms"]=round((time.perf_counter()-started)*1000,2)
             results.append(item)
             # Do not send remaining authorized requests after an unexpected response if selected.
-            if stop_on_error and (item.get("http")!=200 or "error" in item or item.get("mode")!=("LIVE" if live else "MOCK") or item.get("expected_match") is False or item.get("citations_valid") is False or item.get("truncated") is True or not item.get("answer_present") or (item.get("answer_rubric") or {}).get("rubric_pass") is False):
+            if stop_on_error and (item.get("http")!=200 or "error" in item or item.get("mode")!=("LIVE" if live else "MOCK") or item.get("expected_match") is False or item.get("citations_valid") is False or item.get("truncated") is True or not item.get("answer_present") or (item.get("answer_rubric") or {}).get("rubric_pass") is False or (live and item.get("rubric_labeled") and not strict_result(item))):
                 return report()
     return report()
 

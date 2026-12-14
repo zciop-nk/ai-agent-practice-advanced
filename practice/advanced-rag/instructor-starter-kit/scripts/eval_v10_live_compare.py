@@ -48,6 +48,12 @@ def valid(row):
         ("required_fact_count", "forbidden_fact_count", "expected_cited_pages"))
     if not all(type(x) is int and x >= 0 for x in (required, forbidden, pages)):
         return False
+    # Reports may include counts from older clients; if present, they must agree.
+    for total,hit,expected in (("required_fact_count","required_fact_hits",required),
+                               ("forbidden_fact_count","forbidden_fact_hits",0),
+                               ("expected_cited_pages","matched_cited_pages",pages)):
+        if hit in rubric and (type(rubric[hit]) is not int or rubric[hit]!=expected):
+            return False
     if row["answer_status"] in ("ANSWER", "PARTIAL"):
         return (required > 0 and pages > 0
                 and row.get("verification_status") == "PASSED"

@@ -581,3 +581,11 @@ button.select-trigger:disabled{background:var(--disabled);color:var(--disabled-i
 .quality-pagination{display:flex;align-items:center;justify-content:space-between;gap:var(--space-2);flex-wrap:wrap;margin-top:var(--space-3)}
 .quality-pagination button{min-height:var(--control-height)}
 .quality-pagination span{font-size:var(--type-body);font-variant-numeric:tabular-nums;color:var(--muted)}
+
+/* v20: apply shared type and control tokens to each main workspace. */
+.lab-panel .pane-heading :is(h2,h3){font-size:var(--type-section)}
+.lab-panel button:not(.select-option):not(.icon-button){min-height:var(--control-height)}
+.lab-panel .field-label small{font-size:var(--type-caption)}
+.lab-panel .mock-metrics dt{font-size:var(--type-caption)}
+.lab-panel .mock-metrics dd{font-size:var(--type-section)}
+.theme-button>svg{width:var(--icon-size);height:var(--icon-size);stroke-width:var(--icon-stroke)}

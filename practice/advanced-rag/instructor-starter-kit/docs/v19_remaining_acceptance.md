@@ -30,3 +30,6 @@ Baseline 6309438, 13/13 CI, 687 backend + 33 lecture; browser 12 environments, a
 | Q06 | fixed ledger, v10 local A/B handoff, v19 evidence map | Actual approved measurements and final user acceptance |
 
 The 25 items remain PARTIAL for release. Scoped evidence exists for most; do not silently convert to complete. Failed QA/NLI candidates remain off. The 800 total-token target excludes embedding usage and is not proven by serialized token estimates. To avoid endless feature work, the next gate after latest CI is approved local A/B plus manual source/UI review, not more speculative models.
+
+## v20 follow-up
+Final v19 11e627c: all 13 CI jobs PASS, 698 backend +33 lecture; 32 axe states zero. v20 adds strict comparison evidence: visible citation IDs must agree with API IDs, supplied fact/page hit counts must agree with rubric, stop-on-error for labeled LIVE reports now also checks unknown usage/cache/verification/timing. Shared typography and control sizing regression across all five panels. Pending latest CI. No new paid calls, private DB changes or deployment. This is not full manual UX or security certification.
