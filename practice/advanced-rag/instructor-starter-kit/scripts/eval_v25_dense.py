@@ -103,6 +103,8 @@ def evaluate_document_holdout(rows,semantic):
               ("semantic_hybrid_k2","semantic","hybrid",2)]
     outcomes={name:[] for name,*_ in policies}
     recovery=[]
+    adaptive_items=[]
+    from scripts.adaptive_context_review import reduce_context
     for i,(row,key) in enumerate(cases):
         q=row["question"];gold=[x for x in answer_texts(row) if x.strip()]
         negative=bool(row["is_impossible"])
@@ -120,6 +122,15 @@ def evaluate_document_holdout(rows,semantic):
                 outcomes[name].append({"case":row["guid"],"hit":bool(ranks),
                     "reciprocal_rank":1/min(ranks) if ranks else 0.0,
                     "chars":sum(len(h["content"]) for h in hits),"ms":median(times)})
+                if name=="semantic_hybrid_k4":
+                    start=perf_counter()
+                    reduced,reason=reduce_context(q,hits)
+                    elapsed=(perf_counter()-start)*1000
+                    retained=any(h["source"]==key and any(a in h["content"] for a in gold) for h in reduced)
+                    adaptive_items.append({"case":row["guid"],"reason":reason,
+                        "baseline_hit":bool(ranks),"hit":retained,"k":len(reduced),
+                        "baseline_chars":sum(len(h["content"]) for h in hits),
+                        "chars":sum(len(h["content"]) for h in reduced),"added_ms":elapsed})
         # Negative labels apply only to their original context, never global retrieval.
         for name,got in (("strict_partial",recover({"question":q,"evidence":docs[key]})),
                          ("review_only",review_window(q,docs[key]))):
@@ -144,7 +155,14 @@ def evaluate_document_holdout(rows,semantic):
     return {"scope":"document-disjoint KLUE contexts; review-only excerpts are not answers",
         "positive_cases":48,"negative_oracle_cases":24,"prior_guid_exclusion":264,
         "unique_contexts":len(docs),"chunks":len(pool),"policies":result,
-        "oracle_recovery":oracle,"promotion_allowed":False}
+        "oracle_recovery":oracle,
+        "adaptive_context_review":{"cases":len(adaptive_items),"hit_rate":mean(x["hit"] for x in adaptive_items),
+            "lost_baseline_hits":sum(x["baseline_hit"] and not x["hit"] for x in adaptive_items),
+            "mean_chars":mean(x["chars"] for x in adaptive_items),
+            "mean_baseline_chars":mean(x["baseline_chars"] for x in adaptive_items),
+            "mean_added_ms":mean(x["added_ms"] for x in adaptive_items),
+            "reduced_cases":sum(x["chars"]<x["baseline_chars"] for x in adaptive_items),
+            "promotion_allowed":False,"items":adaptive_items},"promotion_allowed":False}
 
 def main():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("PUBLIC_MODEL_EVAL")!="1":raise RuntimeError("public CI only")

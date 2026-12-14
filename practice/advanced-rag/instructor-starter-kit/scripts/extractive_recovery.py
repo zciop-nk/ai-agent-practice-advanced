@@ -12,6 +12,10 @@ def recover(state):
     # Check uncompressed selected rows for qualifiers and competing matches.
     evidence=state.get("verification_evidence",state["evidence"])
     prompt_ids={str(r["id"]) for r in state["evidence"]}
+    # Never resolve duplicate IDs to an arbitrary conflicting source.
+    if len(prompt_ids)!=len(state["evidence"]):return None
+    verification_ids=[str(r["id"]) for r in evidence]
+    if len(set(verification_ids))!=len(verification_ids) or not prompt_ids<=set(verification_ids):return None
     parts=plan(state["question"],max_parts=3)
     found=[];ids=[]
     for part in parts:

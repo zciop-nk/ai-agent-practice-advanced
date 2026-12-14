@@ -15,10 +15,12 @@ def visual_labels(pages):
         match=len(hits)==1 and re.sub(r"\s+"," ",hits[0]["text"]).strip()==text
         out.append({"point":[x,y],"expected":text,"match":match})
     return {"matched":sum(x["match"] for x in out),"total":len(out),"items":out}
-def quarantine(pages,figures,height):
-    if not math.isfinite(height) or height<=0:raise ValueError("invalid page height")
+def quarantine(pages,figures,height,*,page_number=1):
+    """Explicit per-page geometry; never apply page one bounds elsewhere."""
+    if not math.isfinite(height) or height<=0 or type(page_number) is not int or page_number<1:
+        raise ValueError("invalid page height or number")
     for p in pages:
-        if p["page"]!=1:continue
+        if p["page"]!=page_number:continue
         for t in p["tables"]:
             l,b,r,u=t["bbox_top_origin"]
             area=(r-l)*(u-b)

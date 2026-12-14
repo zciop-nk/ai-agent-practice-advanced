@@ -18,7 +18,11 @@ def main():
                 if any(x.get("issue_severity") not in ("LOW","MEDIUM","HIGH") for x in issues):
                     raise ValueError("invalid severity")
                 details={"severities":dict(Counter(x["issue_severity"] for x in issues)),
-                         "high":[{"file":x["filename"],"line":x["line_number"],"rule":x["test_id"]} for x in issues if x["issue_severity"]=="HIGH"]}
+                         "high":[{"file":x["filename"],"line":x["line_number"],"rule":x["test_id"]} for x in issues if x["issue_severity"]=="HIGH"],
+                         "rule_counts":dict(Counter(x.get("test_id","UNKNOWN") for x in issues)),
+                         "low_review_inventory":[{"file":x.get("filename"),"line":x.get("line_number"),
+                           "rule":x.get("test_id","UNKNOWN"),"confidence":x.get("issue_confidence")}
+                           for x in issues if x["issue_severity"]=="LOW"]}
                 n=len(issues)
             elif name=="pip-audit":
                 if not isinstance(data.get("dependencies"),list):raise ValueError("audit response invalid")

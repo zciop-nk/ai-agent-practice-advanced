@@ -58,9 +58,15 @@ def target_candidates(first,second,link):
     from scripts.personal_lexical import term_pattern
     seen=set()
     result=[]
+    anchor=next((r for r in first if r["id"]==link["source_id"]),None)
+    if anchor is None:return []
+    # Same identified document must not cross revisions. Cross-document
+    # references remain candidates, not a semantic verification.
     for row in [*first,*second]:
         if row["id"]==link["source_id"] or row["id"] in seen:
             continue
+        if anchor.get("document_id") and row.get("document_id")==anchor["document_id"]:
+            if not anchor.get("version") or row.get("version")!=anchor["version"]:continue
         text=strip_notice(row.get("content") or "",row.get("notice"))
         # A mere reference or heading is not a target description.
         if UNTRUSTED.search(text):continue

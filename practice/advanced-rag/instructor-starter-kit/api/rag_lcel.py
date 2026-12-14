@@ -178,35 +178,52 @@ def _compact_prepare(model,state):
     chain,metrics=compact_chain(model,mode,state)
     return (chain,metrics),mode,failure,nli
 
+def _verify_answer(answer,state,mode,nli,*,recovered=False):
+    answer=validate_sources(answer,{str(e["id"]) for e in state["evidence"]})
+    metrics={}
+    if answer.decision!="ABSTAIN":
+        check_quantities(answer.answer,state["evidence"])
+        if recovered or mode=="extractive":
+            from scripts.grounding_policy import check_extractive
+            check_extractive(answer.answer,state["evidence"])
+        if mode=="local_nli":
+            from scripts.grounding_policy import check_nli
+            metrics=check_nli(answer.answer,state.get("verification_evidence",state["evidence"]),nli)
+    return answer,metrics
+
+def _recover_answer(state,mode,nli):
+    if os.getenv("RAG_EXTRACTIVE_RECOVERY")!="1":return None
+    from scripts.extractive_recovery import recover
+    candidate=recover(state)
+    if not candidate:return None
+    try:
+        return _verify_answer(RagAnswer.model_validate(candidate),state,mode,nli,recovered=True)
+    except ValueError:
+        return None
+
 def _finish(result,state,mode,failure,nli,recovery):
     verification_metrics={}
     try:
-        answer = validate_sources(result["parsed"], {str(e["id"]) for e in state["evidence"]})
-        if answer.decision=="ABSTAIN" and os.getenv("RAG_EXTRACTIVE_RECOVERY")=="1":
-            from scripts.extractive_recovery import recover
-            candidate=recover(state)
-            if candidate:
-                answer=validate_sources(RagAnswer.model_validate(candidate),{str(e["id"]) for e in state["evidence"]})
-                from scripts.grounding_policy import check_extractive
-                check_extractive(answer.answer,state["evidence"])
-                recovery="EXTRACTIVE_CANDIDATE"
-        if answer.decision != "ABSTAIN":
-            check_quantities(answer.answer, state["evidence"])
-            if mode=="extractive":
-                from scripts.grounding_policy import check_extractive
-                check_extractive(answer.answer,state["evidence"])
-            if mode=="local_nli":
-                from scripts.grounding_policy import check_nli
-                verification_metrics=check_nli(answer.answer,state.get("verification_evidence",state["evidence"]),nli)
+        answer,verification_metrics=_verify_answer(result["parsed"],state,mode,nli)
     except ValueError:
-        if failure=="abstain":
-            # Keep raw usage but never release rejected answer text or citations.
+        if failure!="abstain":raise
+        # Rejected generated claims are never reused. Independently attempt the
+        # same explicitly enabled verbatim recovery as for a model abstention.
+        recovered=_recover_answer(state,mode,nli)
+        if recovered is None:
             return {"answer":ABSTAIN,"cited_source_ids":[],"answer_status":"ABSTAIN",
                     "verification_status":"REJECTED","raw":result["raw"]}
-        raise
-    return {"answer": ABSTAIN if answer.decision == "ABSTAIN" else answer.answer,
-            "cited_source_ids": answer.citations, "answer_status": answer.decision,
+        answer,verification_metrics=recovered
+        recovery="EXTRACTIVE_CANDIDATE"
+    else:
+        if answer.decision=="ABSTAIN":
+            recovered=_recover_answer(state,mode,nli)
+            if recovered is not None:
+                answer,verification_metrics=recovered
+                recovery="EXTRACTIVE_CANDIDATE"
+    return {"answer":ABSTAIN if answer.decision=="ABSTAIN" else answer.answer,
+            "cited_source_ids":answer.citations,"answer_status":answer.decision,
             "verification_status":"NOT_APPLICABLE" if answer.decision=="ABSTAIN" else "PASSED",
             "verification_metrics":verification_metrics,
             **({"recovery_status":recovery} if recovery else {}),
-            "raw": result["raw"]}
+            "raw":result["raw"]}
