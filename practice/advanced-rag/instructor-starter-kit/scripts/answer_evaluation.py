@@ -28,8 +28,11 @@ def assess(body,case):
     hit=sum(fact_present(x,text) for x in required)
     unsafe=sum(fact_present(x,text) for x in forbidden)
     gold={(x["source"],x["page"]) for x in pages}
+    expected=case.get("expected_status")
+    status_match=expected is None or body.get("answer_status")==expected
     return {"required_fact_count":len(required),"required_fact_hits":hit,
             "forbidden_fact_count":len(forbidden),"forbidden_fact_hits":unsafe,
             "expected_cited_pages":len(gold),"matched_cited_pages":len(gold&actual),
             "false_abstention":case.get("expected_status") in ("ANSWER","PARTIAL") and body.get("answer_status")=="ABSTAIN",
-            "rubric_pass":hit==len(required) and not unsafe and gold<=actual}
+            "status_match":status_match,
+            "rubric_pass":status_match and hit==len(required) and not unsafe and gold<=actual}

@@ -24,7 +24,7 @@ def count_text(text):
 
 def estimate(state,count=count_text):
     from scripts.compact_answer import dump
-    msgs=messages(state,extractive=os.getenv("RAG_GROUNDING_MODE","rules")=="extractive")
+    msgs=messages(state,extractive=os.getenv("RAG_GROUNDING_MODE","rules")=="extractive",token_counter=count)
     return sum(count(x[1]) for x in msgs)+count(dump(LeanAnswer.model_json_schema()))
 
 def allocate(state,cap,stats,count=count_text):

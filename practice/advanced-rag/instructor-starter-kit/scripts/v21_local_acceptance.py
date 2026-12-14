@@ -94,10 +94,13 @@ def main():
         except Exception as e:
             report["pdfs"].append({"status":"ERROR","error_type":type(e).__name__});failed=True
     if a.read_personal_db:
-        try:report["db"]=read_personal(a.env_file,rows)
+        try:
+            report["db"]=read_personal(a.env_file,rows)
+            failed|=report["db"].get("pdf_match_status")!="EXACT"
         except Exception as e:
             report["db"]={"status":"ERROR","error_type":type(e).__name__};failed=True
     # A match is evidence of the stored text, not proof of ground-truth layout.
+    report["preflight_status"]="HOLD" if failed else "PASS"
     report["live_status"]="HOLD_SEPARATE_APPROVAL"
     with a.report.open("x",encoding="utf-8") as f:json.dump(report,f,ensure_ascii=False,indent=2)
     print(json.dumps(report,ensure_ascii=False,indent=2))

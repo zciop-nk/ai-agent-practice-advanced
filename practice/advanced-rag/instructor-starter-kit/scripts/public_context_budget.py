@@ -9,11 +9,11 @@ from scripts.budget_windows import compact_state
 def measure(question,rows,source,gold,count):
     state={"question":question,"evidence":rows}
     with patch.dict(os.environ,{"RAG_LEAN_PACKED":"0"}):
-        plain=sum(count(x[1]) for x in messages(state))+count(dump(LeanAnswer.model_json_schema()))
+        plain=sum(count(x[1]) for x in messages(state,token_counter=count))+count(dump(LeanAnswer.model_json_schema()))
     with patch.dict(os.environ,{"RAG_LEAN_PACKED":"1"}):
-        packed=sum(count(x[1]) for x in messages(state))+count(dump(LeanAnswer.model_json_schema()))
+        packed=sum(count(x[1]) for x in messages(state,token_counter=count))+count(dump(LeanAnswer.model_json_schema()))
         reduced=compact_state(state)
-        window=sum(count(x[1]) for x in messages(reduced))+count(dump(LeanAnswer.model_json_schema()))
+        window=sum(count(x[1]) for x in messages(reduced,token_counter=count))+count(dump(LeanAnswer.model_json_schema()))
     # Evaluate budget fit AND retained gold; never conflate a smaller prompt with success.
     def result(n,evidence):
         hit=any(r["source"]==source and any(a in r["content"] for a in gold) for r in evidence)

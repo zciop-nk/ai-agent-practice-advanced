@@ -34,7 +34,7 @@ class LeanAnswer(BaseModel):
 def enabled():
     return os.getenv("RAG_LEAN_ANSWER")=="1"
 
-def messages(state, *, extractive=False):
+def messages(state, *, extractive=False, token_counter=None):
     system=SYSTEM
     if extractive: system+=" Quote exact source text."
     policy=state.get("answer_policy") or {}
@@ -57,7 +57,13 @@ def messages(state, *, extractive=False):
     obj=json.loads(packed[1][1])
     if [{**obj.get("common",{}),**row} for row in obj["evidence"]]!=rows:
         raise ValueError("packed evidence reconstruction mismatch")
-    return packed if sum(len(x[1].encode()) for x in packed)<sum(len(x[1].encode()) for x in original) else original
+    # The budget path and actual invocation must choose the same wire format.
+    # Outside an explicit tokenizer configuration preserve the existing byte heuristic.
+    if token_counter is None and os.getenv("RAG_CHAT_BUDGET_800")=="1":
+        from scripts.total_chat_budget import count_text
+        token_counter=count_text
+    size=token_counter or (lambda s:len(s.encode()))
+    return packed if sum(size(x[1]) for x in packed)<sum(size(x[1]) for x in original) else original
 
 def decode_lean(raw,state):
     obj=LeanAnswer.model_validate(raw)

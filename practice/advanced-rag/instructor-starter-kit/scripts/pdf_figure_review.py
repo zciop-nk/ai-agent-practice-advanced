@@ -11,7 +11,10 @@ def candidates(regions,shapes,page_height):
     # Avoid associating a chart on a page with multiple explicit figure labels.
     if len(labels)!=1:return []
     index,label=labels[0]
-    x,y,X,Y=label["bbox_pdf"]
+    box=label.get("bbox_pdf")
+    if not isinstance(box,(list,tuple)) or len(box)!=4 or not all(type(v) in (int,float) and math.isfinite(v) for v in box):return []
+    x,y,X,Y=box
+    if not x<X or not 0<=y<Y<=page_height:return []
     grouped=defaultdict(list)
     seen=set()
     for s in shapes:
@@ -48,6 +51,8 @@ def review_document(path,pages,*,max_pages=30):
     import pdfplumber
     if not 1<=max_pages<=30 or path.stat().st_size>10_000_000:raise ValueError("PDF review budget")
     by_page={p["page"]:p for p in pages}
+    if len(by_page)!=len(pages) or any(type(p["page"]) is not int for p in pages):
+        raise ValueError("duplicate or invalid page geometry")
     result=[]
     with pdfplumber.open(path) as doc:
         if not 1<=len(doc.pages)<=max_pages or set(by_page)!=set(range(1,len(doc.pages)+1)):
