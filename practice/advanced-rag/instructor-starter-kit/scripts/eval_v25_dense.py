@@ -62,6 +62,90 @@ def evaluate(rows,semantic):
     return {"scope":"24 new answerable KLUE cases, public dense model, fixed existing heuristic gate; not OpenAI or industrial safety answer accuracy",
             "model":MODEL,"excluded_prior":216,"chunks":len(pool),"warmup":1,"repeats":3,
             "index_build_ms":{k:v[2] for k,v in backends.items()},"policies":report,"promotion_allowed":False}
+def document_holdout(rows, *, positive=48, negative=24, prior_per_class=132):
+    """Disjoint GUIDs AND normalized original contexts, one case per context."""
+    def key(row):
+        return hashlib.sha256(" ".join(row["context"].split()).encode()).hexdigest()
+    prior=sample(rows,"is_impossible",prior_per_class,[False,True])
+    used={key(r) for r in prior}
+    selected=[]
+    for label,count in ((False,positive),(True,negative)):
+        eligible=sorted((r for r in rows if r["is_impossible"]==label),
+                        key=lambda r:hashlib.sha256(r["guid"].encode()).digest())
+        found=0
+        for row in eligible:
+            digest=key(row)
+            if digest in used:continue
+            used.add(digest)
+            selected.append(row)
+            found+=1
+            if found==count:break
+        if found!=count:raise ValueError("insufficient distinct public contexts")
+    return selected
+
+def evaluate_document_holdout(rows,semantic):
+    """New document-level held-out set; no tuning or automatic promotion."""
+    from rag_quality_v4.review_candidates import review_window
+    from scripts.extractive_recovery import recover
+    chosen=document_holdout(rows)
+    docs={};cases=[]
+    for row in chosen:
+        key=hashlib.sha256(row["context"].encode()).hexdigest()
+        docs[key]=chunk_pages([(1,row["context"])],key,key,size=1000,step=800)
+        cases.append((row,key))
+    pool=[x for group in docs.values() for x in group]
+    emb=LocalHashEmbeddings()
+    backends={"hash":(LocalSearchBackend(pool,emb),emb),
+              "semantic":(LocalSearchBackend(pool,semantic),semantic)}
+    policies=[("hash_hybrid_k4","hash","hybrid",4),
+              ("semantic_vector_k4","semantic","vector",4),
+              ("semantic_hybrid_k4","semantic","hybrid",4),
+              ("semantic_hybrid_k2","semantic","hybrid",2)]
+    outcomes={name:[] for name,*_ in policies}
+    recovery=[]
+    for i,(row,key) in enumerate(cases):
+        q=row["question"];gold=[x for x in answer_texts(row) if x.strip()]
+        negative=bool(row["is_impossible"])
+        if not negative:
+            for name,kind,mode,k in (policies if i%2==0 else policies[::-1]):
+                backend,encoder=backends[kind]
+                retrieve(backend,encoder,q,mode,k)
+                times=[]
+                for _ in range(3):
+                    start=perf_counter()
+                    hits,_,_=retrieve(backend,encoder,q,mode,k)
+                    times.append((perf_counter()-start)*1000)
+                ranks=[j for j,h in enumerate(hits,1) if h["source"]==key
+                       and any(a in h["content"] for a in gold)]
+                outcomes[name].append({"case":row["guid"],"hit":bool(ranks),
+                    "reciprocal_rank":1/min(ranks) if ranks else 0.0,
+                    "chars":sum(len(h["content"]) for h in hits),"ms":median(times)})
+        # Negative labels apply only to their original context, never global retrieval.
+        for name,got in (("strict_partial",recover({"question":q,"evidence":docs[key]})),
+                         ("review_only",review_window(q,docs[key]))):
+            from scripts.answer_guard import CITE
+            answer=(got.get("excerpt") or CITE.sub("",got.get("answer",""))) if got else ""
+            recovery.append({"case":row["guid"],"policy":name,"negative":negative,
+                "returned":bool(got),"gold_span":not negative and any(a in answer for a in gold)})
+    baseline=outcomes["hash_hybrid_k4"]
+    result={name:{"gold_span_hit_rate":mean(x["hit"] for x in items),
+        "mrr":mean(x["reciprocal_rank"] for x in items),
+        "mean_context_chars":mean(x["chars"] for x in items),
+        "mean_case_median_ms":mean(x["ms"] for x in items),
+        "lost_baseline_hits":sum(a["hit"] and not b["hit"] for a,b in zip(baseline,items)),
+        "items":items} for name,items in outcomes.items()}
+    oracle={}
+    for name in ("strict_partial","review_only"):
+        pos=[x for x in recovery if x["policy"]==name and not x["negative"]]
+        neg=[x for x in recovery if x["policy"]==name and x["negative"]]
+        oracle[name]={"positive_return_rate":mean(x["returned"] for x in pos),
+            "positive_gold_span_rate":mean(x["gold_span"] for x in pos),
+            "negative_return_rate":mean(x["returned"] for x in neg)}
+    return {"scope":"document-disjoint KLUE contexts; review-only excerpts are not answers",
+        "positive_cases":48,"negative_oracle_cases":24,"prior_guid_exclusion":264,
+        "unique_contexts":len(docs),"chunks":len(pool),"policies":result,
+        "oracle_recovery":oracle,"promotion_allowed":False}
+
 def main():
     if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("PUBLIC_MODEL_EVAL")!="1":raise RuntimeError("public CI only")
     import torch
@@ -71,7 +155,10 @@ def main():
     data=hf_hub_download(repo_id="klue/klue",repo_type="dataset",revision=DATA_REV,filename="mrc/validation-00000-of-00001.parquet",token=False)
     path=snapshot_download(repo_id=MODEL["repo"],revision=MODEL["revision"],allow_patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","sentencepiece.bpe.model","spm.model","model.safetensors","added_tokens.json"],token=False)
     os.environ["HF_HUB_OFFLINE"]="1"
-    result=evaluate(pq.read_table(data).to_pylist(),E5(path))
+    rows=pq.read_table(data).to_pylist()
+    semantic=E5(path)
+    result=evaluate(rows,semantic)
+    result["document_holdout"]=evaluate_document_holdout(rows,semantic)
     with Path("v25-dense-comparison.json").open("x",encoding="utf-8") as f:json.dump(result,f,indent=2)
     print(json.dumps({**result,"policies":{k:{a:b for a,b in v.items() if a!="items"} for k,v in result["policies"].items()}},indent=2))
 if __name__=="__main__":main()

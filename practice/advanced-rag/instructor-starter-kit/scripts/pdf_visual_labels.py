@@ -1,5 +1,5 @@
 """Public visual annotations and table/chart conflict quarantine; review only."""
-import re
+import math,re
 # Independently read from original page render (scale 1.7, top-origin PDF points).
 # Sample points and literal cell text; not full-table accuracy.
 ANNOTATIONS=[
@@ -16,16 +16,30 @@ def visual_labels(pages):
         out.append({"point":[x,y],"expected":text,"match":match})
     return {"matched":sum(x["match"] for x in out),"total":len(out),"items":out}
 def quarantine(pages,figures,height):
+    if not math.isfinite(height) or height<=0:raise ValueError("invalid page height")
     for p in pages:
         if p["page"]!=1:continue
         for t in p["tables"]:
             l,b,r,u=t["bbox_top_origin"]
             area=(r-l)*(u-b)
-            if area<=0:raise ValueError("invalid table area")
+            if not all(math.isfinite(v) for v in (l,b,r,u)) or not l<r or not b<u:
+                raise ValueError("invalid table area")
             conflict=False
             for fig in figures:
-                x,y,X,Y=fig["bar_bounds_pdf"];top=height-Y;bottom=height-y
+                x,y,X,Y=fig["bar_bounds_pdf"]
+                if not all(math.isfinite(v) for v in (x,y,X,Y)) or not x<X or not 0<=y<Y<=height:
+                    raise ValueError("invalid figure bounds")
+                top=height-Y;bottom=height-y
                 overlap=max(0,min(r,X)-max(l,x))*max(0,min(u,bottom)-max(b,top))
                 if overlap>=.5*min(area,(X-x)*(Y-y)):conflict=True
             t["classification"]="CHART_CONFLICT_REVIEW" if conflict else "TABLE_CANDIDATE"
     return pages
+
+def candidate_counts(pages):
+    """Do not count chart conflicts as accepted table candidates."""
+    tables=[t for p in pages for t in p["tables"]]
+    accepted=[t for t in tables if t.get("classification")=="TABLE_CANDIDATE"]
+    conflicts=[t for t in tables if t.get("classification")=="CHART_CONFLICT_REVIEW"]
+    return {"raw_table_count":len(tables),"raw_cell_count":sum(len(t["cells"]) for t in tables),
+        "candidate_table_count":len(accepted),"candidate_cell_count":sum(len(t["cells"]) for t in accepted),
+        "chart_conflict_count":len(conflicts),"unclassified_count":len(tables)-len(accepted)-len(conflicts)}

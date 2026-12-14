@@ -15,7 +15,7 @@ def review_excerpt(question,rows):
     result=[]
     for row in rows:
         text=row.get("content") or row.get("text") or ""
-        if not isinstance(text,str):continue
+        if not isinstance(text,str) or UNTRUSTED.search(text):continue
         for match in re.finditer(r"[^\n.!?。]+(?:[.!?。]|$)",text):
             line=match.group().strip()
             if not 8<=len(line)<=700 or UNTRUSTED.search(line):continue
