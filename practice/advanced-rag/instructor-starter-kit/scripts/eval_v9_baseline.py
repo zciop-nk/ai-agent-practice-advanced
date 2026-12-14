@@ -38,7 +38,7 @@ def shape_fixture():
         text=text[:507]
         rows.append({"id":hashlib.sha256(b"shape-only").hexdigest()+f":{i}:0","source":"fixture.pdf","page":i,"content":text,
                      "similarity":.8,"query_index":0,"rank":i})
-    assert sum(len(r["content"]) for r in rows)==1521
+    if not (sum(len(r["content"]) for r in rows)==1521):raise AssertionError("scripts/eval_v9_baseline.py:41 check failed")
     state={"live":True,"route":"prevention","question":"청색 기록표의 확인 요일과 보관 위치와 담당은?","evidence":rows}
     reference={"decision":"ANSWER","sentences":[{"text":s,"sources":[f"S{i}"]} for i,s in enumerate(statements,1)]}
     return state,reference
@@ -51,7 +51,7 @@ def shape():
     from scripts.lean_answer import LeanAnswer,messages as lean_messages,decode_lean
     lean_ref={"d":"A","s":[{"t":x["text"],"r":x["sources"]} for x in reference["sentences"]]}
     lean_decoded=decode_lean(lean_ref,state)
-    assert lean_decoded==decoded
+    if not (lean_decoded==decoded):raise AssertionError("scripts/eval_v9_baseline.py:54 check failed")
     lean=region_metrics(lean_messages(state),LeanAnswer)
     return {**sizes(state),"lean_input_bytes":lean["message_utf8_bytes"]+lean["schema_utf8_bytes"],
             "lean_output_bytes":len(dump(lean_ref).encode()),"lean_citation_roundtrip":True,

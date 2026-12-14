@@ -20,7 +20,7 @@ def evaluate():
     mapped=decode(reference,state)
     validate_sources(mapped,{r["id"] for r in rows})
     check_quantities(mapped.answer,rows)
-    assert mapped.citations==[rows[0]["id"],rows[1]["id"]]
+    if not (mapped.citations==[rows[0]["id"],rows[1]["id"]]):raise AssertionError("scripts/eval_v9_prompt.py:23 check failed")
     baseline=region_metrics(old,RagAnswer);compact=region_metrics(new,CompactAnswer)
     def total(x):return x["message_utf8_bytes"]+x["schema_utf8_bytes"]
     a,b=total(baseline),total(compact)

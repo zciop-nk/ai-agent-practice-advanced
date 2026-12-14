@@ -23,8 +23,8 @@ URL=f"http://127.0.0.1:{server.server_port}"
 LONG="산업안전 근거 확인 및 검증 절차 "*60+"X"*600
 SOURCES=[{"id":str(i),"source":"교육자료_"+"X"*150 if i==0 else f"교육자료 {i+1}","page":i+1} for i in range(24)]
 def overflow(page):
-    assert page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1"), "page horizontal overflow"
-    assert page.locator(".task-page:not([hidden])").evaluate("(e)=>e.scrollWidth <= e.clientWidth + 1"), "panel horizontal overflow"
+    if not (page.evaluate("document.documentElement.scrollWidth <= window.innerWidth + 1")):raise AssertionError("page horizontal overflow")
+    if not (page.locator(".task-page:not([hidden])").evaluate("(e)=>e.scrollWidth <= e.clientWidth + 1")):raise AssertionError("panel horizontal overflow")
 def snap(page,name):
     # Full-page screenshots taken mid-scroll can place sticky headers in the middle of the image.
     # Verify real viewport geometry, then normalize the scroll position for the full-page evidence.
@@ -48,7 +48,7 @@ def exercise(page,width,theme):
             return route.fulfill(status=200,content_type="text/event-stream",body="".join("event: "+k+"\ndata: "+json.dumps(v,ensure_ascii=False)+"\n\n" for k,v in events))
         if path=="/api/query":
             if state["query"]=="context":
-                assert route.request.post_data_json["previous_question"]=="안전모"
+                if not (route.request.post_data_json["previous_question"]=="안전모"):raise AssertionError("scripts/ui_browser_qa.py:51 check failed")
                 return reply({"mode":"LIVE","route":"prevention","answer":"맥락 확인","sources":[],"usage":{"embedding_calls":1,"llm_calls":1}})
             if state["query"]=="error":return reply({"detail":"fixture refused"},403)
             if state["query"]=="network":return route.abort()
@@ -69,6 +69,7 @@ def exercise(page,width,theme):
             if state["query"]=="abstain":
                 return reply({"mode":"LIVE","route":"regulation","answer":"검증된 근거가 없어 답변을 보류합니다.",
                               "answer_status":"ABSTAIN","sources":[{"id":"candidate","source":"fixture.pdf","page":2}],
+                              "source_review":{"status":"REVIEW_ONLY","source_id":"candidate","source":"fixture.pdf","page":2,"excerpt":"검토 전용 원문입니다."},
                               "cited_source_ids":[],"usage":{"embedding_calls":1,"llm_calls":1}})
             return reply({"mode":"MOCK","route":"prevention","answer":LONG if state["query"]=="long" else "검증된 근거가 없어 답변을 보류합니다.","sources":SOURCES if state["query"]=="long" else [],"usage":{"embedding_calls":0,"llm_calls":0}})
         if path=="/api/quality/combination-evaluate":
@@ -96,7 +97,7 @@ def exercise(page,width,theme):
             return reply({"document":{"source":"합성 문서","pages":[1]},"chunks":[{"id":"c1","page":1,"content":"합성 문서 원문"}]})
         if path=="/api/quality/query":
             data=route.request.post_data_json
-            assert data["strategy"]=="hybrid" and data["document_ids"]==["fixture-doc"]
+            if not (data["strategy"]=="hybrid" and data["document_ids"]==["fixture-doc"]):raise AssertionError("scripts/ui_browser_qa.py:99 check failed")
             return reply({"mode":"OFFLINE","decision":"PARTIAL","tasks":[{"query":"첫 질문","status":"SUPPORTED_EXCERPT","excerpt":"합성 문서의 원문","source_id":"fixture-1"},{"query":"두번째 질문","status":"NO_MATCH","excerpt":None,"source_id":None,"review_candidate":{"status":"REVIEW_ONLY","excerpt":"검토 후보 문장","source":"합성 문서","page":2,"source_id":"fixture-2"}}],"sources":[{"id":"fixture-1","source":"합성 문서","page":1,"text":"문맥 앞. 합성 문서의 원문. 문맥 뒤."}],"verification":{"passed":True,"semantic_verified":False},"stages":[{"stage":"plan","ms":1},{"stage":"retrieve","ms":2},{"stage":"extract","ms":1},{"stage":"verify","ms":1}],"usage":{"embedding_calls":0,"llm_calls":0,"search_calls":2,"context_chars":20,"elapsed_ms":5}})
         if path=="/api/documents/policy":return reply({"upload":"request-body","mode":"mock"})
         if path=="/api/documents":
@@ -133,7 +134,7 @@ def exercise(page,width,theme):
     if theme=="dark":page.get_by_role("button",name="다크 모드로 변경").click()
     expect(page.locator("html")).to_have_attribute("data-theme",theme)
     page.evaluate("""async()=>{await document.fonts.load('400 14px "Pretendard Variable"','산업안전 AI');await document.fonts.ready}""")
-    assert page.evaluate("""()=>Array.from(document.fonts).some(f=>f.family.includes('Pretendard Variable')&&f.status==='loaded')""")
+    if not (page.evaluate("""()=>Array.from(document.fonts).some(f=>f.family.includes('Pretendard Variable')&&f.status==='loaded')""")):raise AssertionError("scripts/ui_browser_qa.py:136 check failed")
     page.reload()
     expect(page.locator("html")).to_have_attribute("data-theme",theme)
     page.keyboard.press("Tab")
@@ -141,39 +142,39 @@ def exercise(page,width,theme):
     page.keyboard.press("Enter")
     expect(page.locator("#main-content")).to_be_focused()
     overflow(page)
-    assert page.locator(".footer").evaluate("(e)=>getComputedStyle(e).borderTopWidth")=="0px"
-    assert page.locator("#query .pane-heading").first.evaluate("(e)=>getComputedStyle(e).gap")=="4px"
-    assert page.locator("#query .field-label").first.evaluate("(e)=>getComputedStyle(e).marginBottom")=="8px"
+    if not (page.locator(".footer").evaluate("(e)=>getComputedStyle(e).borderTopWidth")=="0px"):raise AssertionError("scripts/ui_browser_qa.py:144 check failed")
+    if not (page.locator("#query .pane-heading").first.evaluate("(e)=>getComputedStyle(e).gap")=="4px"):raise AssertionError("scripts/ui_browser_qa.py:145 check failed")
+    if not (page.locator("#query .field-label").first.evaluate("(e)=>getComputedStyle(e).marginBottom")=="8px"):raise AssertionError("scripts/ui_browser_qa.py:146 check failed")
     expect(page.locator("#query .result-pane")).to_have_attribute("data-empty","true")
     common_width=page.locator(".content").bounding_box()["width"]
     def geometry(panel):
         styles=page.locator(f"#{panel} .panel-body").evaluate("""e=>{const root=getComputedStyle(document.documentElement),px=(x,k)=>parseFloat(getComputedStyle(x)[k]),token=k=>parseFloat(root.getPropertyValue(k));const shown=x=>x.getClientRects().length>0;return {section:token("--type-section"),heading:px(e.querySelector(".pane-heading h2,.pane-heading h3"),"fontSize"),control:token("--control-height"),buttons:Array.from(e.querySelectorAll("button.primary,button.select-trigger")).filter(shown).map(x=>px(x,"minHeight")),body:token("--type-body"),labels:Array.from(e.querySelectorAll(".field-label")).filter(shown).map(x=>px(x,"fontSize"))}}""")
-        assert styles["heading"]==styles["section"] and all(x>=styles["control"] for x in styles["buttons"]) and all(x==styles["body"] for x in styles["labels"]), (panel,styles)
-        assert abs(page.locator(".content").bounding_box()["width"]-common_width)<1
+        if not (styles["heading"]==styles["section"] and all(x>=styles["control"] for x in styles["buttons"]) and all(x==styles["body"] for x in styles["labels"])):raise AssertionError((panel,styles))
+        if not (abs(page.locator(".content").bounding_box()["width"]-common_width)<1):raise AssertionError("scripts/ui_browser_qa.py:152 check failed")
         spacing=page.locator(f"#{panel} .panel-body").evaluate("""e=>{const f=e.querySelector(".task-form"),r=e.querySelector(".result-pane"),root=getComputedStyle(document.documentElement),content=document.querySelector(".content"),header=document.querySelector(".header-inner"),intro=document.querySelector(".intro"),rect=x=>x.getBoundingClientRect(),px=(x,k)=>parseFloat(getComputedStyle(x)[k]),token=k=>parseFloat(root.getPropertyValue(k));return {pane:token("--pane-inset"),left: px(f,"paddingLeft"),right:px(r,"paddingLeft"),topLeft:px(f,"paddingTop"),topRight:px(r,"paddingTop"),outer:px(content,"paddingLeft"),header:px(header,"paddingLeft"),edgeDelta:Math.abs(rect(e).left-rect(intro).left),headingLeft:rect(f.querySelector(".pane-heading")).left-rect(f).left,headingRight:rect(r.querySelector(".pane-heading")).left-rect(r).left,headingGap:px(f.querySelector(".pane-heading"),"marginBottom"),fieldGap:token("--field-gap")}}""")
-        assert all(abs(spacing[k]-spacing["pane"])<1 for k in ("left","right","topLeft","topRight")), (panel,spacing)
-        assert spacing["outer"]==spacing["header"] and spacing["edgeDelta"]<1,(panel,spacing)
-        assert abs(spacing["headingLeft"]-spacing["pane"])<1 and abs(spacing["headingRight"]-spacing["pane"])<=1.1,(panel,spacing)
-        assert spacing["headingGap"]==spacing["fieldGap"],(panel,spacing)
+        if not (all(abs(spacing[k]-spacing["pane"])<1 for k in ("left","right","topLeft","topRight"))):raise AssertionError((panel,spacing))
+        if not (spacing["outer"]==spacing["header"] and spacing["edgeDelta"]<1):raise AssertionError((panel,spacing))
+        if not (abs(spacing["headingLeft"]-spacing["pane"])<1 and abs(spacing["headingRight"]-spacing["pane"])<=1.1):raise AssertionError((panel,spacing))
+        if not (spacing["headingGap"]==spacing["fieldGap"]):raise AssertionError((panel,spacing))
         left,right=page.locator(f"#{panel} .panel-body").evaluate("""e=>{const rect=x=>{const r=x.getBoundingClientRect();return {x:r.x,y:r.y,width:r.width,height:r.height}};return [rect(e.querySelector('.task-form')),rect(e.querySelector('.result-pane'))]}""")
         if width>900:
-            assert abs(left["y"]-right["y"])<2, (panel,left,right)
-            assert abs(right["x"]-(left["x"]+left["width"]))<2, (panel,left,right)
-            assert abs(left["width"]/(left["width"]+right["width"])-0.4)<0.01
+            if not (abs(left["y"]-right["y"])<2):raise AssertionError((panel,left,right))
+            if not (abs(right["x"]-(left["x"]+left["width"]))<2):raise AssertionError((panel,left,right))
+            if not (abs(left["width"]/(left["width"]+right["width"])-0.4)<0.01):raise AssertionError("scripts/ui_browser_qa.py:162 check failed")
         else:
-            assert right["y"]>=left["y"]+left["height"]-1,(panel,left,right)
+            if not (right["y"]>=left["y"]+left["height"]-1):raise AssertionError((panel,left,right))
     geometry("query")
     label=page.locator("label[for=rag-question]").bounding_box();field=page.locator("#rag-question").bounding_box()
-    assert abs(field["y"]-label["y"]-label["height"]-8)<1,(label,field)
+    if not (abs(field["y"]-label["y"]-label["height"]-8)<1):raise AssertionError((label,field))
     def idle_geometry(panel):
         surface=page.locator(f"#{panel} .panel-body")
-        assert surface.evaluate("e=>getComputedStyle(e).borderTopWidth") == "1px"
+        if not (surface.evaluate("e=>getComputedStyle(e).borderTopWidth") == "1px"):raise AssertionError("scripts/ui_browser_qa.py:170 check failed")
         empty=page.locator(f"#{panel} .empty-result").first
-        assert empty.evaluate("e=>getComputedStyle(e).minHeight") == "0px"
-        assert page.locator(f"#{panel} .result-pane").evaluate("e=>getComputedStyle(e).minHeight") == "0px"
-        assert empty.evaluate("e=>getComputedStyle(e).justifyContent") == "flex-start"
+        if not (empty.evaluate("e=>getComputedStyle(e).minHeight") == "0px"):raise AssertionError("scripts/ui_browser_qa.py:172 check failed")
+        if not (page.locator(f"#{panel} .result-pane").evaluate("e=>getComputedStyle(e).minHeight") == "0px"):raise AssertionError("scripts/ui_browser_qa.py:173 check failed")
+        if not (empty.evaluate("e=>getComputedStyle(e).justifyContent") == "flex-start"):raise AssertionError("scripts/ui_browser_qa.py:174 check failed")
     idle_geometry("query")
-    assert page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()") == ("#8ab8ff" if theme=="dark" else "#2468d8")
+    if not (page.evaluate("getComputedStyle(document.documentElement).getPropertyValue('--accent').trim()") == ("#8ab8ff" if theme=="dark" else "#2468d8")):raise AssertionError("scripts/ui_browser_qa.py:176 check failed")
     page.locator("#query .suggestions button").first.click()
     expect(page.locator("#rag-question")).to_have_value("작업 현장에서 안전모 착용 기준은 무엇인가요?")
     expect(page.locator("#rag-question")).to_be_focused()
@@ -285,6 +286,17 @@ def exercise(page,width,theme):
     expect(page.locator("#status")).to_contain_text("답변 보류")
     expect(page.locator("#status")).to_have_attribute("data-tone","warning")
     expect(page.locator("#query .source-list li")).to_have_count(1)
+    review=page.locator("#query .review-candidate")
+    expect(review).to_have_count(1)
+    expect(review.locator("blockquote")).not_to_be_visible()
+    review.locator("summary").focus()
+    page.keyboard.press("Enter")
+    expect(review.locator("blockquote")).to_have_text("검토 전용 원문입니다.")
+    expect(page.locator("#rag-answer")).not_to_contain_text("검토 전용 원문입니다.")
+    expect(page.locator("#status")).to_contain_text("답변 보류")
+    overflow(page)
+    page.keyboard.press("Enter")
+    expect(review.locator("blockquote")).not_to_be_visible()
     checkbox.uncheck()
     state["query"]="mock"
     mode=page.locator("#rag-quality-mode")
@@ -293,7 +305,7 @@ def exercise(page,width,theme):
     expect(mode).to_have_attribute("aria-expanded","true")
     expect(page.get_by_role("listbox")).to_be_visible()
     expect(page.get_by_role("option",name="MOCK · 연결 확인")).to_have_attribute("aria-selected","true")
-    assert page.get_by_role("listbox").evaluate("(e)=>getComputedStyle(e).backgroundColor")==("rgb(32, 36, 43)" if theme=="dark" else "rgb(255, 255, 255)")
+    if not (page.get_by_role("listbox").evaluate("(e)=>getComputedStyle(e).backgroundColor")==("rgb(32, 36, 43)" if theme=="dark" else "rgb(255, 255, 255)")):raise AssertionError("scripts/ui_browser_qa.py:296 check failed")
     overflow(page)
     snap(page,f"{width}-{theme}-dropdown-mode-open")
     page.keyboard.press("ArrowDown")
@@ -369,7 +381,7 @@ def exercise(page,width,theme):
     expect(page.locator("#agent-status")).to_contain_text("답변 보류")
     page.locator("#agent").get_by_role("button",name="상태",exact=True).click()
     expect(page.locator(".action-result .metrics")).to_have_attribute("data-count","1")
-    assert page.locator(".action-result .metrics>div").evaluate("(e)=>Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth)<2")
+    if not (page.locator(".action-result .metrics>div").evaluate("(e)=>Math.abs(e.getBoundingClientRect().width-e.parentElement.clientWidth)<2")):raise AssertionError("scripts/ui_browser_qa.py:372 check failed")
     overflow(page)
     snap(page,f"{width}-{theme}-agent-abstained")
     nav("문서 등록")
@@ -406,7 +418,7 @@ def exercise(page,width,theme):
     page.locator("#database button.primary").focus()
     page.keyboard.press("Enter")
     expect(page.locator(".crud-row")).to_have_count(1)
-    assert page.locator(".crud-row").evaluate("(e)=>getComputedStyle(e).borderBottomWidth")=="0px"
+    if not (page.locator(".crud-row").evaluate("(e)=>getComputedStyle(e).borderBottomWidth")=="0px"):raise AssertionError("scripts/ui_browser_qa.py:409 check failed")
     overflow(page)
     snap(page,f"{width}-{theme}-crud")
     page.locator("#crud-filter").fill("no-match")
@@ -477,7 +489,7 @@ def exercise(page,width,theme):
     page.keyboard.press("Tab")
     perf.get_by_label("로컬 LIVE 비교 보고서").focus()
     expect(perf.get_by_label("로컬 LIVE 비교 보고서")).to_be_focused()
-    assert perf.locator(".performance-picker-trigger").evaluate("(e)=>getComputedStyle(e).outlineWidth")=="2px"
+    if not (perf.locator(".performance-picker-trigger").evaluate("(e)=>getComputedStyle(e).outlineWidth")=="2px"):raise AssertionError("scripts/ui_browser_qa.py:480 check failed")
     perf.get_by_label("로컬 LIVE 비교 보고서").set_input_files({"name":"bad.json","mimeType":"application/json","buffer":b"{}"})
     expect(perf.get_by_role("alert")).to_be_visible()
     group={"requests":1,"baseline":{"correct":1,"chat_tokens":{"median":1000},"server_ms":{"median":3000}},"candidate":{"correct":1,"chat_tokens":{"median":700},"server_ms":{"median":2000}}}
@@ -491,8 +503,8 @@ def exercise(page,width,theme):
     expect(perf).to_contain_text("미측정")
     snap(page,f"{width}-{theme}-answer-evaluation")
     icons=page.evaluate("""()=>Array.from(document.querySelectorAll("svg.ui-icon")).filter(e=>e.getClientRects().length).map(e=>{let s=getComputedStyle(e);return [parseFloat(s.width),parseFloat(s.height),parseFloat(s.strokeWidth)]})""")
-    assert all(w==h and w in (16,18,22) and stroke in (1.65,2) for w,h,stroke in icons),icons
-    assert not errors, errors
+    if not (all(w==h and w in (16,18,22) and stroke in (1.65,2) for w,h,stroke in icons)):raise AssertionError(icons)
+    if not (not errors):raise AssertionError(errors)
     print(f"PASS {width}px {theme}: fonts, navigation, keyboard, long content, result states, CRUD")
 try:
     with sync_playwright() as pw:
@@ -504,9 +516,9 @@ try:
                 context.close()
         browser.close()
     if os.getenv("UI_AXE_AUDIT")=="1":
-        assert A11Y, "axe did not audit any states"
+        if not (A11Y):raise AssertionError("axe did not audit any states")
         violations=[(s["screen"],v["id"]) for s in A11Y for v in s["violations"]]
-        assert not violations, f"Accessibility regression: {violations}"
+        if not (not violations):raise AssertionError(f"Accessibility regression: {violations}")
 finally:
     if A11Y:
         (OUT/"a11y-report.json").write_text(json.dumps({"scope":"automated WCAG rules; not manual accessibility certification","screens":A11Y},ensure_ascii=False,indent=2),encoding="utf-8")

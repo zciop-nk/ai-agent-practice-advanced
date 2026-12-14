@@ -21,8 +21,9 @@ def evaluate(url,blob,*,max_pages=30,require_text=True):
                 "rulings":len(lines[i]),"images":len(images[i]),"kind":d["kind"],
                 "merged_cells":len((d["merged_cell_candidate"] or {}).get("cells",[])),
                 "column_candidate":bool(d["reading_order_candidate"]),"caption_candidates":len(d["image_caption_candidates"])})
-        assert len(pages)==n
-        if require_text:assert any(p["regions"] for p in pages)
+        if not (len(pages)==n):raise AssertionError("scripts/eval_v8_pdf_public.py:24 check failed")
+        if require_text:
+            if not (any(p["regions"] for p in pages)):raise AssertionError("scripts/eval_v8_pdf_public.py:25 check failed")
     return {"scope":"public PDF parser smoke; no human layout annotations; never automatically reorder",
          "source":url,"git_blob":blob,"sha256":hashlib.sha256(data).hexdigest(),"pages":pages,"status":"PARSED"}
 

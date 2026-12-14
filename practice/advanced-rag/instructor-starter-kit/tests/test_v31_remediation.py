@@ -44,3 +44,9 @@ def test_local_embedding_shape_not_silently_truncated():
     class Broken:
         def embed_documents(self,texts):return []
     with pytest.raises(ValueError):LocalSearchBackend([{"id":"a","content":"x"}],Broken())
+
+
+def test_source_review_preserves_literal_visible_original():
+    row={"id":"a","source":"fixture","page":1,"content":"교육 관리자 업무를 확인한다.\n안내 문구\n기록 담당자를 확인한다.","notice":"안내 문구"}
+    got=review_after_abstention("교육 관리자 업무는?",[row])
+    if got:assert got["excerpt"] in row["content"][:1600]

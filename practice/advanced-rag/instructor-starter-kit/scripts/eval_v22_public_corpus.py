@@ -15,7 +15,7 @@ def evaluate(rows):
     prior=sample(rows,"is_impossible",60,[False,True])
     used={r["guid"] for r in prior}
     chosen=sample([r for r in rows if r["guid"] not in used],"is_impossible",24,[False,True])
-    assert len(chosen)==48 and not used.intersection(r["guid"] for r in chosen)
+    if not (len(chosen)==48 and not used.intersection(r["guid"] for r in chosen)):raise AssertionError("scripts/eval_v22_public_corpus.py:18 check failed")
     docs={};entries=[]
     for row in chosen:
         d=hashlib.sha256(row["context"].encode()).hexdigest()

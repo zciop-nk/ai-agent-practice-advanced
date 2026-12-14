@@ -12,10 +12,11 @@ def review_after_abstention(question,rows):
     for row in rows:
         text=row.get("content")
         if not isinstance(text,str) or not text or UNTRUSTED.search(text):continue
-        visible.append({**row,"content":strip_notice(text[:1600],row.get("notice"))})
+        raw=text[:1600]
+        visible.append({**row,"content":strip_notice(raw,row.get("notice")),"raw_visible":raw})
     candidate=review_window(question,visible)
     if not candidate:return None
     row=next((r for r in visible if str(r["id"])==candidate["source_id"]),None)
     excerpt=candidate["excerpt"]
-    if row is None or not excerpt or len(excerpt)>1000 or excerpt not in row["content"]:return None
+    if row is None or not excerpt or len(excerpt)>1000 or excerpt not in row["content"] or excerpt not in row["raw_visible"]:return None
     return {"status":"REVIEW_ONLY","source_id":str(row["id"]),"source":row.get("source"),"page":row.get("page"),"excerpt":excerpt}

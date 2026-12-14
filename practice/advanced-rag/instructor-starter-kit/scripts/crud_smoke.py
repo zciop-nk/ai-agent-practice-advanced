@@ -32,9 +32,9 @@ with httpx.Client(base_url=args.url.rstrip("/"), timeout=45, follow_redirects=Fa
     check("health", c.get("/api/health"), 200)
     check("CRUD no token", c.get("/api/crud/health"), 403)
     check("CRUD wrong token", c.get("/api/crud/health", headers={"Authorization":"Bearer invalid-" + uuid.uuid4().hex}), 403)
-    assert check("CRUD DB connection", c.get("/api/crud/health", headers=auth), 200)["database_connected"]
+    if not (check("CRUD DB connection", c.get("/api/crud/health", headers=auth), 200)["database_connected"]):raise AssertionError("scripts/crud_smoke.py:35 check failed")
     q = check("RAG MOCK", c.post("/api/query", json={"question":"helmet rule","live":False}), 200)
-    assert q["mode"] == "MOCK" and q["usage"]["llm_calls"] == 0 and q["usage"]["embedding_calls"] == 0
+    if not (q["mode"] == "MOCK" and q["usage"]["llm_calls"] == 0 and q["usage"]["embedding_calls"] == 0):raise AssertionError("scripts/crud_smoke.py:37 check failed")
     check("RAG LIVE blocked", c.post("/api/query", json={"question":"test","live":True}), 403)
     check("CRUD list unauthorized", c.get("/api/crud"), 403)
     check("CRUD list", c.get("/api/crud?limit=1", headers=auth), 200)
@@ -47,11 +47,11 @@ with httpx.Client(base_url=args.url.rstrip("/"), timeout=45, follow_redirects=Fa
             row = check("INSERT", c.post("/api/crud", headers=auth, json={"content":marker}), 201)
             item_id = row["id"]
             path = f"/api/crud/{item_id}"
-            assert row["content"] == marker
-            assert check("READ", c.get(path, headers=auth), 200)["content"] == marker
+            if not (row["content"] == marker):raise AssertionError("scripts/crud_smoke.py:50 check failed")
+            if not (check("READ", c.get(path, headers=auth), 200)["content"] == marker):raise AssertionError("scripts/crud_smoke.py:51 check failed")
             check("UPDATE unauthorized", c.patch(path, json={"content":"unauthorized"}), 403)
-            assert check("UPDATE", c.patch(path, headers=auth, json={"content":marker+" updated"}), 200)["content"] == marker+" updated"
-            assert check("READ updated", c.get(path, headers=auth), 200)["content"] == marker+" updated"
+            if not (check("UPDATE", c.patch(path, headers=auth, json={"content":marker+" updated"}), 200)["content"] == marker+" updated"):raise AssertionError("scripts/crud_smoke.py:53 check failed")
+            if not (check("READ updated", c.get(path, headers=auth), 200)["content"] == marker+" updated"):raise AssertionError("scripts/crud_smoke.py:54 check failed")
             check("DELETE unauthorized", c.delete(path), 403)
             check("DELETE", c.delete(path, headers=auth), 200)
             check("READ deleted", c.get(path, headers=auth), 404)

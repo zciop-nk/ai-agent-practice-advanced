@@ -70,7 +70,7 @@ def chunk_grid():
                 t=perf_counter();rows,parents=build_chunks(pages,"fixture","chunk-fixture.pdf",size=size,overlap=overlap,strategy=strategy)
                 build_ms=(perf_counter()-t)*1000
                 coverage=coverage_report(rows,pages)
-                assert all(x["aligned"] and x["coverage"]==1 for x in coverage)
+                if not (all(x["aligned"] and x["coverage"]==1 for x in coverage)):raise AssertionError("scripts/eval_v16_policy_grid.py:73 check failed")
                 backend=LocalSearchBackend(rows,emb);hits=[];expanded_hits=[];chars=[]
                 for q,f in zip(queries,facts):
                     selected,_,_=retrieve(backend,emb,q,"hybrid",4)

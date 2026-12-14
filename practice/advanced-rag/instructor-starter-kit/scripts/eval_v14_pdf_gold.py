@@ -40,7 +40,7 @@ def iou(a,b):
 def evaluate(path):
     fixture(path)
     pages=pdf_line_regions(path);lines=native_ruling_lines(path);images=native_image_regions(path)
-    assert len(pages)==5
+    if not (len(pages)==5):raise AssertionError("scripts/eval_v14_pdf_gold.py:43 check failed")
     details=[layout_details(p,lines[p["page"]],images[p["page"]]) for p in pages]
     table=(details[0]["merged_cell_candidate"] or {}).get("cells",[])
     expected=[(1,1,1,2,[40,200,360,300]),(2,1,1,1,[40,100,200,200]),(2,2,1,1,[200,100,360,200])]

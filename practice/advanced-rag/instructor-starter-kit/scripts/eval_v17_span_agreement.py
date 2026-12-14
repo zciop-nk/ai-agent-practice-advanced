@@ -12,7 +12,7 @@ def fresh_rows(rows):
     used.update(r["guid"] for r in hold)
     # All prior MRC evaluations selected from the first 36 examples per class.
     chosen=sample([r for r in rows if r["guid"] not in used],"is_impossible",24,[False,True])
-    assert len(chosen)==48 and not used.intersection(r["guid"] for r in chosen)
+    if not (len(chosen)==48 and not used.intersection(r["guid"] for r in chosen)):raise AssertionError("scripts/eval_v17_span_agreement.py:15 check failed")
     return chosen
 
 def evaluate(rows,first,second):

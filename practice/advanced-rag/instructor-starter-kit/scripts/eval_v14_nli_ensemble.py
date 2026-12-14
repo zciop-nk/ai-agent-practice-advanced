@@ -9,13 +9,13 @@ from scripts.eval_v8_public import DATA_REV,MODELS,LABELS,sample
 def independent(rows):
     previous={r["guid"] for r in sample(rows,"label",20,[0,1,2])}
     chosen=sample([r for r in rows if r["guid"] not in previous],"label",40,[0,1,2])
-    assert not previous.intersection(r["guid"] for r in chosen)
+    if not (not previous.intersection(r["guid"] for r in chosen)):raise AssertionError("scripts/eval_v14_nli_ensemble.py:12 check failed")
     return chosen
 
 def second_independent(rows):
     used={r["guid"] for r in sample(rows,"label",20,[0,1,2])}|{r["guid"] for r in independent(rows)}
     chosen=sample([r for r in rows if r["guid"] not in used],"label",40,[0,1,2])
-    assert len(chosen)==120 and not used.intersection(r["guid"] for r in chosen)
+    if not (len(chosen)==120 and not used.intersection(r["guid"] for r in chosen)):raise AssertionError("scripts/eval_v14_nli_ensemble.py:18 check failed")
     return chosen
 
 def metrics(gold,accept):
