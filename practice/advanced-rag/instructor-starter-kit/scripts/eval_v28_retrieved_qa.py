@@ -72,7 +72,12 @@ def evaluate(rows,semantic,scorer):
               "semantic_hybrid_k4":("semantic","hybrid",4),"semantic_hybrid_k2":("semantic","hybrid",2)}
     variants=("semantic_hybrid_rank_prior","semantic_hybrid_early_stop")
     out={n:[] for n in (*policies,*variants,"oracle_chunked")}
-    times=[];calls=0;early_work=[]
+    times=[];calls=0;early_work=[];window_items=[]
+    from scripts.context_window_review import qa_window,sentence_windows
+    from scripts.public_context_budget import measure
+    import tiktoken
+    encoder=tiktoken.get_encoding("o200k_base")
+    count=lambda text:len(encoder.encode(text,disallowed_special=()))
     for row,source in cases:
         q=row["question"];negative=bool(row["is_impossible"])
         gold={norm(a) for a in answer_texts(row) if norm(a)}
@@ -91,6 +96,11 @@ def evaluate(rows,semantic,scorer):
             if name=="semantic_hybrid_k4":
                 # Fixed rank prior and staged QA, not learned probabilities.
                 prior=best_candidate(q,hits,scorer,cache,rank_penalty=2.0)
+                raw_gold=[a for a in answer_texts(row) if a.strip()]
+                for name2,windows in (("lexical320_k2",sentence_windows(q,hits)),("qa320_k1",qa_window(hits,prior))):
+                    wire=measure(q,windows,source,raw_gold,count)["packed"]
+                    window_items.append({"policy":name2,"fit":wire["estimated_fit"],"gold":wire["gold_retained"],
+                        "fit_gold":wire["fit_and_gold"],"tokens":wire["input_and_schema_tokens"],"returned":bool(windows)})
                 early=best_candidate(q,hits[:2],scorer,cache)
                 stop=bool(early and early["margin"]>=10)
                 if not stop:early=pred
@@ -130,6 +140,8 @@ def evaluate(rows,semantic,scorer):
         "lost_correct":sum(x["full"]["correct"] and not x["staged"]["correct"] for x in paired),"promotion_allowed":False}
     return {"scope":"v26 document-disjoint public KLUE cohort; retrieved positives, shared oracle negatives; local extractive QA only",
         "actual_staged_fresh":real_stage,
+        "post_retrieval_windows":{"scope":"paired v26 positives; offline review only; local QA inference cost excluded from serialization; no answer generated",
+            "policies":{name:{k:mean(x[k] for x in window_items if x["policy"]==name) for k in ("fit","gold","fit_gold","tokens","returned")} for name in ("lexical320_k2","qa320_k1")},"promotion_allowed":False},
         "model":QA_MODEL,"embedding":E5_MODEL,"positive_cases":48,"negative_oracle_cases":24,
         "scored_unique_chunk_question_pairs":calls,"mean_paired_workload_ms":mean(times),
         "policies":{n:[summarize(v,t) for t in (0,10)] for n,v in out.items()},

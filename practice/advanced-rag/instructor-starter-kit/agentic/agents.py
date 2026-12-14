@@ -366,7 +366,7 @@ def answer_agent(ctx: RunCtx, s: State):
                        tokens=estimate_tokens([SYSTEM, p]), output_tokens=ctx.harness.limits.max_output_tokens,
                        encode=lambda o: {"answer": o["answer"].model_dump(), "usage": o["usage"]},
                        decode=lambda d: {"answer": AgentAnswer.model_validate(d["answer"]), "usage": d["usage"]})
-        ctx.harness.record_llm(out["usage"].get("input_tokens"), out["usage"].get("output_tokens"))
+        ctx.harness.record_llm(out["usage"].get("input_tokens"), out["usage"].get("output_tokens"),call_key=f"answer:{attempt}")
     a = out["answer"]
     if missing and a.decision!="ABSTAIN":
         a=a.model_copy(update={"decision":"PARTIAL","unanswered":list(dict.fromkeys([*a.unanswered,*missing]))})

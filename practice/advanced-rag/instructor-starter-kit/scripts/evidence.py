@@ -64,7 +64,7 @@ def select_evidence(rows: list[dict], n_queries: int, k: int = FINAL_K) -> list[
             break
         text = strip_notice(r["content"], r.get("notice"))
         # Identical text with different material/notice is not interchangeable evidence.
-        key = (_norm(text),r.get("material"),r.get("notice"))
+        key = (_norm(text),r.get("material"),r.get("notice"),r.get("document_id"),r.get("version"))
         if r["id"] in seen_ids or not key[0] or key in seen_text:
             continue
         seen_ids.add(r["id"])
