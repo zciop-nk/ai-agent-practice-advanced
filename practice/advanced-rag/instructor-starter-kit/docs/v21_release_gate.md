@@ -59,3 +59,6 @@ Zero-call original lookup and abstention are no-generation, not a successful 800
 
 ### v35 regression remediation
 v33 backend 747 passed / 1 failed: Gate C R08 requires identical same-version text across documents to deduplicate. Narrow version-aware deduplication to version/material/notice/text, preserving existing duplicate behavior and distinguishing different version numbers. No change to existing regression expectation; v35 CI pending.
+
+### v36 integration repair and remote closeout
+v35 regression passed 748/748, browser, disposable DB, frontend and security PASS; 14/15 jobs passed. Public corpus failed because a retrieval encoder local variable shadowed the tokenizer used for serialized prompt counts (TypeError, not a model quality result). Separate the tokenizer/count function from the retrieval embedder, and exercise the entire evaluator with offline fakes covering positive, negative, fresh staged and post-retrieval-window paths. No thresholds or existing expected answers changed. Latest CI required. The only remaining release gates are evidence-based: public window results, actual authorized industrial PDF/DB and LIVE measured accuracy/800-token/latency, independent review, authenticated Preview and explicit merge approval. No extra speculative feature expansion or automatic promotion.

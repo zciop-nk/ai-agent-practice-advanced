@@ -57,7 +57,7 @@ def summarize(items,threshold):
         "wrong_answer_rate":mean(accepted(x) and not correct(x) for x in pos),
         "negative_oracle_answer_rate":mean(accepted(x) for x in neg)}
 
-def evaluate(rows,semantic,scorer):
+def evaluate(rows,semantic,scorer,*,token_counter=None):
     chosen=document_holdout(rows)
     docs={};cases=[]
     for r in chosen:
@@ -75,9 +75,11 @@ def evaluate(rows,semantic,scorer):
     times=[];calls=0;early_work=[];window_items=[]
     from scripts.context_window_review import qa_window,sentence_windows
     from scripts.public_context_budget import measure
-    import tiktoken
-    encoder=tiktoken.get_encoding("o200k_base")
-    count=lambda text:len(encoder.encode(text,disallowed_special=()))
+    if token_counter is None:
+        import tiktoken
+        tokenizer=tiktoken.get_encoding("o200k_base")
+        def token_counter(text):
+            return len(tokenizer.encode(text,disallowed_special=()))
     for row,source in cases:
         q=row["question"];negative=bool(row["is_impossible"])
         gold={norm(a) for a in answer_texts(row) if norm(a)}
@@ -89,8 +91,8 @@ def evaluate(rows,semantic,scorer):
                 # Do not label retrieval across other documents as unanswerable.
                 out[name].append(item(oracle,gold,source,True))
                 continue
-            backend,encoder=backends[kind]
-            hits,_,_=retrieve(backend,encoder,q,mode,k)
+            backend,embedder=backends[kind]
+            hits,_,_=retrieve(backend,embedder,q,mode,k)
             pred=best_candidate(q,hits,scorer,cache)
             out[name].append(item(pred,gold,source,False))
             if name=="semantic_hybrid_k4":
@@ -98,7 +100,7 @@ def evaluate(rows,semantic,scorer):
                 prior=best_candidate(q,hits,scorer,cache,rank_penalty=2.0)
                 raw_gold=[a for a in answer_texts(row) if a.strip()]
                 for name2,windows in (("lexical320_k2",sentence_windows(q,hits)),("qa320_k1",qa_window(hits,prior))):
-                    wire=measure(q,windows,source,raw_gold,count)["packed"]
+                    wire=measure(q,windows,source,raw_gold,token_counter)["packed"]
                     window_items.append({"policy":name2,"fit":wire["estimated_fit"],"gold":wire["gold_retained"],
                         "fit_gold":wire["fit_and_gold"],"tokens":wire["input_and_schema_tokens"],"returned":bool(windows)})
                 early=best_candidate(q,hits[:2],scorer,cache)
@@ -142,7 +144,7 @@ def evaluate(rows,semantic,scorer):
         "actual_staged_fresh":real_stage,
         "post_retrieval_windows":{"scope":"paired v26 positives; offline review only; local QA inference cost excluded from serialization; no answer generated",
             "policies":{name:{k:mean(x[k] for x in window_items if x["policy"]==name) for k in ("fit","gold","fit_gold","tokens","returned")} for name in ("lexical320_k2","qa320_k1")},"promotion_allowed":False},
-        "model":QA_MODEL,"embedding":E5_MODEL,"positive_cases":48,"negative_oracle_cases":24,
+        "model":QA_MODEL,"embedding":E5_MODEL,"positive_cases":sum(not bool(r["is_impossible"]) for r,_ in cases),"negative_oracle_cases":sum(bool(r["is_impossible"]) for r,_ in cases),
         "scored_unique_chunk_question_pairs":calls,"mean_paired_workload_ms":mean(times),
         "policies":{n:[summarize(v,t) for t in (0,10)] for n,v in out.items()},
         "early_stop_workload":{"cases":len(early_work),"baseline_chunks":sum(x["baseline_chunks"] for x in early_work),
