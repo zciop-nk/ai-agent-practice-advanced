@@ -49,6 +49,9 @@ class Deps:
 class AgentService:
     def __init__(self, deps: Deps, limits: Limits | None = None, lease_s: float | None = None, cancel_poll_s: float = 0.5):
         self.d = deps
+        # Independent retrieval tasks only. Serial remains an explicit diagnostic option.
+        self.max_concurrency=int(os.getenv("AGENT_MAX_CONCURRENCY","2"))
+        if not 1<=self.max_concurrency<=3:raise ValueError("AGENT_MAX_CONCURRENCY must be 1..3")
         self.cancel_poll_s = cancel_poll_s     # cancel flag re-read interval (bounds store reads per run)
         self.limits = limits or Limits.from_env()
         self.lease_s = lease_s if lease_s is not None else self.limits.deadline_s + 30
@@ -76,7 +79,7 @@ class AgentService:
 
     def _config(self, thread_id: str, root_run_id: str | None = None):
         cfg = {"configurable": {"thread_id": thread_id}, "recursion_limit": self.limits.max_steps + 6,
-               "run_name": "agentic_rag", "metadata": {"thread_id": thread_id}}
+               "run_name": "agentic_rag", "metadata": {"thread_id": thread_id}, "max_concurrency":self.max_concurrency}
         if root_run_id:
             cfg["run_id"] = root_run_id
         return cfg

@@ -5,6 +5,7 @@ on:
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v8_public.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_nli_ensemble.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_mrc_span.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v17_span_agreement.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v14_wire_tokens.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/local_pair_model.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v8_pdf_public.py'
@@ -22,7 +23,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        kind: [cross, nli, nli_deberta, nli_ensemble, mrc_span, mrc_korean]
+        kind: [cross, nli, nli_deberta, nli_ensemble, mrc_span, mrc_korean, nli_second, mrc_agreement]
     defaults:
       run:
         working-directory: practice/advanced-rag/instructor-starter-kit
@@ -45,7 +46,7 @@ jobs:
       - run: python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
       - run: python -m pip install transformers==4.51.3 pyarrow==20.0.0 sentencepiece==0.2.0
       - run: python -m pip check
-      - if: matrix.kind != 'nli_ensemble' && matrix.kind != 'mrc_span' && matrix.kind != 'mrc_korean'
+      - if: matrix.kind != 'nli_ensemble' && matrix.kind != 'mrc_span' && matrix.kind != 'mrc_korean' && matrix.kind != 'nli_second' && matrix.kind != 'mrc_agreement'
         run: python -m scripts.eval_v8_public --kind ${{ matrix.kind }} --output public-${{ matrix.kind }}.json
       - if: matrix.kind == 'nli_ensemble'
         run: python -m scripts.eval_v14_nli_ensemble --output public-nli_ensemble.json
@@ -53,6 +54,10 @@ jobs:
         run: python -m scripts.eval_v14_mrc_span --output public-mrc_span.json
       - if: matrix.kind == 'mrc_korean'
         run: python -m scripts.eval_v14_mrc_span --model korean --output public-mrc_korean.json
+      - if: matrix.kind == 'nli_second'
+        run: python -m scripts.eval_v14_nli_ensemble --second-holdout --output public-nli_second.json
+      - if: matrix.kind == 'mrc_agreement'
+        run: python -m scripts.eval_v17_span_agreement --output public-mrc_agreement.json
       - uses: actions/upload-artifact@v4
         with:
           name: public-model-${{ matrix.kind }}
