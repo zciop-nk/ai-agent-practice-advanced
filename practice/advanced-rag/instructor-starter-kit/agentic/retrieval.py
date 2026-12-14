@@ -257,8 +257,9 @@ def document_titles(backend, rows: list[dict]) -> dict[str, str]:
         try:
             for r in backend.get_chunks([f"{p}:1:0" for p in need]):
                 titles[doc_prefix(r["id"])] = _first_line(strip_notice(r.get("content") or "", r.get("notice")))
-        except Exception:  # noqa: BLE001 - titles are an optional signal; ranking still works without them
-            pass
+        except Exception as exc:  # titles are an optional ranking signal
+            import logging
+            logging.getLogger(__name__).warning("Optional title lookup failed (%s)",type(exc).__name__)
     return titles
 
 

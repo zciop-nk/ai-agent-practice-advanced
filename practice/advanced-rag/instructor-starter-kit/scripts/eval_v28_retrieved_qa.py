@@ -14,20 +14,22 @@ from scripts.eval_v16_policy_grid import retrieve
 from scripts.pdf_quality import chunk_pages
 from agentic.retrieval import LocalHashEmbeddings,LocalSearchBackend
 
-def best_candidate(q,rows,scorer,cache):
+def best_candidate(q,rows,scorer,cache,*,rank_penalty=0.0):
+    if not math.isfinite(rank_penalty) or rank_penalty<0:raise ValueError("invalid rank penalty")
     choices=[]
     for rank,row in enumerate(rows,1):
-        key=(str(row["id"]),row["content"])
+        key=(q,str(row["id"]),row["content"])
         if key not in cache:cache[key]=scorer(q,row["content"])
         pred=cache[key]
         if pred is None:continue
         a,b=pred["start"],pred["end"]
         if (type(a) is not int or type(b) is not int or not 0<=a<b<=len(row["content"])
-            or pred["text"]!=row["content"][a:b] or not norm(pred["text"])
+            or pred["text"]!=row["content"][a:b]
             or not math.isfinite(pred["margin"])):
             raise ValueError("invalid local QA span")
+        if not norm(pred["text"]):continue
         choices.append({**pred,"source":row["source"],"rank":rank})
-    return max(choices,key=lambda x:(x["margin"],-x["rank"])) if choices else None
+    return max(choices,key=lambda x:(x["margin"]-rank_penalty*(x["rank"]-1),-x["rank"])) if choices else None
 
 def item(pred,gold,source,negative):
     return {"negative":negative,"margin":pred["margin"] if pred else None,
@@ -61,8 +63,9 @@ def evaluate(rows,semantic,scorer):
               "semantic":(LocalSearchBackend(pool,semantic),semantic)}
     policies={"hash_hybrid_k4":("hash","hybrid",4),"semantic_vector_k4":("semantic","vector",4),
               "semantic_hybrid_k4":("semantic","hybrid",4),"semantic_hybrid_k2":("semantic","hybrid",2)}
-    out={n:[] for n in (*policies,"oracle_chunked")}
-    times=[];calls=0
+    variants=("semantic_hybrid_rank_prior","semantic_hybrid_early_stop")
+    out={n:[] for n in (*policies,*variants,"oracle_chunked")}
+    times=[];calls=0;early_work=[]
     for row,source in cases:
         q=row["question"];negative=bool(row["is_impossible"])
         gold={norm(a) for a in answer_texts(row) if norm(a)}
@@ -78,11 +81,28 @@ def evaluate(rows,semantic,scorer):
             hits,_,_=retrieve(backend,encoder,q,mode,k)
             pred=best_candidate(q,hits,scorer,cache)
             out[name].append(item(pred,gold,source,False))
+            if name=="semantic_hybrid_k4":
+                # Fixed rank prior and staged QA, not learned probabilities.
+                prior=best_candidate(q,hits,scorer,cache,rank_penalty=2.0)
+                early=best_candidate(q,hits[:2],scorer,cache)
+                stop=bool(early and early["margin"]>=10)
+                if not stop:early=pred
+                out[variants[0]].append(item(prior,gold,source,False))
+                out[variants[1]].append(item(early,gold,source,False))
+                early_work.append({"baseline_chunks":len(hits),"scored_chunks":min(2,len(hits)) if stop else len(hits),
+                    "early_stop":stop,"lost_correct":bool(pred and pred["margin"]>=10 and pred["source"]==source and norm(pred["text"]) in gold and
+                        not (early and early["margin"]>=10 and early["source"]==source and norm(early["text"]) in gold))})
+        if negative:
+            for name in variants:out[name].append(item(oracle,gold,source,True))
         calls+=len(cache);times.append((perf_counter()-t)*1000)
     return {"scope":"v26 document-disjoint public KLUE cohort; retrieved positives, shared oracle negatives; local extractive QA only",
         "model":QA_MODEL,"embedding":E5_MODEL,"positive_cases":48,"negative_oracle_cases":24,
         "scored_unique_chunk_question_pairs":calls,"mean_paired_workload_ms":mean(times),
         "policies":{n:[summarize(v,t) for t in (0,10)] for n,v in out.items()},
+        "early_stop_workload":{"cases":len(early_work),"baseline_chunks":sum(x["baseline_chunks"] for x in early_work),
+            "candidate_chunks":sum(x["scored_chunks"] for x in early_work),"early_stops":sum(x["early_stop"] for x in early_work),
+            "lost_correct_at_margin10":sum(x["lost_correct"] for x in early_work),
+            "note":"simulated QA pair count using shared cached scores; not a latency claim"},
         "external_paid_calls":0,"promotion_allowed":False}
 
 def main():

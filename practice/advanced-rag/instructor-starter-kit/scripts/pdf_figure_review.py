@@ -40,6 +40,30 @@ def review_page(path,regions):
     import pdfplumber
     with pdfplumber.open(path) as doc:
         page=doc.pages[0]
-        # pdfminer coordinates y0/y1 are bottom-origin, matching native text bounds.
         shapes=[*page.rects,*page.curves]
         return candidates(regions,shapes,float(page.height))
+
+def review_document(path,pages,*,max_pages=30):
+    """Compare page-local geometry only on compatible unrotated coordinate systems."""
+    import pdfplumber
+    if not 1<=max_pages<=30 or path.stat().st_size>10_000_000:raise ValueError("PDF review budget")
+    by_page={p["page"]:p for p in pages}
+    result=[]
+    with pdfplumber.open(path) as doc:
+        if not 1<=len(doc.pages)<=max_pages or set(by_page)!=set(range(1,len(doc.pages)+1)):
+            raise ValueError("page geometry mismatch")
+        for i,page in enumerate(doc.pages,1):
+            native=by_page[i];h=float(page.height);w=float(page.width)
+            box=native.get("page_bbox_pdf")
+            compatible=(native.get("status")=="OK" and page.rotation%360==0 and box is not None
+                        and len(box)==4 and all(abs(a-b)<=.1 for a,b in zip(box,[0,0,w,h]))
+                        and all(abs(float(a)-b)<=.1 for a,b in zip(page.bbox,[0,0,w,h])))
+            if not compatible:
+                result.append({"page":i,"status":"GEOMETRY_UNAVAILABLE","height":h,"figures":[]})
+                continue
+            if len(page.rects)+len(page.curves)>500 or len(native["regions"])>2000:
+                result.append({"page":i,"status":"BUDGET","height":h,"figures":[]})
+                continue
+            figs=candidates(native["regions"],[*page.rects,*page.curves],h)
+            result.append({"page":i,"status":"REVIEW_ONLY","height":h,"figures":figs})
+    return result

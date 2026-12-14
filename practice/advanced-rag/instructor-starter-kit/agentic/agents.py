@@ -164,8 +164,9 @@ class RunCtx:
             self.seq += 1
             try:
                 self.store.put_event(self.thread_id, f"{self.thread_id}#{self.attempt}", self.seq, node, payload_)
-            except Exception:  # noqa: BLE001 - evidence logging must not change the run's outcome
-                pass
+            except Exception as exc:  # evidence logging must not change run outcome
+                import logging
+                logging.getLogger(__name__).warning("Agent event write failed (%s)",type(exc).__name__)
 
 
 def restore_vectors(record: dict, queries: list[str]) -> list:

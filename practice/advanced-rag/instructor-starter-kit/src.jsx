@@ -544,7 +544,7 @@ function App() {
         <section className="result-content">
           <p id="status" role="status" data-kind={result.kind} data-http-status={result.status ?? ''}
              data-tone={!result.ok||result.kind!=='json'||queryIncomplete(result)?'error':mockConnection(result)?'success':queryPartial(result)?'warning':result.body?.mode==='OFFLINE'?(result.body.decision==='ANSWER'?'success':'warning'):queryHeld(result)?'warning':'success'}>
-            {!result.ok?(result.kind==='network'?'네트워크 오류':result.kind==='protocol'?'응답 검증 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':mockConnection(result)?'연결 확인 완료':queryPartial(result)?'일부 답변 확보':result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(budgetHeld(result)?'토큰 예산 초과 예상':result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
+            {!result.ok?(result.kind==='network'?'네트워크 오류':result.kind==='protocol'?'응답 검증 오류':'요청 실패'):result.kind!=='json'?'응답 형식 오류':queryIncomplete(result)?'답변 생성 미완료':mockConnection(result)?'연결 확인 완료':queryPartial(result)?(result.body?.recovery_status==='EXTRACTIVE_CANDIDATE'?'검토할 원문 확보':result.body?.recovery_status==='DIRECT_EXCERPT'?'원문 조회 완료':'일부 답변 확보'):result.body?.mode==='OFFLINE'?({ANSWER:'원문 발췌 확보',PARTIAL:'일부 근거 확보',ABSTAIN:'답변 보류'})[result.body.decision]||'결과 확인':queryHeld(result)?(budgetHeld(result)?'토큰 예산 초과 예상':result.body?.mode==='MOCK'?'연결 확인 완료':'답변 보류'):'응답 완료'}
             {result.body?.mode&&<span className="http-label">{result.body.mode}</span>}
           </p>
           {(result.body?.materials ?? []).filter((m) => m.material === 'synthetic').length > 0 && (
@@ -561,6 +561,7 @@ function App() {
           {result.body?.recovery_status==='EXTRACTIVE_CANDIDATE'&&<p role="note">답변 대신 질문과 일치하는 원문 일부를 보여드려요. 의미적 정확성이나 전체 조건을 확인한 결과는 아니에요.</p>}
           {result.body?.recovery_status==='DIRECT_EXCERPT'&&<p role="note">요청한 원문을 그대로 보여드려요. 모델이 해석한 답변이 아니며 자료의 성격과 현장 적용 여부를 확인하세요.</p>}
           {result.body?.verification_status==='REJECTED'&&<p className="plain-explanation" role="note">생성된 답변이 근거 검증을 통과하지 못해 표시하지 않았어요.</p>}
+          {budgetHeld(result)&&<p role="note" className="plain-explanation">현재 근거를 유지하면 설정된 토큰 한도를 넘을 수 있어 모델 호출을 중단했어요. 한 가지 질문으로 나누면 다시 검색할 수 있어요.</p>}
           {queryIncomplete(result)&&<p className="error-explanation">모델의 답변이 완료되지 않았어요. 미완성 내용을 표시하지 않습니다. 실행 상세를 확인하세요.</p>}
           {!mockConnection(result)&&!queryIncomplete(result)&&typeof result.body?.answer==='string' && <div className="answer-block"><h4>답변</h4><AnswerMarkdown id="rag-answer" answer={result.body.answer} sources={result.body.sources} citedIds={result.body.cited_source_ids} anchorPrefix="rag"/></div>}
           {!mockConnection(result)&&(result.body?.mode==='OFFLINE'&&result.ok?<QualityResult body={result.body}/>:<Evidence sources={result.body?.sources} anchorPrefix="rag" citedIds={result.body?.cited_source_ids} label={result.body?.mode==="LIVE"?"검색된 자료":"참고 근거"}/>)}

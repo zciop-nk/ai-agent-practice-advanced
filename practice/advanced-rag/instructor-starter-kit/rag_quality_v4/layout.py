@@ -41,6 +41,7 @@ def pdf_line_regions(path: Path):
                     pages.append({"page":i+1,"status":"INDEX_MISMATCH","regions":[],"backtracks":None})
                     continue
                 regions=[]
+                geometry_errors=0
                 for m in re.finditer(r"[^\r\n]+",text):
                     boxes=[]
                     for j in range(m.start(),m.end()):
@@ -49,15 +50,17 @@ def pdf_line_regions(path: Path):
                         try:
                             b=tp.get_charbox(j)
                         except Exception:
-                            continue
-                        if b[2]>b[0] and b[3]>b[1]:
-                            boxes.append(b)
+                            geometry_errors+=1
+                        else:
+                            if b[2]>b[0] and b[3]>b[1]:
+                                boxes.append(b)
                     if not boxes:
                         continue
                     bounds=[min(b[0] for b in boxes),min(b[1] for b in boxes),max(b[2] for b in boxes),max(b[3] for b in boxes)]
                     regions.append({"raw_start":m.start(),"raw_end":m.end(),"text":m.group(),"bbox_pdf":[round(v,2) for v in bounds]})
                 backtracks=sum(b["bbox_pdf"][3]-a["bbox_pdf"][3]>20 for a,b in zip(regions,regions[1:]))
-                pages.append({"page":i+1,"status":"OK","page_bbox_pdf":list(page.get_bbox()),"regions":regions,"backtracks":backtracks})
+                pages.append({"page":i+1,"status":"OK" if not geometry_errors else "GEOMETRY_PARTIAL",
+                    "geometry_errors":geometry_errors,"page_bbox_pdf":list(page.get_bbox()),"regions":regions,"backtracks":backtracks})
             finally:
                 if tp is not None:tp.close()
                 page.close()

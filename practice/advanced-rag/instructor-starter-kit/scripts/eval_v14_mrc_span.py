@@ -20,9 +20,13 @@ def best_span(context,offsets,sequence_ids,starts,ends,cls_index,*,max_tokens=32
             if sequence_ids[j]!=1:break
             x,y=offsets[i][0],offsets[j][1]
             if not 0<=x<y<=len(context):continue
+            # A tokenizer may score punctuation-only spans highest. Reject
+            # these before ranking; keep original character offsets untouched.
             value=float(starts[i])+float(ends[j])-null
             if best is None or value>best["margin"]:
-                best={"start":x,"end":y,"text":context[x:y],"margin":value}
+                text=context[x:y]
+                if not norm(text):continue
+                best={"start":x,"end":y,"text":text,"margin":value}
     return best
 
 def load(path):
