@@ -85,3 +85,5 @@ v18 additional review: adaptive context cap must not drop a selected protected r
 
 ## v19 follow-up
 6309438 all 13 CI jobs PASS, 687 backend + 33 lecture. Remaining review: rubric ignores citation ID and code content, distinguishes signed numbers; recovery checks uncompressed selected rows before admitting an excerpt, also requires its presence in prompt; linked merge preserves distinct source/page/version; quality report pagination and cancellation, diagnosis expansion. Scope remains 60. New tests pending. No personal DB/API/deployment changes.
+
+- v19 evidence map: docs/v19_remaining_acceptance.md covers all 25 PARTIAL entries individually. Prior 6309438 real disposable parent lookup fresh 5.942ms/reused 0.874ms, 5 repeats, same result; generated PDF table cells 3/3, reading order exact, caption and ambiguity tests passed. 58e4e36 backend 696 PASS, frontend/parent DB PASS; newest commit adds material/notice-aware deduplication and full-source untrusted semantic-hop rejection. Keep experimental flags unchanged; actual release conditions remain outstanding.

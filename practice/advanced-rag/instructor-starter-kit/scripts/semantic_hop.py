@@ -27,7 +27,9 @@ def validate_proposal(proposal,question,evidence):
     if p.target.casefold() in question.casefold():return None
     row=next((r for r in evidence if r["id"]==p.source_id),None)
     if not row:return None
-    text=strip_notice(row["content"],row.get("notice"))[:2000]
+    full=strip_notice(row["content"],row.get("notice"))
+    if UNTRUSTED.search(full):return None
+    text=full[:2000]
     if not p.excerpt or p.excerpt not in text or p.target not in p.excerpt:return None
     return {"query":p.target,"source_id":p.source_id,"kind":"semantic"}
 
