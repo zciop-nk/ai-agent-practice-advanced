@@ -19,6 +19,9 @@ def lookup(state):
         if count_term(terms[0],text)>0:matches.append((row,text))
     if len(matches)!=1:return None
     row,text=matches[0]
+    # The zero-generation route cannot add an uncited fictional-scope explanation.
+    # Keep synthetic/training sources on the normal validated answer route.
+    if row.get("material")=="synthetic" or row.get("notice"):return None
     # Never trim to a guessed answer span; a complete single-sentence chunk only.
     if not 1<=len(text)<=700 or UNTRUSTED.search(text) or not re.search(r"[.!?。]$",text):return None
     if len(re.split(r"(?<=[.!?。])\s+|\n+", text)) != 1:return None

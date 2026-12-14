@@ -6,6 +6,11 @@ from scripts.compact_answer import dump
 from scripts.total_chat_budget import LIMIT,RESERVE,MIN_OUTPUT
 from scripts.budget_windows import compact_state
 
+def packed_input_tokens(question,rows,count):
+    state={"question":question,"evidence":rows}
+    with patch.dict(os.environ,{"RAG_LEAN_PACKED":"1"}):
+        return sum(count(x[1]) for x in messages(state,token_counter=count))+count(dump(LeanAnswer.model_json_schema()))
+
 def measure(question,rows,source,gold,count):
     state={"question":question,"evidence":rows}
     with patch.dict(os.environ,{"RAG_LEAN_PACKED":"0"}):

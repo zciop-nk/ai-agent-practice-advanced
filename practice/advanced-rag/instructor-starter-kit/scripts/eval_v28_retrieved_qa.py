@@ -8,13 +8,13 @@ from pathlib import Path
 from statistics import mean
 from time import perf_counter
 from scripts.eval_v25_dense import MODEL as E5_MODEL,E5,document_holdout
-from scripts.eval_v14_mrc_span import MODEL as QA_MODEL,load,norm
+from scripts.eval_v14_mrc_span import MODEL as QA_MODEL,KOREAN_MODEL,load,norm
 from scripts.eval_v8_public import DATA_REV,answer_texts
 from scripts.eval_v16_policy_grid import retrieve
 from scripts.pdf_quality import chunk_pages
 from agentic.retrieval import LocalHashEmbeddings,LocalSearchBackend
 
-def best_candidate(q,rows,scorer,cache,*,rank_penalty=0.0):
+def ranked_candidates(q,rows,scorer,cache,*,rank_penalty=0.0):
     if not math.isfinite(rank_penalty) or rank_penalty<0:raise ValueError("invalid rank penalty")
     choices=[]
     for rank,row in enumerate(rows,1):
@@ -29,7 +29,11 @@ def best_candidate(q,rows,scorer,cache,*,rank_penalty=0.0):
             raise ValueError("invalid local QA span")
         if not norm(pred["text"]):continue
         choices.append({**pred,"source":row["source"],"rank":rank})
-    return max(choices,key=lambda x:(x["margin"]-rank_penalty*(x["rank"]-1),-x["rank"])) if choices else None
+    return sorted(choices,key=lambda x:(x["margin"]-rank_penalty*(x["rank"]-1),-x["rank"]),reverse=True)
+
+def best_candidate(q,rows,scorer,cache,*,rank_penalty=0.0):
+    choices=ranked_candidates(q,rows,scorer,cache,rank_penalty=rank_penalty)
+    return choices[0] if choices else None
 
 def staged_candidate(q,rows,scorer,*,threshold=10):
     if not math.isfinite(threshold):raise ValueError("invalid early threshold")
@@ -57,7 +61,7 @@ def summarize(items,threshold):
         "wrong_answer_rate":mean(accepted(x) and not correct(x) for x in pos),
         "negative_oracle_answer_rate":mean(accepted(x) for x in neg)}
 
-def evaluate(rows,semantic,scorer,*,token_counter=None):
+def evaluate(rows,semantic,scorer,*,token_counter=None,second_scorer=None):
     chosen=document_holdout(rows)
     docs={};cases=[]
     for r in chosen:
@@ -73,8 +77,10 @@ def evaluate(rows,semantic,scorer,*,token_counter=None):
     variants=("semantic_hybrid_rank_prior","semantic_hybrid_early_stop")
     out={n:[] for n in (*policies,*variants,"oracle_chunked")}
     times=[];calls=0;early_work=[];window_items=[]
-    from scripts.context_window_review import qa_window,sentence_windows
-    from scripts.public_context_budget import measure
+    from scripts.context_window_review import qa_window,sentence_windows,fill_review_budget
+    from scripts.public_context_budget import measure,packed_input_tokens
+    from scripts.total_chat_budget import LIMIT,RESERVE,MIN_OUTPUT
+    korean=[];agreement=[];paired_windows=[];second_times=[]
     if token_counter is None:
         import tiktoken
         tokenizer=tiktoken.get_encoding("o200k_base")
@@ -86,6 +92,13 @@ def evaluate(rows,semantic,scorer,*,token_counter=None):
         cache={};t=perf_counter()
         oracle=best_candidate(q,docs[source],scorer,cache)
         out["oracle_chunked"].append(item(oracle,gold,source,negative))
+        if negative and second_scorer is not None:
+            start=perf_counter()
+            other=best_candidate(q,docs[source],second_scorer,{})
+            second_times.append((perf_counter()-start)*1000)
+            korean.append(item(other,gold,source,True))
+            agree=oracle if oracle and other and norm(oracle["text"])==norm(other["text"]) and oracle["source"]==other["source"] else None
+            agreement.append(item(agree,gold,source,True))
         for name,(kind,mode,k) in policies.items():
             if negative:
                 # Do not label retrieval across other documents as unanswerable.
@@ -97,9 +110,22 @@ def evaluate(rows,semantic,scorer,*,token_counter=None):
             out[name].append(item(pred,gold,source,False))
             if name=="semantic_hybrid_k4":
                 # Fixed rank prior and staged QA, not learned probabilities.
-                prior=best_candidate(q,hits,scorer,cache,rank_penalty=2.0)
+                ranked=ranked_candidates(q,hits,scorer,cache,rank_penalty=2.0)
+                prior=ranked[0] if ranked else None
                 raw_gold=[a for a in answer_texts(row) if a.strip()]
-                for name2,windows in (("lexical320_k2",sentence_windows(q,hits)),("qa320_k1",qa_window(hits,prior))):
+                baseline=qa_window(hits,prior)
+                expanded=fill_review_budget(q,hits,prior,ranked,lambda question,rs:packed_input_tokens(question,rs,token_counter),limit=LIMIT-RESERVE-MIN_OUTPUT)
+                bw=measure(q,baseline,source,raw_gold,token_counter)["packed"]
+                ew=measure(q,expanded,source,raw_gold,token_counter)["packed"]
+                paired_windows.append({"lost":bw["fit_and_gold"] and not ew["fit_and_gold"],"gained":ew["fit_and_gold"] and not bw["fit_and_gold"]})
+                if second_scorer is not None:
+                    start=perf_counter()
+                    other=best_candidate(q,hits,second_scorer,{},rank_penalty=2.0)
+                    second_times.append((perf_counter()-start)*1000)
+                    korean.append(item(other,gold,source,False))
+                    agree=prior if prior and other and norm(prior["text"])==norm(other["text"]) and prior["source"]==other["source"] else None
+                    agreement.append(item(agree,gold,source,False))
+                for name2,windows in (("lexical320_k2",sentence_windows(q,hits)),("qa320_k1",baseline),("qa_fill_budget",expanded)):
                     wire=measure(q,windows,source,raw_gold,token_counter)["packed"]
                     window_items.append({"policy":name2,"fit":wire["estimated_fit"],"gold":wire["gold_retained"],
                         "fit_gold":wire["fit_and_gold"],"tokens":wire["input_and_schema_tokens"],"returned":bool(windows)})
@@ -143,7 +169,11 @@ def evaluate(rows,semantic,scorer,*,token_counter=None):
     return {"scope":"v26 document-disjoint public KLUE cohort; retrieved positives, shared oracle negatives; local extractive QA only",
         "actual_staged_fresh":real_stage,
         "post_retrieval_windows":{"scope":"paired v26 positives; offline review only; local QA inference cost excluded from serialization; no answer generated",
-            "policies":{name:{k:mean(x[k] for x in window_items if x["policy"]==name) for k in ("fit","gold","fit_gold","tokens","returned")} for name in ("lexical320_k2","qa320_k1")},"promotion_allowed":False},
+            "policies":{name:{k:mean(x[k] for x in window_items if x["policy"]==name) for k in ("fit","gold","fit_gold","tokens","returned")} for name in ("lexical320_k2","qa320_k1","qa_fill_budget")},
+            "lost_baseline_fit_gold":sum(x["lost"] for x in paired_windows),"gained_fit_gold":sum(x["gained"] for x in paired_windows),"promotion_allowed":False},
+        "korean_retrieved_comparison":({"model":KOREAN_MODEL,"scope":"same v26 positives and oracle negatives; same rank prior; agreement requires same normalized answer and source; second model margin uncalibrated",
+            "korean":[summarize(korean,t) for t in (0,10)],"agreement_primary_margin":[summarize(agreement,t) for t in (0,10)],
+            "second_model_mean_ms":mean(second_times),"promotion_allowed":False} if second_scorer is not None else None),
         "model":QA_MODEL,"embedding":E5_MODEL,"positive_cases":sum(not bool(r["is_impossible"]) for r,_ in cases),"negative_oracle_cases":sum(bool(r["is_impossible"]) for r,_ in cases),
         "scored_unique_chunk_question_pairs":calls,"mean_paired_workload_ms":mean(times),
         "policies":{n:[summarize(v,t) for t in (0,10)] for n,v in out.items()},
@@ -161,9 +191,9 @@ def main():
     torch.set_num_threads(2)
     data=hf_hub_download(repo_id="klue/klue",repo_type="dataset",revision=DATA_REV,filename="mrc/validation-00000-of-00001.parquet",token=False)
     patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","sentencepiece.bpe.model","spm.model","model.safetensors","added_tokens.json","vocab.txt"]
-    paths=[snapshot_download(repo_id=m["repo"],revision=m["revision"],allow_patterns=patterns,token=False) for m in (E5_MODEL,QA_MODEL)]
+    paths=[snapshot_download(repo_id=m["repo"],revision=m["revision"],allow_patterns=patterns,token=False) for m in (E5_MODEL,QA_MODEL,KOREAN_MODEL)]
     os.environ["HF_HUB_OFFLINE"]="1"
-    report=evaluate(pq.read_table(data).to_pylist(),E5(paths[0]),load(paths[1]))
+    report=evaluate(pq.read_table(data).to_pylist(),E5(paths[0]),load(paths[1]),second_scorer=load(paths[2]))
     with Path("v28-retrieved-qa.json").open("x",encoding="utf-8") as f:json.dump(report,f,indent=2)
     print(json.dumps(report,indent=2))
 if __name__=="__main__":main()

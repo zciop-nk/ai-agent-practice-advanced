@@ -54,3 +54,29 @@ def qa_window(rows,pred,*,max_chars=320):
     excerpt=text[lo:hi].strip()
     if not excerpt or pred["text"] not in excerpt or excerpt not in text:return []
     return [{**row,"content":excerpt}]
+
+def fill_review_budget(question,rows,pred,alternatives,estimate,*,limit=608):
+    """Offline candidate: never delete the baseline literal window to make room.
+    Measure the entire serialized payload; only accept an extension that fits.
+    No semantic answer, no use of gold labels, no automatic production promotion.
+    """
+    if type(limit) is not int or limit<=0:raise ValueError("invalid token limit")
+    base=qa_window(rows,pred)
+    if not base or estimate(question,base)>limit:return base
+    current=base
+    # First try a modest expansion of the same source, preserving the baseline.
+    for size in (560,480,400,360):
+        candidate=qa_window(rows,pred,max_chars=size)
+        if candidate and base[0]["content"] in candidate[0]["content"] and estimate(question,candidate)<=limit:
+            current=candidate
+            break
+    # Additional source is allowed only if the original baseline is still present.
+    # Try short literal windows on competing sources, in score order.
+    for alt in alternatives:
+        if alt.get("rank")==pred.get("rank"):continue
+        for size in (160,120,80):
+            extra=qa_window(rows,alt,max_chars=size)
+            if not extra or str(extra[0]["id"])==str(current[0]["id"]):continue
+            candidate=[*current,*extra]
+            if estimate(question,candidate)<=limit:return candidate
+    return current
