@@ -93,7 +93,7 @@ if args.suite=="chapter02":
         ("tool-security",["benchmarks/tool_security_test.py"]),
         ("benchmark-tests",["-m","pytest","-q","tests/test_benchmarks_offline.py"]),
     ]:b("CH02-"+id,*parts)
-    b("CH02-revalidate","benchmarks/revalidate_live_results.py","benchmarks/results/live_benchmark_result_20261211_113050_287067.json","--out",str(out/"revalidated.json"))
+    b("CH02-revalidate","benchmarks/revalidate_live_results.py","--report","benchmarks/results/live_benchmark_result_20261211_113050_287067.json","--out",str(out/"revalidated.json"))
     historical()
     hold("CH02-LIVE","PM approval reported; no personal approved API credentials in CI, no fresh usage/cost.")
 else:
