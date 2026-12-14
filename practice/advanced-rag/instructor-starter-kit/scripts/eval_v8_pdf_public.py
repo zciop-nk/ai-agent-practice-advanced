@@ -1,5 +1,6 @@
 """Public PDF parser smoke, not ground-truth layout accuracy. No credential or private files."""
-import hashlib,json,tempfile,urllib.request
+import hashlib,json,tempfile
+from scripts.public_pdf_source import fetch_public_pdf
 from pathlib import Path
 from pypdf import PdfReader
 from rag_quality_v4.layout import pdf_line_regions,native_ruling_lines,native_image_regions,layout_details
@@ -7,10 +8,7 @@ from rag_quality_v4.layout import pdf_line_regions,native_ruling_lines,native_im
 URL="https://raw.githubusercontent.com/jsvine/pdfplumber/af4c1b149d736e876197c345a6b0378d17b3d189/tests/pdfs/table-curves-example.pdf"
 BLOB="3a309e81602011404e064b15817f2547a7fc0856"
 def evaluate(url,blob,*,max_pages=30,require_text=True):
-    with urllib.request.urlopen(url,timeout=25) as response:
-        data=response.read(1_000_001)
-    if len(data)>1_000_000 or not data.startswith(b"%PDF-"):raise ValueError("unexpected PDF")
-    if hashlib.sha1(f"blob {len(data)}\0".encode()+data, usedforsecurity=False).hexdigest()!=blob:raise ValueError("source revision mismatch")
+    data=fetch_public_pdf(url,blob)
     with tempfile.TemporaryDirectory() as root:
         path=Path(root)/"fixture.pdf";path.write_bytes(data)
         n=len(PdfReader(path).pages)

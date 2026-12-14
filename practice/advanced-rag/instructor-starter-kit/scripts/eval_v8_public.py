@@ -188,7 +188,9 @@ def main():
     if a.kind.startswith("nli"):
         picked=sample(rows,"label",20,[0,1,2]);result=nli_metrics(picked,load_nli(path))
     else:
-        picked=sample(rows,"is_impossible",12,[False,True]);result=mrc_metrics(picked,load_cross_encoder(path))
+        picked=sample(rows,"is_impossible",12,[False,True]);scorer=load_cross_encoder(path);result=mrc_metrics(picked,scorer)
+        from scripts.eval_v24_rerank import evaluate
+        result["fresh_corpus_rerank"]=evaluate(rows,scorer)
     report={"model":model,"data":{"repo":"klue/klue","revision":DATA_REV,"config":config,"split":"validation","license":"CC-BY-SA-4.0","sample_count":len(picked)},
             "scope":"public validation sample; not industrial-safety or LIVE accuracy; not full benchmark",
             "duration_ms":round((perf_counter()-t)*1000,2),"result":result}

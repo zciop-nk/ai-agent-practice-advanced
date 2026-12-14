@@ -1,5 +1,6 @@
 """Pinned actual public PDF inspection with independent upstream cell label and visual review images."""
-import hashlib,json,tempfile,urllib.request
+import json,tempfile
+from scripts.public_pdf_source import fetch_public_pdf
 from pathlib import Path
 import pypdfium2 as pdfium
 from rag_quality_v4.layout import pdf_line_regions,native_ruling_lines,native_image_regions,layout_details
@@ -8,8 +9,7 @@ from scripts.eval_v8_pdf_public import URL,BLOB
 def evaluate(root):
     out={}
     for name,blob in (("table-curves-example.pdf",BLOB),("figure_structure.pdf","2a90e125c8490a11d9df4655d968b4e3d56ce8b9"),("image_structure.pdf","563b7a65efe54f0b25afb1c15c40a401ff6bbb6b")):
-        with urllib.request.urlopen(URL.rsplit("/",1)[0]+"/"+name,timeout=25) as r:data=r.read(1_000_001)
-        if len(data)>1_000_000 or hashlib.sha1(f"blob {len(data)}\0".encode()+data, usedforsecurity=False).hexdigest()!=blob:raise ValueError("source revision mismatch")
+        data=fetch_public_pdf(URL.rsplit("/",1)[0]+"/"+name,blob)
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/name;path.write_bytes(data)
             pages=pdf_line_regions(path);rulings=native_ruling_lines(path);images=native_image_regions(path)
@@ -26,7 +26,10 @@ def evaluate(root):
             cells=(d["merged_cell_candidate"] or {}).get("cells",[])
             cell_text=[{"row":c["row"],"column":c["column"],"bbox":c["bbox_pdf"],"text":" ".join(p["regions"][i]["text"] for i in c["region_indices"])} for c in cells]
             captions=[{"image_bbox":c["image_bbox_pdf"],"caption":p["regions"][c["caption_region_index"]]["text"],"caption_bbox":p["regions"][c["caption_region_index"]]["bbox_pdf"]} for c in d["image_caption_candidates"]]
-            out[name]={"blob":blob,"regions":p["regions"],"images":images[1],"cells":cell_text,"captions":captions,
+            from scripts.pdf_figure_review import review_page
+            vector_figures=review_page(path,p["regions"])
+            out[name]={"blob":blob,"regions":p["regions"],"images":images[1],"cells":cell_text,"captions":captions,"vector_figure_candidates":vector_figures,
+                       "manual_chart_label_match":any(v["caption_text"]=="Figure 1: Chart" and v["bar_count"]>=6 for v in vector_figures) if name=="figure_structure.pdf" else None,
                        "alternate_review":alternate,"alternate_table_count":sum(len(x["tables"]) for x in alternate),
                        "alternate_cell_count":sum(len(t["cells"]) for x in alternate for t in x["tables"])}
             if name=="table-curves-example.pdf":
@@ -37,6 +40,6 @@ def evaluate(root):
                 out[name]["upstream_cell_label_match"]=any(c["row"]==nr-1 and c["column"]==nc-1 and c["text"].strip()=="Uncommon" for c in cell_text)
     report={"scope":"actual pinned public PDFs; one independent upstream table label; captions require visual annotation; no automatic promotion","documents":out}
     (root/"public-layout-review.json").write_text(json.dumps(report,ensure_ascii=False,indent=2),encoding="utf-8")
-    print(json.dumps({k:{"cells":len(v["cells"]),"captions":len(v["captions"]),"images":len(v["images"]),"upstream_cell_label_match":v.get("upstream_cell_label_match"),"alternate_table_count":v["alternate_table_count"],"alternate_cell_count":v["alternate_cell_count"],"alternate_upstream_label_match":v.get("alternate_upstream_label_match")} for k,v in out.items()}))
+    print(json.dumps({k:{"cells":len(v["cells"]),"captions":len(v["captions"]),"images":len(v["images"]),"upstream_cell_label_match":v.get("upstream_cell_label_match"),"vector_figures":len(v["vector_figure_candidates"]),"manual_chart_label_match":v["manual_chart_label_match"],"alternate_table_count":v["alternate_table_count"],"alternate_cell_count":v["alternate_cell_count"],"alternate_upstream_label_match":v.get("alternate_upstream_label_match")} for k,v in out.items()}))
 if __name__=="__main__":
     root=Path("v22-public-layout");root.mkdir(exist_ok=False);evaluate(root)

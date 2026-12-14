@@ -12,7 +12,7 @@ from scripts.eval_v5_retrieval import CASES,fixture_rows,metrics
 from scripts.eval_v6_challenge import CASES as CHALLENGE,corpus
 from rag_quality_v4.chunking import STRATEGIES,build_chunks,coverage_report,expand_parents_balanced
 
-def retrieve(backend,emb,q,mode,k,rewrite=False):
+def retrieve(backend,emb,q,mode,k,rewrite=False,*,reranker=None):
     queries,composite=build_queries(q,rewrite)
     selected_mode=("keyword" if exact_terms(q) and not composite else "hybrid") if mode=="adaptive" else mode
     rows=[];vectors=keywords=0
@@ -25,7 +25,7 @@ def retrieve(backend,emb,q,mode,k,rewrite=False):
             rows.extend({**d,"query_index":i,"channel":"keyword","rank":j,"similarity":None,"keyword_score":score}
                         for j,(score,d) in enumerate(personal_bm25(personal_terms(query),backend.docs)[:8],1))
     chosen=select_personal(rows,queries,"vector" if selected_mode=="vector" else "full_hybrid",k=k,
-            strict_filter=True,variants=rewrite and not composite and len(queries)>1)
+            strict_filter=True,variants=rewrite and not composite and len(queries)>1,reranker=reranker)
     return chosen,vectors,keywords
 
 def grid(rows,cases):
