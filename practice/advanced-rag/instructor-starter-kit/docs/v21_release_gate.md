@@ -56,3 +56,6 @@ v32 15/15 PASS, backend 744, 12 browser configurations PASS. LOW 5 (3 disposable
 
 ### v34 measurement display correction
 Zero-call original lookup and abstention are no-generation, not a successful 800-token generation. Distinguish them in the performance panel, keep actual zero usage visible. Require keyed usage count to match admitted call count for completeness; legacy/replay mismatches remain incomplete rather than overclaiming. v34 verification pending; no automatic release approval.
+
+### v35 regression remediation
+v33 backend 747 passed / 1 failed: Gate C R08 requires identical same-version text across documents to deduplicate. Narrow version-aware deduplication to version/material/notice/text, preserving existing duplicate behavior and distinguishing different version numbers. No change to existing regression expectation; v35 CI pending.
