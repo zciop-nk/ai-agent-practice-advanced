@@ -1,0 +1,101 @@
+"""End-to-end public local retrieval + extractive QA evaluation.
+
+Same document-disjoint v26 cohort for paired comparison. Fixed thresholds,
+no tuning, no provider calls, no promotion. Negative labels are oracle-only.
+"""
+import hashlib,json,math,os
+from pathlib import Path
+from statistics import mean
+from time import perf_counter
+from scripts.eval_v25_dense import MODEL as E5_MODEL,E5,document_holdout
+from scripts.eval_v14_mrc_span import MODEL as QA_MODEL,load,norm
+from scripts.eval_v8_public import DATA_REV,answer_texts
+from scripts.eval_v16_policy_grid import retrieve
+from scripts.pdf_quality import chunk_pages
+from agentic.retrieval import LocalHashEmbeddings,LocalSearchBackend
+
+def best_candidate(q,rows,scorer,cache):
+    choices=[]
+    for rank,row in enumerate(rows,1):
+        key=(str(row["id"]),row["content"])
+        if key not in cache:cache[key]=scorer(q,row["content"])
+        pred=cache[key]
+        if pred is None:continue
+        a,b=pred["start"],pred["end"]
+        if (type(a) is not int or type(b) is not int or not 0<=a<b<=len(row["content"])
+            or pred["text"]!=row["content"][a:b] or not norm(pred["text"])
+            or not math.isfinite(pred["margin"])):
+            raise ValueError("invalid local QA span")
+        choices.append({**pred,"source":row["source"],"rank":rank})
+    return max(choices,key=lambda x:(x["margin"],-x["rank"])) if choices else None
+
+def item(pred,gold,source,negative):
+    return {"negative":negative,"margin":pred["margin"] if pred else None,
+        "text_exact":bool(pred and norm(pred["text"]) in gold),
+        "source_exact":bool(pred and pred["source"]==source),
+        "rank":pred["rank"] if pred else None}
+
+def summarize(items,threshold):
+    pos=[x for x in items if not x["negative"]]
+    neg=[x for x in items if x["negative"]]
+    accepted=lambda x:x["margin"] is not None and x["margin"]>=threshold
+    correct=lambda x:accepted(x) and x["text_exact"] and x["source_exact"]
+    if not pos or not neg:raise ValueError("positive and negative oracle cases required")
+    return {"threshold":threshold,"positive_cases":len(pos),"negative_oracle_cases":len(neg),
+        "grounded_exact_match":mean(correct(x) for x in pos),
+        "text_exact_match":mean(accepted(x) and x["text_exact"] for x in pos),
+        "false_abstention_rate":mean(not accepted(x) for x in pos),
+        "wrong_answer_rate":mean(accepted(x) and not correct(x) for x in pos),
+        "negative_oracle_answer_rate":mean(accepted(x) for x in neg)}
+
+def evaluate(rows,semantic,scorer):
+    chosen=document_holdout(rows)
+    docs={};cases=[]
+    for r in chosen:
+        source=hashlib.sha256(r["context"].encode()).hexdigest()
+        docs[source]=chunk_pages([(1,r["context"])],source,source,size=1000,step=800)
+        cases.append((r,source))
+    pool=[x for g in docs.values() for x in g]
+    hash_emb=LocalHashEmbeddings()
+    backends={"hash":(LocalSearchBackend(pool,hash_emb),hash_emb),
+              "semantic":(LocalSearchBackend(pool,semantic),semantic)}
+    policies={"hash_hybrid_k4":("hash","hybrid",4),"semantic_vector_k4":("semantic","vector",4),
+              "semantic_hybrid_k4":("semantic","hybrid",4),"semantic_hybrid_k2":("semantic","hybrid",2)}
+    out={n:[] for n in (*policies,"oracle_chunked")}
+    times=[];calls=0
+    for row,source in cases:
+        q=row["question"];negative=bool(row["is_impossible"])
+        gold={norm(a) for a in answer_texts(row) if norm(a)}
+        cache={};t=perf_counter()
+        oracle=best_candidate(q,docs[source],scorer,cache)
+        out["oracle_chunked"].append(item(oracle,gold,source,negative))
+        for name,(kind,mode,k) in policies.items():
+            if negative:
+                # Do not label retrieval across other documents as unanswerable.
+                out[name].append(item(oracle,gold,source,True))
+                continue
+            backend,encoder=backends[kind]
+            hits,_,_=retrieve(backend,encoder,q,mode,k)
+            pred=best_candidate(q,hits,scorer,cache)
+            out[name].append(item(pred,gold,source,False))
+        calls+=len(cache);times.append((perf_counter()-t)*1000)
+    return {"scope":"v26 document-disjoint public KLUE cohort; retrieved positives, shared oracle negatives; local extractive QA only",
+        "model":QA_MODEL,"embedding":E5_MODEL,"positive_cases":48,"negative_oracle_cases":24,
+        "scored_unique_chunk_question_pairs":calls,"mean_paired_workload_ms":mean(times),
+        "policies":{n:[summarize(v,t) for t in (0,10)] for n,v in out.items()},
+        "external_paid_calls":0,"promotion_allowed":False}
+
+def main():
+    if os.getenv("GITHUB_ACTIONS")!="true" or os.getenv("PUBLIC_MODEL_EVAL")!="1":raise RuntimeError("public CI only")
+    import torch
+    import pyarrow.parquet as pq
+    from huggingface_hub import hf_hub_download,snapshot_download
+    torch.set_num_threads(2)
+    data=hf_hub_download(repo_id="klue/klue",repo_type="dataset",revision=DATA_REV,filename="mrc/validation-00000-of-00001.parquet",token=False)
+    patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","sentencepiece.bpe.model","spm.model","model.safetensors","added_tokens.json","vocab.txt"]
+    paths=[snapshot_download(repo_id=m["repo"],revision=m["revision"],allow_patterns=patterns,token=False) for m in (E5_MODEL,QA_MODEL)]
+    os.environ["HF_HUB_OFFLINE"]="1"
+    report=evaluate(pq.read_table(data).to_pylist(),E5(paths[0]),load(paths[1]))
+    with Path("v28-retrieved-qa.json").open("x",encoding="utf-8") as f:json.dump(report,f,indent=2)
+    print(json.dumps(report,indent=2))
+if __name__=="__main__":main()

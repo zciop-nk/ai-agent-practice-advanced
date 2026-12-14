@@ -10,6 +10,8 @@ on:
       - 'practice/advanced-rag/instructor-starter-kit/scripts/pdf_table_review.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v24_rerank.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v25_dense.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v28_retrieved_qa.py'
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/adaptive_context_review.py'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/check_json_dependency.py'
       - 'practice/advanced-rag/instructor-starter-kit/requirements.txt'
       - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_v16_policy_grid.py'
@@ -154,3 +156,8 @@ jobs:
         with:
           name: v22-public-corpus
           path: practice/advanced-rag/instructor-starter-kit/v22-public-corpus.json
+      - run: python -m scripts.eval_v28_retrieved_qa
+      - uses: actions/upload-artifact@v4
+        with:
+          name: v28-retrieved-qa
+          path: practice/advanced-rag/instructor-starter-kit/v28-retrieved-qa.json
