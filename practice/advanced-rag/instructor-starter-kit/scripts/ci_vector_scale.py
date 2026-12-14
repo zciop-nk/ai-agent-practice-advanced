@@ -58,14 +58,14 @@ def main():
                 times={};ids={}
                 for exact in ((True,False) if i%2 else (False,True)):
                     with conn.transaction():ids[exact],times[exact]=query(conn,v,exact)
-                assert len(ids[True])==10 and len(set(ids[False]))==10
+                if not (len(ids[True])==10 and len(set(ids[False]))==10):raise RuntimeError("CI DB verification failed: check 1")
                 results.append({"exact_ms":times[True],"hnsw_ms":times[False],"recall":len(set(ids[True])&set(ids[False]))/10})
                 for ef in ((20,40,80,160) if i%2 else (160,80,40,20)):
                     with conn.transaction():found,ms=query(conn,v,False,ef)
                     sweep[ef].append((len(set(ids[True])&set(found))/10,ms))
             with conn.transaction():exact_plan=explain(conn,qs[0],True)
             with conn.transaction():hnsw_plan=explain(conn,qs[0],False)
-            assert "Seq Scan" in exact_plan and "Index Scan" in hnsw_plan
+            if not ("Seq Scan" in exact_plan and "Index Scan" in hnsw_plan):raise RuntimeError("CI DB verification failed: check 2")
             def concurrent(v):
                 t=perf_counter()
                 with psycopg.connect(**ARGS) as worker:
@@ -78,9 +78,9 @@ def main():
             for workers in (1,8):
                 start=perf_counter()
                 with ThreadPoolExecutor(max_workers=workers) as pool:sample=list(pool.map(concurrent,qs))
-                assert all(count==10 for count,_ in sample)
+                if not (all(count==10 for count,_ in sample)):raise RuntimeError("CI DB verification failed: check 3")
                 concurrency.append({"workers":workers,"requests":len(sample),"wall_ms":(perf_counter()-start)*1000,"median_ms":median(ms for _,ms in sample)})
-            assert all(count==10 for count,_ in parallel)
+            if not (all(count==10 for count,_ in parallel)):raise RuntimeError("CI DB verification failed: check 4")
             reports.append({"documents":n,"dimensions":dims,"queries":len(qs),"exact_ms_median":median(x["exact_ms"] for x in results),
                 "hnsw_ms_median":median(x["hnsw_ms"] for x in results),"hnsw_recall_at10":mean(x["recall"] for x in results),
                 "ef_search_sweep":{str(ef):{"recall_at10":mean(x[0] for x in items),"median_ms":median(x[1] for x in items)} for ef,items in sweep.items()},

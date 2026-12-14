@@ -64,7 +64,7 @@ def decode(raw,state):
         t=s.text.strip()
         if not t or "\n" in t or "\r" in t or "[" in t or "]" in t or "|" in t or re.search(r"[<>\x60]",t) or re.match(r"^\s*#|^\s*[-*+]\s",t):
             raise ValueError("non-plain fact")
-        if re.search(r"(?<=[.!?。])\s+[가-힣A-Za-z0-9]",t):raise ValueError("multiple factual sentences")
+        if re.search(r"(?:(?<=[.!?])\s+|(?<=[。！？])\s*)[^\W_]",t):raise ValueError("multiple factual sentences")
         visible_citations(t)
         if len(set(s.sources))!=len(s.sources) or not set(s.sources)<=aliases.keys():raise ValueError("unknown or duplicate alias")
         full=[aliases[x] for x in s.sources]

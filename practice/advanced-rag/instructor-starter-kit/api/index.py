@@ -634,6 +634,10 @@ def _query_result(body,result,started):
                 if isinstance(content, str) and content:
                     source["source_excerpt"] = content[:1600]
                     source["source_excerpt_truncated"] = len(content) > 1600
+            if result.get("answer_status")=="ABSTAIN":
+                from scripts.source_review import review_after_abstention
+                candidate=review_after_abstention(body.question,evidence)
+                if candidate is not None:out["source_review"]=candidate
     if body.live and os.getenv("RAG_PROFILE") == "1":
         out["usage"]["elapsed_ms"] = round(
             (perf_counter() - started) * 1000, 2

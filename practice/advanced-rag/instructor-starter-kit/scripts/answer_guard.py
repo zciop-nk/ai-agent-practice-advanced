@@ -136,14 +136,14 @@ def validate_coverage(text):
         for m in group.finditer(line):
             segment=line[pos:m.start()]
             segment=re.sub(r"^\s*(?:>\s*)?(?:[-+*]|\d+[.)])\s+","",segment)
-            if not re.search(r"[가-힣A-Za-z0-9]",segment):
+            if not re.search(r"[^\W_]",segment):
                 raise ValueError("citation without body")
             # Separate sentences must each carry a citation; table rows use row-level coverage.
-            if "|" not in line and re.search(r"(?<=[.!?。])\s+[가-힣A-Za-z0-9]",segment):
+            if "|" not in line and re.search(r"(?:(?<=[.!?])\s+|(?<=[。！？])\s*)[^\W_]",segment):
                 raise ValueError("uncited sentence before citation")
             body_count+=1
             pos=m.end()
-        if re.search(r"[가-힣A-Za-z0-9]",line[pos:]):
+        if re.search(r"[^\W_]",line[pos:]):
             raise ValueError("uncited answer text")
     if not body_count:
         raise ValueError("missing cited body")

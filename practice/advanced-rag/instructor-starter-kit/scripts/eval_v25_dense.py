@@ -62,14 +62,15 @@ def evaluate(rows,semantic):
     return {"scope":"24 new answerable KLUE cases, public dense model, fixed existing heuristic gate; not OpenAI or industrial safety answer accuracy",
             "model":MODEL,"excluded_prior":216,"chunks":len(pool),"warmup":1,"repeats":3,
             "index_build_ms":{k:v[2] for k,v in backends.items()},"policies":report,"promotion_allowed":False}
-def document_holdout(rows, *, positive=48, negative=24, prior_per_class=132):
+def document_holdout(rows, *, positive=48, negative=24, prior_per_class=132, exclude_contexts=()):
     """Disjoint GUIDs AND normalized original contexts, one case per context."""
     def key(row):
         return hashlib.sha256(" ".join(row["context"].split()).encode()).hexdigest()
     prior=sample(rows,"is_impossible",prior_per_class,[False,True])
-    used={key(r) for r in prior}
+    used={key(r) for r in prior}|{key(r) for r in exclude_contexts}
     selected=[]
     for label,count in ((False,positive),(True,negative)):
+        if count==0:continue
         eligible=sorted((r for r in rows if r["is_impossible"]==label),
                         key=lambda r:hashlib.sha256(r["guid"].encode()).digest())
         found=0
@@ -200,6 +201,8 @@ def main():
     semantic=E5(path)
     result=evaluate(rows,semantic)
     result["document_holdout"]=evaluate_document_holdout(rows,semantic)
+    from scripts.eval_v31_small_chunks import evaluate_small_chunks
+    result["fresh_small_chunks"]=evaluate_small_chunks(rows,semantic)
     with Path("v25-dense-comparison.json").open("x",encoding="utf-8") as f:json.dump(result,f,indent=2)
     print(json.dumps({**result,"policies":{k:{a:b for a,b in v.items() if a!="items"} for k,v in result["policies"].items()}},indent=2))
 if __name__=="__main__":main()

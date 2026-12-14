@@ -153,12 +153,18 @@ class LocalSearchBackend:
         self.docs = [_row_doc(d) for d in corpus]
         self.emb = embeddings or LocalHashEmbeddings()
         self.vecs = self.emb.embed_documents([strip_notice(d["content"], d.get("notice")) for d in self.docs])
+        if len(self.vecs)!=len(self.docs):raise ValueError("local embedding count mismatch")
+        self.dimension=len(self.vecs[0]) if self.vecs else None
+        if self.vecs and (not self.dimension or any(len(v)!=self.dimension or not all(math.isfinite(x) for x in v) for v in self.vecs)):
+            raise ValueError("invalid local embedding dimensions or values")
 
     def search(self, vector: list[float] | None, terms: list[str], k: int, materials: list[str] | None = None,
                keyword: bool = True) -> list[dict]:
         pool = [(d, v) for d, v in zip(self.docs, self.vecs) if materials is None or d.get("material") in materials]
         rows = []
         if vector is not None:
+            if not vector or (self.dimension is not None and len(vector)!=self.dimension) or not all(math.isfinite(x) for x in vector):
+                raise ValueError("invalid local query embedding")
             scored = sorted(((sum(a * b for a, b in zip(vector, v)), d) for d, v in pool), key=lambda x: (-x[0], x[1]["id"]))
             rows += [{**d, "channel": "vector", "rank": i + 1, "similarity": s, "keyword_score": None}
                      for i, (s, d) in enumerate(scored[:k])]

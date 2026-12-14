@@ -8,7 +8,9 @@ from scripts.eval_v8_pdf_public import URL,BLOB
 
 def evaluate(root):
     out={}
-    for name,blob in (("table-curves-example.pdf",BLOB),("figure_structure.pdf","2a90e125c8490a11d9df4655d968b4e3d56ce8b9"),("image_structure.pdf","563b7a65efe54f0b25afb1c15c40a401ff6bbb6b")):
+    for name,blob in (("table-curves-example.pdf",BLOB),("figure_structure.pdf","2a90e125c8490a11d9df4655d968b4e3d56ce8b9"),("image_structure.pdf","563b7a65efe54f0b25afb1c15c40a401ff6bbb6b"),
+                      ("federal-register-2020-17221.pdf","f2b551e882cf623035d3f15c1b3d4f2c8020d4b4"),
+                      ("annotations-rotated-90.pdf","fd7220d699b184e078b93053fec19fdf0e9b5357")):
         data=fetch_public_pdf(URL.rsplit("/",1)[0]+"/"+name,blob)
         with tempfile.TemporaryDirectory() as tmp:
             path=Path(tmp)/name;path.write_bytes(data)
@@ -46,7 +48,7 @@ def evaluate(root):
                     "figure_review":figure_pages[i-1]["status"],"vector_figures":len(figure_pages[i-1]["figures"])})
             manual_cells=visual_labels(alternate) if name=="table-curves-example.pdf" else None
             out[name]={"blob":blob,"regions":p["regions"],"images":images[1],"cells":cell_text,"captions":captions,"vector_figure_candidates":vector_figures,
-                       "page_reviews":page_reports,"manual_cells":manual_cells,"chart_conflicts":sum(t["classification"]=="CHART_CONFLICT_REVIEW" for x in alternate if x["page"]==1 for t in x["tables"]),"manual_chart_label_match":any(v["caption_text"]=="Figure 1: Chart" and v["bar_count"]>=6 for v in vector_figures) if name=="figure_structure.pdf" else None,
+                       "page_reviews":page_reports,"manual_cells":manual_cells,"chart_conflicts":sum(t.get("classification")=="CHART_CONFLICT_REVIEW" for x in alternate if x["page"]==1 for t in x["tables"]),"manual_chart_label_match":any(v["caption_text"]=="Figure 1: Chart" and v["bar_count"]>=6 for v in vector_figures) if name=="figure_structure.pdf" else None,
                        "alternate_review":alternate,"table_candidate_counts":candidate_counts(alternate),"alternate_table_count":sum(len(x["tables"]) for x in alternate),
                        "alternate_cell_count":sum(len(t["cells"]) for x in alternate for t in x["tables"])}
             if name=="table-curves-example.pdf":

@@ -31,6 +31,13 @@ def best_candidate(q,rows,scorer,cache,*,rank_penalty=0.0):
         choices.append({**pred,"source":row["source"],"rank":rank})
     return max(choices,key=lambda x:(x["margin"]-rank_penalty*(x["rank"]-1),-x["rank"])) if choices else None
 
+def staged_candidate(q,rows,scorer,*,threshold=10):
+    if not math.isfinite(threshold):raise ValueError("invalid early threshold")
+    cache={}
+    early=best_candidate(q,rows[:2],scorer,cache)
+    if early and early["margin"]>=threshold:return early,len(cache)
+    return best_candidate(q,rows,scorer,cache),len(cache)
+
 def item(pred,gold,source,negative):
     return {"negative":negative,"margin":pred["margin"] if pred else None,
         "text_exact":bool(pred and norm(pred["text"]) in gold),
@@ -95,7 +102,34 @@ def evaluate(rows,semantic,scorer):
         if negative:
             for name in variants:out[name].append(item(oracle,gold,source,True))
         calls+=len(cache);times.append((perf_counter()-t)*1000)
+    fresh=document_holdout(rows,positive=12,negative=0,exclude_contexts=chosen)
+    fresh_docs={};fresh_cases=[]
+    for row in fresh:
+        source=hashlib.sha256(row["context"].encode()).hexdigest()
+        fresh_docs[source]=chunk_pages([(1,row["context"])],source,source,size=1000,step=800)
+        fresh_cases.append((row,source))
+    fresh_backend=LocalSearchBackend([r for group in fresh_docs.values() for r in group],semantic)
+    paired=[]
+    for i,(row,source) in enumerate(fresh_cases):
+        q=row["question"];gold={norm(a) for a in answer_texts(row) if norm(a)}
+        hits,_,_=retrieve(fresh_backend,semantic,q,"hybrid",4)
+        obs={}
+        for policy in (("full","staged") if i%2==0 else ("staged","full")):
+            start=perf_counter()
+            if policy=="full":
+                cache={};candidate=best_candidate(q,hits,scorer,cache);n=len(cache)
+            else:candidate,n=staged_candidate(q,hits,scorer)
+            elapsed=(perf_counter()-start)*1000
+            info=item(candidate,gold,source,False)
+            obs[policy]={"ms":elapsed,"pairs":n,"correct":info["text_exact"] and info["source_exact"] and info["margin"] is not None and info["margin"]>=10,
+                "returned":info["margin"] is not None and info["margin"]>=10}
+        paired.append(obs)
+    real_stage={"cases":len(paired),"threshold":10,"scope":"fresh positive contexts, 12-document retrieval pool, local QA stage only",
+        "policies":{p:{"mean_ms":mean(x[p]["ms"] for x in paired),"pairs":sum(x[p]["pairs"] for x in paired),
+            "correct":sum(x[p]["correct"] for x in paired),"wrong":sum(x[p]["returned"] and not x[p]["correct"] for x in paired)} for p in ("full","staged")},
+        "lost_correct":sum(x["full"]["correct"] and not x["staged"]["correct"] for x in paired),"promotion_allowed":False}
     return {"scope":"v26 document-disjoint public KLUE cohort; retrieved positives, shared oracle negatives; local extractive QA only",
+        "actual_staged_fresh":real_stage,
         "model":QA_MODEL,"embedding":E5_MODEL,"positive_cases":48,"negative_oracle_cases":24,
         "scored_unique_chunk_question_pairs":calls,"mean_paired_workload_ms":mean(times),
         "policies":{n:[summarize(v,t) for t in (0,10)] for n,v in out.items()},

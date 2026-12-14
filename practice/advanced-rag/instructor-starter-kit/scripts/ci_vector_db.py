@@ -38,8 +38,9 @@ def main():
     def run(conn,hybrid=False):
         with conn.cursor() as c:c.execute("SET LOCAL ROLE ax2_vec_ci_user")
         result=search_hybrid_on(conn,"ax2_vec_ci",[query],[["vpn-01"]],4) if hybrid else search_on(conn,"ax2_vec_ci",[query],4)
-        assert result[0]["id"]=="fixture-000"
-        if hybrid:assert [x["id"] for x in result if x["channel"]=="keyword"]==["fixture-000"]
+        if not (result[0]["id"]=="fixture-000"):raise RuntimeError("CI DB verification failed: check 1")
+        if hybrid:
+            if not ([x["id"] for x in result if x["channel"]=="keyword"]==["fixture-000"]):raise RuntimeError("CI DB verification failed: check 2")
         return result
     cold=[];warm=[];hybrid=[]
     for _ in range(5):
@@ -49,7 +50,8 @@ def main():
     with psycopg.connect(**args) as conn:
         for _ in range(5):
             t=perf_counter()
-            with conn.transaction():assert run(conn)==reference
+            with conn.transaction():
+                if not (run(conn)==reference):raise RuntimeError("CI DB verification failed: check 3")
             warm.append((perf_counter()-t)*1000)
             t=perf_counter()
             with conn.transaction():run(conn,True)
@@ -66,9 +68,9 @@ def main():
             {"id":"fixture-000","page":1,"content":"VPN-01 안전 기록"},
             {"id":"fixture-001","page":1,"content":"intentionally different"},
             {"id":"missing","page":1,"content":"missing"}])
-        assert preflight["read_only"] and preflight["registered_chunks"]==128
-        assert preflight["exact_content_page_matches"]==1 and preflight["content_page_mismatches"]==1 and preflight["missing_pdf_chunk_ids"]==1
-        assert preflight["pdf_match_status"]=="DIFFERENT"
+        if not (preflight["read_only"] and preflight["registered_chunks"]==128):raise RuntimeError("CI DB verification failed: check 4")
+        if not (preflight["exact_content_page_matches"]==1 and preflight["content_page_mismatches"]==1 and preflight["missing_pdf_chunk_ids"]==1):raise RuntimeError("CI DB verification failed: check 5")
+        if not (preflight["pdf_match_status"]=="DIFFERENT"):raise RuntimeError("CI DB verification failed: check 6")
     with psycopg.connect(**args) as conn:
         try:inspect_readonly(conn,"ax2_vec_ci",[])
         except ValueError:pass
