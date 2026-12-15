@@ -447,8 +447,8 @@ def answer_execution(s):
     original={str(row["id"]):row for row in s.get("evidence",[])}
     selected=prepared.get("evidence",[])
     full=[original[str(row["id"])] for row in selected]
-    if any(row["content"]!=source["content"] for row,source in zip(selected,full)):
-        prepared={**prepared,"verification_evidence":full}
+    if len(selected)!=len(original) or any(row["content"]!=source["content"] for row,source in zip(selected,full)):
+        prepared={**prepared,"verification_evidence":list(original.values())}
     kwargs=reasoning_kwargs(prepared.get("answer_policy"))
     if kwargs:stats["reasoning_effort"]=kwargs["reasoning_effort"]
     return prepared,cap,stats,kwargs
