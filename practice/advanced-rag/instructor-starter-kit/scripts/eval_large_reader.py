@@ -94,6 +94,16 @@ def main():
     patterns=["config.json","tokenizer.json","tokenizer_config.json","special_tokens_map.json","model.safetensors","vocab.txt","sentencepiece.bpe.model","spm.model","added_tokens.json"]
     paths=[snapshot_download(repo_id=m["repo"],revision=m["revision"],allow_patterns=patterns,token=False) for m in (E5_MODEL,*MODELS)]
     os.environ["HF_HUB_OFFLINE"]="1"
+    # Fail early on tokenizer conversion or missing offset dependencies, before scoring other readers.
+    from transformers import AutoTokenizer
+    for model,path in zip(MODELS,paths[1:]):
+        tokenizer=AutoTokenizer.from_pretrained(path,local_files_only=True,trust_remote_code=False,use_fast=True)
+        if not tokenizer.is_fast:raise ValueError("offset tokenizer required: "+model["repo"])
+        probe=tokenizer("수도는 어디인가?", "서울은 대한민국의 수도이다.", return_offsets_mapping=True)
+        if not any(seq==1 and b>a for seq,(a,b) in zip(probe.sequence_ids(),probe["offset_mapping"])):
+            raise ValueError("context offset preflight failed: "+model["repo"])
+        print("tokenizer preflight PASS: "+model["repo"],flush=True)
+        del tokenizer
     rows=pq.read_table(data).to_pylist()
     paired=document_holdout(rows);fresh=document_holdout(rows,positive=12,negative=6,exclude_contexts=paired)
     semantic=E5(paths[0])

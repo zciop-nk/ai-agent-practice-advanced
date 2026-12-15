@@ -189,7 +189,7 @@ def evaluate(cases,generator,policy,*,batch_size=2):
             if out<0 or out>MAX_NEW or (policy=="budget" and inp+out>LIMIT):raise ValueError("invalid token measurement")
             result=parse(text,rows,truncated=cut)
             items.append(assess(c,rows,result,input_tokens=inp,output_tokens=out,elapsed=ms))
-        if len(items)%12==0 or len(items)==len(cases):print(f"{policy}: {len(items)}/{len(cases)} cases",flush=True)
+        print(f"{policy}: {len(items)}/{len(cases)} cases",flush=True)
     return {"scope":"same v42 KLUE positives with hybrid K4 and oracle negatives; actual local generation, not paid LIVE or semantic proof",
             "model":MODEL,"embedding":E5_MODEL,"policy":policy,"data_revision":DATA_REV,
             "decoding":"greedy, non-thinking, max 64 generated tokens, strict literal answer and source",
