@@ -1,0 +1,42 @@
+name: Starter Kit learned Korean answer ranking
+on:
+  pull_request:
+    paths:
+      - 'practice/advanced-rag/instructor-starter-kit/scripts/eval_learned_ranker.py'
+      - 'practice/advanced-rag/instructor-starter-kit/tests/test_learned_ranker.py'
+      - '.github/workflows/starter-kit-learned-ranker.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  learned-ranker:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: practice/advanced-rag/instructor-starter-kit
+    env:
+      PUBLIC_MODEL_EVAL: '1'
+      PYTHON_DOTENV_DISABLED: '1'
+      HF_HUB_DISABLE_IMPLICIT_TOKEN: '1'
+      HF_HUB_DISABLE_TELEMETRY: '1'
+      HF_HUB_DISABLE_XET: '1'
+      LANGSMITH_TRACING: 'false'
+      LIVE_ENABLED: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: python -m pip install -r requirements-dev.txt
+      - run: python -m pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cpu
+      - run: python -m pip install transformers==4.51.3 pyarrow==20.0.0 sentencepiece==0.2.0 huggingface_hub==0.30.2
+      - run: python -m pip check
+      - run: python -m pytest -q tests/test_learned_ranker.py
+      - run: python -m scripts.eval_learned_ranker
+      - uses: actions/upload-artifact@v4
+        with:
+          name: learned-ranker
+          path: practice/advanced-rag/instructor-starter-kit/learned-ranker.json

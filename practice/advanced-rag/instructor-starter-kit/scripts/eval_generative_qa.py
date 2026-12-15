@@ -120,8 +120,8 @@ def summarize(items):
         "mean_retrieval_ms":mean(x["retrieval_ms"] for x in pos),
         "status_counts":dict(Counter(x["status"] for x in items))}
 
-def prepare_cases(rows,semantic):
-    chosen=document_holdout(rows)
+def prepare_cases(rows,semantic,*,chosen=None):
+    chosen=document_holdout(rows) if chosen is None else list(chosen)
     docs={}
     for row in chosen:
         source=hashlib.sha256(row["context"].encode()).hexdigest()
