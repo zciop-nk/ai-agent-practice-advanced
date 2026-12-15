@@ -34,13 +34,14 @@ def best_span(context,offsets,sequence_ids,starts,ends,cls_index,*,max_tokens=32
 
 def top_spans(context,offsets,sequence_ids,starts,ends,cls_index,*,limit=6,max_tokens=32):
     """Bounded alternate exact spans, with the same raw score and stable tie order."""
-    import heapq
     if type(limit) is not int or not 1<=limit<=8:raise ValueError("invalid shortlist limit")
     if not len(offsets)==len(sequence_ids)==len(starts)==len(ends) or not 0<=cls_index<len(starts):raise ValueError("invalid span scores")
     starts=[float(x) for x in starts];ends=[float(x) for x in ends]
     if not all(math.isfinite(x) for x in [*starts,*ends]):raise ValueError("nonfinite span scores")
     null=starts[cls_index]+ends[cls_index]
-    heap=[];seen=set()
+    # At most limit entries. Multiple subword positions may map to the same
+    # character interval; retain the highest score, not the first occurrence.
+    ranked={};worst=None
     for i,seq in enumerate(sequence_ids):
         if seq!=1:continue
         a=offsets[i][0]
@@ -48,17 +49,20 @@ def top_spans(context,offsets,sequence_ids,starts,ends,cls_index,*,limit=6,max_t
         for j in range(i,min(len(sequence_ids),i+max_tokens)):
             if sequence_ids[j]!=1:break
             b=offsets[j][1]
-            if not a<b<=len(context) or (a,b) in seen:continue
+            if not a<b<=len(context):continue
             value=starts[i]+ends[j]-null
             key=(value,-i,-j)
-            if len(heap)>=limit and key<=heap[0][:3]:continue
+            old=ranked.get((a,b))
+            if old is not None and key<=old[:3]:continue
+            if old is None and len(ranked)>=limit:
+                if key<=ranked[worst][:3]:continue
             text=context[a:b]
             if not norm(text):continue
-            seen.add((a,b))
-            entry=(*key,a,b,text)
-            if len(heap)<limit:heapq.heappush(heap,entry)
-            else:heapq.heapreplace(heap,entry)
-    return [{"start":a,"end":b,"text":text,"margin":value} for value,_,_,a,b,text in sorted(heap,reverse=True)]
+            if old is None and len(ranked)>=limit:del ranked[worst]
+            ranked[(a,b)]=(*key,a,b,text)
+            if len(ranked)==limit:worst=min(ranked,key=lambda pos:ranked[pos][:3])
+    return [{"start":a,"end":b,"text":text,"margin":value} for value,_,_,a,b,text in sorted(ranked.values(),reverse=True)]
+
 
 def load(path,*,shortlist=1):
     from transformers import AutoTokenizer,AutoModelForQuestionAnswering
