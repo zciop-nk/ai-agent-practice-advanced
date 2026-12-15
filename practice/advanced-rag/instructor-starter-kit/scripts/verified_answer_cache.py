@@ -63,7 +63,7 @@ def cached_result(key,prior,sent,cap,stats):
     if stats.get("chat_budget"):
         stats={**stats,"chat_budget":{**stats["chat_budget"],"status":"CACHE_NO_GENERATION","actual_chat_tokens":0}}
     return {**result,"usage":{**prior,"llm_calls":prior.get("llm_calls",0),
-            "http_requests":{**sent,"llm":0},"input_tokens":0,"output_tokens":0,
+            "http_requests":{**sent,"llm":sent.get("llm",0)},"input_tokens":0,"output_tokens":0,
             "reasoning_tokens":0,"cached_input_tokens":0,"max_output_tokens":cap,
             "answer_cache_hit":True,"truncated":False,"empty_answer":False,**({"answer_policy":stats} if stats else {})}}
 

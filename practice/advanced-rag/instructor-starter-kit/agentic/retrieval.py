@@ -220,6 +220,8 @@ class SupabaseSearchBackend:
         use_sql_kw = keyword and self.keyword == "pg_trgm"
         rows = self._rpc("poc_match_hybrid", {"query_embedding": vector, "query_terms": terms if use_sql_kw else [],
                                               "match_count": k, "p_materials": materials, "include_legacy": materials is None})
+        if materials is not None and any(r.get("material") not in materials for r in rows):
+            raise ValueError("search RPC material scope mismatch")
         if keyword and self.keyword == "bm25" and terms:
             # Never reuse a corpus loaded under a different material scope.
             scope = None if materials is None else tuple(sorted(set(materials)))
