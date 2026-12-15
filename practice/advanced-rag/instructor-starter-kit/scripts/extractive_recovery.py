@@ -16,6 +16,10 @@ def recover(state):
     if len(prompt_ids)!=len(state["evidence"]):return None
     verification_ids=[str(r["id"]) for r in evidence]
     if len(set(verification_ids))!=len(verification_ids) or not prompt_ids<=set(verification_ids):return None
+    # Verify original metadata too; compressed prompt rows must not erase scope.
+    originals={str(r["id"]):r for r in evidence}
+    if any(r.get("material")!=originals[str(r["id"])].get("material") or
+           r.get("notice")!=originals[str(r["id"])].get("notice") for r in state["evidence"]):return None
     parts=plan(state["question"],max_parts=3)
     found=[];ids=[]
     for part in parts:
@@ -29,7 +33,8 @@ def recover(state):
             for line in re.split(r"\n+|(?<=[.!?。])\s+",content):
                 text=excerpt(part.query,{"content":line})
                 if not text:continue
-                if UNTRUSTED.search(content) or QUALIFIER.search(content) or "[" in text or "]" in text:
+                if (row.get("material")=="synthetic" or row.get("notice") or UNTRUSTED.search(content)
+                    or QUALIFIER.search(content) or "[" in text or "]" in text):
                     unsafe=True;continue
                 matches.setdefault(text,[]).append(str(row["id"]))
         # Different matching sentences can represent conflicting quantities or applicability.

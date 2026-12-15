@@ -438,6 +438,8 @@ def answer_execution(s):
         cap=output_cap(cap)
     if os.getenv("RAG_ANSWER_CHAIN","legacy").strip().lower()!="lcel":
         return s,cap,{},{}
+    ids=[str(row["id"]) for row in s.get("evidence",[])]
+    if len(ids)!=len(set(ids)):raise ValueError("duplicate evidence IDs before answer preparation")
     prepared,cap,stats=prepare(s,cap)
     from scripts.total_chat_budget import allocate
     prepared,cap,stats=allocate(prepared,cap,stats)
@@ -524,8 +526,9 @@ async def async_specialist(s: State):
             result.update(answer_status="ABSTAIN", cited_source_ids=[],verification_status="NOT_APPLICABLE",
                 usage={**(s.get("usage") or {}),"answer_cache_hit":False,"truncated":False,"empty_answer":False})
         return result
+    import asyncio
     from scripts.direct_excerpt import lookup
-    direct=lookup(s)
+    direct=await asyncio.to_thread(lookup,s)
     if direct is not None:return direct
     from langchain_openai import ChatOpenAI
     import json
@@ -535,8 +538,10 @@ async def async_specialist(s: State):
     if chain_mode not in ("legacy", "lcel"):
         raise ValueError("invalid RAG_ANSWER_CHAIN")
     original=s
-    s,cap,policy_stats,model_kwargs=answer_execution(s)
-    if not s.get("evidence"):return budget_recovery(original,policy_stats) or budget_abstention(s,policy_stats)
+    s,cap,policy_stats,model_kwargs=await asyncio.to_thread(answer_execution,s)
+    if not s.get("evidence"):
+        recovered=await asyncio.to_thread(budget_recovery,original,policy_stats)
+        return recovered or budget_abstention(s,policy_stats)
     from scripts.verified_answer_cache import cache_key,cached_result,store_result
     key=cache_key(s,cap,model_kwargs)
     hit=cached_result(key,prior,sent,cap,policy_stats)

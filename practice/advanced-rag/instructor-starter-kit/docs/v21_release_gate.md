@@ -98,3 +98,6 @@ bc86c92 all 20 jobs PASS, backend 783/783. Free generation 11/48 exact full; con
 
 ### CI execution repair, no new model policy
 At 0a8b676 19/21 jobs passed, backend 786/786. Larger reader failed converting XLM-RoBERTa fast tokenizer because protobuf was absent, after both base readers finished 90 cases each. Pin protobuf 6.33.6 in larger-reader CI only, check the dependency and test actual local Korean context offsets for all three tokenizers before any full evaluation. Allow 90 minutes for larger reader. Generative budget job cancelled by its 40-minute limit after 12/72 cases, despite successful model load and all four regressions; increase job timeout to 180 minutes (observed first 12 took ~20 min) and emit progress every batch. No cases removed, no check bypassed, no model weights, thresholds, scoring, product defaults or runtime dependencies changed. New CI pending; timeout adjustment does not establish improved inference speed or accuracy.
+
+### Post-merge v8 follow-up
+PR14 merged at 4becfbd with 21/21 CI and 786 backend tests. Larger reader union 42/48 vs prior 39/48, fresh unchanged 10/12; fusion 25/48 vs 26/48 baseline. No candidate promoted. See docs/v8_post_merge_review.md for five focused runtime review fixes and independent train-split adaptation, plus remaining gates. New results pending.
