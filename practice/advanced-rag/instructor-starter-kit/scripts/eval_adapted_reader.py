@@ -83,7 +83,7 @@ def encode_training(tokenizer,row):
                 "start_positions":labels[0],"end_positions":labels[1]}
     return None
 
-def fit(path,rows,target):
+def fit(path,rows,target,*,encoder=encode_training):
     import torch
     from transformers import AutoTokenizer,AutoModelForQuestionAnswering
     torch.manual_seed(SEED);rng=random.Random(SEED)
@@ -92,7 +92,7 @@ def fit(path,rows,target):
     if not tokenizer.is_fast or model.config.model_type!="bert":raise ValueError("expected fast BERT reader")
     examples=[];counts={"positive":0,"negative":0,"unrepresentable":0}
     for row in rows:
-        ex=encode_training(tokenizer,row)
+        ex=encoder(tokenizer,row)
         if ex is None:counts["unrepresentable"]+=1;continue
         examples.append(ex);counts["negative" if row["is_impossible"] else "positive"]+=1
     if counts["positive"]<POSITIVE*.8 or counts["negative"]!=NEGATIVE:raise ValueError("training label coverage too low")

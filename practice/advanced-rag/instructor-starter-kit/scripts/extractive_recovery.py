@@ -27,7 +27,7 @@ def recover(state):
         matches={}
         unsafe=False
         for row in evidence:
-            if str(row["id"]) not in prompt_ids:continue
+            # Dropped original rows can still contradict a proposed recovery.
             content=strip_notice(row.get("content") or row.get("text") or "",row.get("notice"))
             # Scan every sentence, not only first match in first row.
             for line in re.split(r"\n+|(?<=[.!?。])\s+",content):
