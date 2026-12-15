@@ -9,7 +9,7 @@ import re
 import time
 from pathlib import Path
 from .cases import CASES, FACT_QUESTION_OVERRIDES, PDF_SHA256
-from .chunking import build_chunks, expand_parents, contained_tails
+from .chunking import build_chunks, expand_context, contained_tails
 
 
 def norm(s):
@@ -40,7 +40,7 @@ def evaluate(rows, parents, strategy, context_budget):
     searches = 0
     for qid, q, gold, facts in CASES:
         selected = retrieve(q); searches += 1
-        context = expand_parents(selected, rows, parents, max_chars=context_budget) if parents else selected
+        context = expand_context(selected, rows, parents, max_chars=context_budget) if parents else selected
         selected_chars += sum(len(r['content']) for r in selected)
         context_chars += sum(len(r['content']) for r in context)
         pages = [r['page'] for r in selected]
@@ -54,7 +54,7 @@ def evaluate(rows, parents, strategy, context_budget):
         if facts:
             if qid in FACT_QUESTION_OVERRIDES:
                 selected = retrieve(FACT_QUESTION_OVERRIDES[qid]); searches += 1
-                context = expand_parents(selected, rows, parents, max_chars=context_budget) if parents else selected
+                context = expand_context(selected, rows, parents, max_chars=context_budget) if parents else selected
             ok = expanded_ok = 0
             for page, phrase in facts:
                 fact_total += 1
@@ -96,7 +96,7 @@ def main(argv=None):
     chosen = selection.chosen
     pages = [(p.page,p.text) for p in chosen.result.pages]
     configs = [('legacy', s, o) for s,o in [(1000,200),(800,160),(600,120),(400,80),(300,60)]]
-    configs += [('fixed',800,160),('fixed',400,80),('boundary',400,80),('boundary',300,60),('parent_child',400,80),('parent_child',300,60)]
+    configs += [('fixed',800,160),('fixed',400,80),('boundary',400,80),('boundary',300,60),('parent_child',400,80),('parent_child',300,60),('bounded_parent',400,80),('bounded_parent',300,60)]
     results = []
     for name,size,overlap in configs:
         if name == 'legacy':
@@ -115,7 +115,7 @@ def main(argv=None):
     report = dict(schema='rag-quality-v4.1',pdf_sha256=digest,parser=chosen.parser,parser_version=chosen.version,
                   layout_notes=[f'p{p.page}:{n}' for p in chosen.result.pages for n in p.notes],
                   context_budget=args.context_budget,external_api_calls=0,db_writes=0,
-                  limitations=['single development PDF','local hash embeddings, not semantic embeddings','literal phrase coverage, not answer correctness','E15 document-wide question excluded from retrieval benchmark','parent expansion is page-level, not layout-aware'],results=results)
+                  limitations=['single development PDF','local hash embeddings, not semantic embeddings','literal phrase coverage, not answer correctness','E15 document-wide question excluded from retrieval benchmark','legacy parents are page-level; bounded parents use same-page character windows, not layout semantics'],results=results)
     args.report.parent.mkdir(parents=True,exist_ok=True)
     with args.report.open('x',encoding='utf-8') as f:
         json.dump(report,f,ensure_ascii=False,indent=2)

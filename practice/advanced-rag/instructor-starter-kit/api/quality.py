@@ -32,7 +32,7 @@ def run(body:QualityQuery):
         if not body.document_ids or not set(body.document_ids)<=known:
             raise HTTPException(422,"Select existing synthetic documents")
         rows=[r for r in rows if (r.get("document_id") or r["source"]) in body.document_ids]
-    return query(body.question,rows,strategy=body.strategy)
+    return query(body.question,rows,strategy=body.strategy,review_candidates=True,review_windows=True)
 
 
 @router.get("/evaluate")
@@ -53,4 +53,15 @@ def document_detail(document_id: str):
 def retrieval_evaluation():
     """Fixed synthetic source/page benchmark; no provider or DB."""
     from scripts.eval_v5_retrieval import evaluate
+    return {"mode":"OFFLINE",**evaluate()}
+
+@router.get("/combination-evaluate")
+def combination_evaluation():
+    from scripts.eval_v7_combinations import evaluate
+    return evaluate()
+
+
+@router.get("/answer-evaluate")
+def answer_evaluate():
+    from scripts.eval_v7_answers import evaluate
     return {"mode":"OFFLINE",**evaluate()}

@@ -34,6 +34,10 @@ export default function AnswerMarkdown({
                   const target = document.getElementById(href.slice(1));
                   if (!target) return;
                   event.preventDefault();
+                  // Open any collapsed evidence group before focus/scroll.
+                  for(let parent=target.parentElement;parent;parent=parent.parentElement){
+                    if(parent.tagName==="DETAILS")parent.open=true;
+                  }
                   const preview=target.querySelector("details.source-preview");
                   if(preview) preview.open=true;
                   target.scrollIntoView({block:"nearest",behavior:"instant"});

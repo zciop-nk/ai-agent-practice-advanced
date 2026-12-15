@@ -96,7 +96,7 @@ def vector_literal(v):
         raise ValueError("Zero vector")
     return "["+",".join(str(x) for x in v)+"]"
 
-def store(rows):
+def store(rows,*,parents=False):
     values=[(r["id"],r["source"],r["page"],r["content"],vector_literal(r["embedding"])) for r in rows]
     with connection() as (conn,schema):
         with conn.cursor() as cur:
@@ -104,6 +104,18 @@ def store(rows):
                 VALUES (%s,%s,%s,%s,%s::extensions.vector)
                 ON CONFLICT(id) DO UPDATE SET source=EXCLUDED.source,page=EXCLUDED.page,
                 content=EXCLUDED.content,embedding=EXCLUDED.embedding""").format(sql.Identifier(schema)),values)
+        if parents:
+            from scripts.personal_parents import replace_on
+            return replace_on(conn,schema,rows)
+
+def parent_preflight():
+    from scripts.personal_parents import verify_tables
+    with connection() as (conn,schema):
+        with conn.cursor() as cur:verify_tables(cur,schema)
+
+def read_parent_neighbors(ids):
+    from scripts.personal_parents import read_on
+    with connection() as (conn,schema):return read_on(conn,schema,ids)
 
 def _validated_vectors(vectors, k):
     if not 1<=k<=10 or not 1<=len(vectors)<=4:
@@ -189,3 +201,13 @@ def search_hybrid(vectors,term_lists,k=4):
     _validated_vectors(vectors,k)
     with connection() as (conn,schema):
         return search_hybrid_on(conn,schema,vectors,term_lists,k)
+
+def read_adjacent(ids):
+    """동일 개인 스키마 내 정확한 기존 ID만 읽는다. 최대 16개, 쓰기 없음."""
+    from scripts.neighbor_context import ID
+    if not 1<=len(ids)<=16 or any(not isinstance(i,str) or not ID.fullmatch(i) for i in ids):
+        raise ValueError("invalid adjacent IDs")
+    with connection() as (conn,schema):
+        with conn.cursor(row_factory=dict_row) as cur:
+            cur.execute(sql.SQL("SELECT id,source,page,content FROM {}.poc_chunks WHERE id=ANY(%s) LIMIT 16").format(sql.Identifier(schema)),(list(dict.fromkeys(ids)),))
+            return cur.fetchall()

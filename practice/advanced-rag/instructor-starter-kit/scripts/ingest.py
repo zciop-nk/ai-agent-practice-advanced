@@ -112,6 +112,7 @@ class RunReport:
     db_http_requests: int | None = None
     error: dict | None = None  # kind/type/status only, never the exception text
     message: str = ""
+    parent_records: int = 0
 
     def to_json(self) -> str:
         return json.dumps(self.__dict__, ensure_ascii=False, indent=2)
@@ -121,7 +122,7 @@ def run(pdf: Path, *, approved: bool, dry_run: bool = False, strategy: str = "au
         allow_warn: bool = False, th: Thresholds = Thresholds(), parsers=None,
         embedder_factory: Callable = default_embedder, db_factory: Callable = default_db,
         expected_chunks: int | None = None, embedding_dim: int | None = None,
-        http_transport=None) -> tuple[int, RunReport]:
+        http_transport=None, parent_records: bool = False) -> tuple[int, RunReport]:
     rep = RunReport(source=pdf.name, dry_run=dry_run, strategy=strategy, expected=expected)
     prep = prepare(pdf, strategy=strategy, expected=expected, allow_warn=allow_warn, th=th, parsers=parsers,  # 1-8
                    expected_chunks=expected_chunks, chunk_size=CHUNK_SIZE, chunk_step=CHUNK_STEP,
@@ -135,6 +136,9 @@ def run(pdf: Path, *, approved: bool, dry_run: bool = False, strategy: str = "au
         return prep.code, rep
     rep.stage = "chunk"
     if dry_run:
+        if parent_records:
+            from scripts.personal_parents import make_parents
+            rep.parent_records=len(make_parents(rows)[0])
         rep.stage = "dry_run"
         rep.message = f"DRY-RUN: gate {rep.status}; {len(rows)} chunks would be embedded (no API/DB call made)"
         return 0, rep
@@ -150,6 +154,9 @@ def run(pdf: Path, *, approved: bool, dry_run: bool = False, strategy: str = "au
     else:
         model, dim = embedder_factory(), embedding_dim
     from scripts import personal_postgres as pg
+    if parent_records and (db_factory is not default_db or pg.backend()!="postgres"):
+        rep.status,rep.stage,rep.message=FAIL,"db_preflight","Parent records require personal PostgreSQL"
+        return 4,rep
     # An injected HTTP transport is a fixture boundary: it cannot cover native libpq.
     # Fail closed before the PostgreSQL connection or embedding request.
     if db_factory is default_db and pg.backend() == "postgres" and http_transport is not None:
@@ -159,6 +166,7 @@ def run(pdf: Path, *, approved: bool, dry_run: bool = False, strategy: str = "au
     if db_factory is default_db and pg.backend() == "postgres":
         try:
             pg.preflight()
+            if parent_records:pg.parent_preflight()
         except Exception as exc:
             rep.status, rep.stage, rep.error = FAIL, "db_preflight", classify_error(exc)
             rep.message = "Personal DB preflight failed; no embedding or write performed"
@@ -179,11 +187,27 @@ def run(pdf: Path, *, approved: bool, dry_run: bool = False, strategy: str = "au
         if rep.db_http_requests is not None:
             rep.db_http_requests = db_counter.requests
 
-    code = embed_and_store(rows, model.embed_documents,                     # 9-10
-                           store,
-                           dim=dim, progress=rep, batch=BATCH, on_error=counts)
-    if code:
-        return code, rep
+    if parent_records:
+        # Stage all embeddings in memory; one DB transaction writes the children and parents.
+        if len(rows)>20000:
+            rep.status,rep.message=FAIL,"Parent registration exceeds child budget"
+            return 2,rep
+        code=embed_and_store(rows,model.embed_documents,lambda batch:None,
+                             dim=dim,progress=rep,batch=BATCH,on_error=counts)
+        rep.db_writes=0
+        if code:return code,rep
+        rep.stage="store"
+        rep.db_writes=1
+        try:rep.parent_records=pg.store(rows,parents=True)
+        except Exception as exc:
+            rep.status,rep.error=FAIL,classify_error(exc)
+            rep.message="Parent registration failed; verify transaction state before retry"
+            counts()
+            return 4,rep
+    else:
+        code = embed_and_store(rows, model.embed_documents, store,
+                               dim=dim, progress=rep, batch=BATCH, on_error=counts)
+        if code:return code, rep
     counts()
     rep.stage = "done"
     rep.message = f"Loaded {len(rows)} chunks; sha256={rep.sha256}"
@@ -204,6 +228,7 @@ def build_parser() -> argparse.ArgumentParser:
                    help="scripts the document is expected to contain (ko = Hangul+Hanja+Latin)")
     p.add_argument("--allow-warn", action="store_true", help="accept a WARN gate result")
     p.add_argument("--report", type=Path, help="write the JSON run report (no document text) to this path")
+    p.add_argument("--parent-records",action="store_true",help="개인 DB 부모 레코드 동시 등록 (사전 마이그레이션 필요)")
     p.add_argument("--expect-chunks", type=int, metavar="N",
                    help="block before any external call unless exactly N chunks are produced (approved scope)")
     return p
@@ -222,7 +247,7 @@ def main(argv=None, **deps) -> int:
         from dotenv import load_dotenv
         load_dotenv()
     code, rep = run(a.pdf, approved=a.approved, dry_run=a.dry_run, strategy=a.parser, expected=a.expected_lang,
-                    allow_warn=a.allow_warn, expected_chunks=a.expect_chunks, **deps)
+                    allow_warn=a.allow_warn, expected_chunks=a.expect_chunks, parent_records=a.parent_records, **deps)
     if a.report:
         try:
             atomic_write_text(a.report, rep.to_json(), protected=[a.pdf])

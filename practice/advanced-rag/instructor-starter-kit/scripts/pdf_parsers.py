@@ -178,8 +178,9 @@ def _version_or_unknown(name: str) -> str:
         if name == "pypdf":
             import pypdf
             return pypdf.__version__
-    except Exception:
-        pass
+    except Exception as exc:
+        import logging
+        logging.getLogger(__name__).warning("PDF parser version unavailable (%s)",type(exc).__name__)
     return "unknown"
 
 

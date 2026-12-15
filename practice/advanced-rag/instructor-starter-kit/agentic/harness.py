@@ -18,6 +18,7 @@ Errors are classified (`classify`) so the run status says whether a resume is sa
 from __future__ import annotations
 
 import os
+import math
 import time
 from dataclasses import dataclass, field, asdict
 
@@ -57,7 +58,8 @@ def _int(name: str, default: int) -> int:
 
 def _float(name: str, default: float) -> float:
     try:
-        return max(float(os.getenv(name, "") or default), 0.0)
+        value=float(os.getenv(name, "") or default)
+        return max(value,0.0) if math.isfinite(value) else 0.0
     except ValueError:
         return 0.0
 
@@ -104,6 +106,9 @@ class Usage:
     output_tokens: int = 0
     embedding_tokens_estimate: int = 0
     reserved_tokens: int = 0
+    reserved_llm_cost_usd: float = 0.0
+    measured_llm_keys: list = field(default_factory=list)
+    unknown_llm_usage: int = 0
     http_requests: dict = field(default_factory=dict)
     nodes: list = field(default_factory=list)
 
@@ -121,6 +126,10 @@ class Harness:
         self.started = clock()
         self.cancel_check = cancel_check or (lambda: False)
         self.usage = Usage(**{k: v for k, v in (usage or {}).items() if k in Usage.__dataclass_fields__})
+        # Legacy checkpoints did not record reservation cost. Bound their
+        # outstanding reservations by the larger configured token price.
+        if usage and "reserved_llm_cost_usd" not in usage:
+            self.usage.reserved_llm_cost_usd=self.usage.reserved_tokens*max(PRICE_IN,PRICE_OUT)/1e6
         self._lock = threading.Lock()
 
     # ---- gates ----
@@ -143,6 +152,8 @@ class Harness:
         """Admit one call of `kind` (agent / tool / llm / embedding / mcp) before it is made."""
         with self._lock:
             u, lim = self.usage, self.limits
+            if type(tokens) is not int or type(output_tokens) is not int or min(tokens,output_tokens)<0:
+                raise HarnessStop("INVALID_TOKEN_RESERVATION")
             if self.cancel_check():
                 raise Cancelled()
             if self.remaining_s() <= 0:
@@ -154,17 +165,21 @@ class Harness:
             if kind == "llm":
                 if u.llm_calls >= lim.max_llm_calls:
                     raise HarnessStop("MAX_LLM_CALLS")
-                need = u.reserved_tokens + tokens + output_tokens
+                need = max(u.reserved_tokens,u.input_tokens+u.output_tokens) + tokens + output_tokens
                 if need > lim.token_budget:
                     raise HarnessStop("TOKEN_BUDGET", f"{need}>{lim.token_budget}")
-                worst = u.cost_usd() + (tokens * PRICE_IN + output_tokens * PRICE_OUT) / 1e6
+                added=(tokens*PRICE_IN+output_tokens*PRICE_OUT)/1e6
+                worst=max(u.reserved_llm_cost_usd,(u.input_tokens*PRICE_IN+u.output_tokens*PRICE_OUT)/1e6)+u.embedding_tokens_estimate*PRICE_EMB/1e6+added
                 if worst > lim.cost_budget_usd:
                     raise HarnessStop("COST_BUDGET", f"{worst:.6f}>{lim.cost_budget_usd}")
                 u.llm_calls += 1
                 u.reserved_tokens = need
+                u.reserved_llm_cost_usd=max(u.reserved_llm_cost_usd,(u.input_tokens*PRICE_IN+u.output_tokens*PRICE_OUT)/1e6)+added
             elif kind == "embedding":
                 if u.embedding_calls >= lim.max_embedding_calls:
                     raise HarnessStop("MAX_EMBEDDING_CALLS")
+                worst=max(u.reserved_llm_cost_usd,(u.input_tokens*PRICE_IN+u.output_tokens*PRICE_OUT)/1e6)+(u.embedding_tokens_estimate+tokens)*PRICE_EMB/1e6
+                if worst>lim.cost_budget_usd:raise HarnessStop("COST_BUDGET",f"{worst:.6f}>{lim.cost_budget_usd}")
                 u.embedding_calls += 1
                 u.embedding_tokens_estimate += tokens
             elif kind == "agent":
@@ -176,10 +191,18 @@ class Harness:
             else:
                 raise ValueError(f"unknown call kind {kind}")
 
-    def record_llm(self, input_tokens: int | None, output_tokens: int | None) -> None:
+    def record_llm(self, input_tokens: int | None, output_tokens: int | None, *, call_key: str | None = None) -> None:
         with self._lock:
-            self.usage.input_tokens += int(input_tokens or 0)
-            self.usage.output_tokens += int(output_tokens or 0)
+            u=self.usage
+            if call_key is not None:
+                if not isinstance(call_key,str) or not 1<=len(call_key)<=120:
+                    raise ValueError("invalid usage identity")
+                if call_key in u.measured_llm_keys:return
+                u.measured_llm_keys.append(call_key)
+            valid=lambda n:type(n) is int and n>=0
+            if not valid(input_tokens) or not valid(output_tokens):u.unknown_llm_usage+=1
+            if valid(input_tokens):u.input_tokens+=input_tokens
+            if valid(output_tokens):u.output_tokens+=output_tokens
 
     def record_http(self, counts: dict) -> None:
         with self._lock:
@@ -189,7 +212,8 @@ class Harness:
     def snapshot(self) -> dict:
         with self._lock:
             d = asdict(self.usage)
-        d["cost_usd_estimate"] = round(self.usage.cost_usd(), 8)
+        d["cost_usd_estimate"] = round((d["input_tokens"]*PRICE_IN+d["output_tokens"]*PRICE_OUT+d["embedding_tokens_estimate"]*PRICE_EMB)/1e6,8)
+        d["llm_usage_complete"] = d["unknown_llm_usage"]==0 and len(d["measured_llm_keys"])==d["llm_calls"]
         d["elapsed_s"] = round(self.clock() - self.started, 3)
         d["limits"] = asdict(self.limits)
         return d
@@ -222,6 +246,8 @@ def classify(exc: BaseException) -> dict:
     if isinstance(exc, timeout_types):
         # the request may have reached the provider: treat like an uncertain paid call
         return {"status": "UNCERTAIN", "code": "TIMEOUT", "retryable": False, "error_type": name}
+    if name == "GroundingExecutionError":
+        return {"status":"FAILED","code":"VERIFIER_EXECUTION_FAILED","retryable":False,"error_type":name}
     if isinstance(exc, (ValueError, TypeError, KeyError)):
         return {"status": "FAILED", "code": "INVALID_DATA", "retryable": False, "error_type": name}
     return {"status": "FAILED", "code": "ERROR", "retryable": True, "error_type": name}

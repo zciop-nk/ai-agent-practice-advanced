@@ -156,7 +156,8 @@ async def register(request: Request, authorization: str = Header(default=""), x_
     try:
         res = await run_in_threadpool(process_document, st["storage"].path(key), sha256=sha, repo=st["repo"],
                                       embedder=st["embedder"], document_key=doc_key, filename=name,
-                                      origin="online-mock", dim=EMBEDDING_DIM, limits=lim, material=material, notice=notice)
+                                      origin="online-mock", dim=EMBEDDING_DIM, limits=lim, material=material, notice=notice,
+                                      **({"parent_context":True} if os.getenv("RAG_MOCK_PARENT_MANIFEST")=="1" else {}))
     except DuplicateContent as dup:  # lost a concurrent race for the same bytes
         return JSONResponse({"status": "DUPLICATE", "reason": "SAME_SHA_ALREADY_REGISTERED",
                              "existing": _public(dup.existing)}, status_code=409)
@@ -169,7 +170,7 @@ async def register(request: Request, authorization: str = Header(default=""), x_
             "gate": {k: res["prepared"][k] for k in ("status", "chunk_status", "parser", "parser_version",
                                                      "selection_reason", "page_count", "pages", "attempts",
                                                      "layout_notes", "seconds")},
-            "message": res["message"]}
+            "message": res["message"],**({"parent_groups":res["prepared"]["parent_groups"]} if "parent_groups" in res["prepared"] else {})}
 
 
 @router.get("/api/documents/{doc_id}")

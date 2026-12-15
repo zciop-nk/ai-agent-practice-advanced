@@ -65,6 +65,10 @@ def process_document(path: Path, *, sha256: str, repo, embedder, document_key: s
         prep.outcome, prep.reason, prep.message = FAILED, "CONTENT_CHANGED", "file changed while being processed"
     if prep.outcome != READY:
         return fail(prep.outcome, prep.reason, prep.retryable, prep.message)
+    if getattr(prep,"parent_manifest",None) is not None and origin=="online-mock":
+        # Mock registration sidecar only; production DB schema remains unchanged.
+        repo.update(doc_id,parent_manifest=prep.parent_manifest)
+        out["prepared"]["parent_groups"]=sum(bool(v) for v in prep.parent_manifest.values())
     if deadline is not None:
         needed = math.ceil(len(prep.rows) / BATCH) * SECONDS_PER_EMBED_BATCH
         if deadline - clock() < needed:

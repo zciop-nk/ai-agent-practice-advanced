@@ -60,11 +60,11 @@ export default function SelectField({id,label,value,options,onChange,disabled=fa
   <label id={id+'-label'} className="field-label" htmlFor={id}>{label}</label>
   <button ref={trigger} type="button" role="combobox" id={id} className="select-trigger" aria-labelledby={id+'-label'} aria-expanded={visible} aria-haspopup="listbox" aria-controls={visible?id+'-list':undefined} aria-activedescendant={visible&&active>=0?id+'-option-'+active:undefined} disabled={disabled||!enabled.length} onClick={()=>visible?close():show()} onKeyDown={key} onBlur={close}>
    <span className="select-value">{options[chosen]?.label||'선택하세요'}</span>
-   <svg aria-hidden="true" className="select-chevron" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
+   <svg aria-hidden="true" className="ui-icon select-chevron" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="m6 9 6 6 6-6"/></svg>
   </button>
   {visible&&position&&createPortal(<div ref={popup} className="select-popup" role="listbox" id={id+'-list'} aria-labelledby={id+'-label'} style={position}>
    {options.map((o,i)=><div key={o.value} id={id+'-option-'+i} role="option" aria-selected={i===chosen} aria-disabled={o.disabled||undefined} data-active={i===active} className="select-option" onPointerMove={()=>{if(!o.disabled)setActive(i)}} onMouseDown={e=>e.preventDefault()} onClick={()=>pick(i)}>
-    <span>{o.label}</span><svg aria-hidden="true" className="select-check" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg>
+    <span>{o.label}</span><svg aria-hidden="true" className="ui-icon select-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeLinecap="round" strokeLinejoin="round"><path d="m5 12 4 4L19 6"/></svg>
    </div>)}
   </div>,document.body)}
  </div>

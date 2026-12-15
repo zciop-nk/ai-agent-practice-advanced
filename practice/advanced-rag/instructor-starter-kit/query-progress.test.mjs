@@ -18,3 +18,11 @@ test("incomplete, duplicate terminal and invalid stage fail closed",()=>{
  assert.equal(q.finish().traceId,null);
  assert.throws(()=>q.push(e("error",{})),/EXTRA_EVENT/);
 });
+
+test("요청 모드와 검증 상태가 일치해야 한다",()=>{
+ const p=progressParser(()=>{},"LIVE");
+ assert.throws(()=>p.push(e("result",{mode:"MOCK",answer:"ok",sources:[],usage:{}})),/MODE_MISMATCH/);
+ const q=progressParser(()=>{},"LIVE");
+ q.push(e("progress",{stage:"answer_validated"}));
+ assert.throws(()=>q.push(e("result",{mode:"LIVE",answer:"ok",sources:[],usage:{}})),/VERIFICATION_MISMATCH/);
+});

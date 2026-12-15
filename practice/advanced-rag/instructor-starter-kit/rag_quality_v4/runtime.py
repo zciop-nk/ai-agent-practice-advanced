@@ -6,7 +6,7 @@ from pathlib import Path
 from typing import TypedDict
 from .planning import plan
 from .support import excerpt, verify_extracts
-from .chunking import expand_parents
+from .chunking import expand_context
 
 def fixture_rows():
     path=Path(__file__).resolve().parents[1]/"agentic"/"fixtures"/"dev_corpus.json"
@@ -34,7 +34,7 @@ class State(TypedDict,total=False):
     stages:list
     diagnostics:list
 
-def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, retrieval_policy=None):
+def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, retrieval_policy=None, review_candidates=False, review_windows=False):
     from langgraph.graph import StateGraph, START, END
     from langsmith import tracing_context
     from agentic.retrieval import LocalHashEmbeddings, LocalSearchBackend, HybridRetriever, doc_to_candidate, select_final
@@ -61,7 +61,7 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, re
             ranked=[doc_to_candidate(d) for d in retriever.invoke(task)]
             candidates+=len(ranked)
             chosen=ranked[:policy["k"]] if strategy=="baseline" else select_final([ranked],**policy)
-            context=expand_parents(chosen,rows,parents,max_chars=per_task) if parents else []
+            context=expand_context(chosen,rows,parents,max_chars=per_task) if parents else []
             if not parents:
                 remaining=per_task
                 for r in chosen:
@@ -84,9 +84,20 @@ def query(question, rows, *, parents=None, strategy="hybrid", max_chars=6000, re
                 if text:
                     matched={"query":task["query"],"status":"SUPPORTED_EXCERPT","excerpt":text,"source_id":r["id"]}
                     sources[r["id"]]={k:r.get(k) for k in ("id","source","page","material","version")} | {"text":r.get("text") or r["content"]}
+                    for key in ("selected_child_ids","content_start","content_end","start","end"):
+                        if key in r:sources[r["id"]][key]=r[key]
                     evidence[r["id"]]=r
                     break
-            results.append(matched or {"query":task["query"],"status":"NO_MATCH","excerpt":None,"source_id":None})
+            item=matched or {"query":task["query"],"status":"NO_MATCH","excerpt":None,"source_id":None}
+            if not matched and review_candidates:
+                from .review_candidates import review_excerpt,review_window
+                candidate=review_excerpt(task["query"],task["context"])
+                if candidate is None and review_windows:candidate=review_window(task["query"],task["context"])
+                if candidate:
+                    row=next((r for r in task["context"] if r["id"]==candidate["source_id"]),None)
+                    if row and candidate["excerpt"] in (row.get("text") or row.get("content") or ""):
+                        item["review_candidate"]={**candidate,"source":row.get("source"),"page":row.get("page")}
+            results.append(item)
         return {"selected":results,"sources":list(sources.values()),"evidence":list(evidence.values()),
                 "stages":s["stages"]+[{"stage":"extract","ms":round((time.perf_counter()-t)*1000,2),
                 "matched":sum(r["status"]=="SUPPORTED_EXCERPT" for r in results)}]}

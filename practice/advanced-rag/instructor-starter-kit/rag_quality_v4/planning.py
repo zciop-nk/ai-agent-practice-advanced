@@ -33,7 +33,10 @@ def plan(question: str, max_parts: int = 3) -> list[Task]:
     if subject:
         # Retain the explicit subject on later clauses when no subject is expressed.
         for i in range(1, len(parts)):
-            if "의 " not in parts[i] and not parts[i-1].endswith(("?", "？")):
+            # Explicit new subjects (including codes) must not inherit another subject.
+            from scripts.personal_lexical import exact_terms
+            if ("의 " not in parts[i] and not parts[i-1].endswith(("?", "？"))
+                and not exact_terms(parts[i]) and not re.match(r"^\S+(?:은|는|이|가)\s+",parts[i])):
                 parts[i] = subject.group(1) + "의 " + parts[i]
     if len(parts) > max_parts:
         parts = parts[:max_parts-1] + [", ".join(parts[max_parts-1:])]

@@ -7,7 +7,7 @@ def rewrite(question):
     # Only formatting and explicitly polite trailing phrases; preserve constraints.
     q=re.sub(r"\s+"," ",question).strip()
     q=re.sub(r"^(?:질문입니다[.:]\s*|혹시\s+)","",q)
-    q=re.sub(r"\s*(?:알려\s*주세요|설명해\s*주세요|부탁드립니다)[.?!？]*$","",q).strip()
+    q=re.sub(r"\s*(?:알려\s*주세요|알려\s*줘|설명해\s*주세요|설명해\s*줘|부탁드립니다)[.?!？]*$","",q).strip()
     q=re.sub(r"제\s*(\d+)\s*조",r"제\1조",q)
     return q if q and set(exact_terms(q))==set(exact_terms(question)) else question
 
